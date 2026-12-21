@@ -1,0 +1,10 @@
+.agent-voices-list .agent-voices-columns {
+  min-height: 0;
+  padding-block: var(--spark-space-2);
+}
+
+.agent-voices-list .agent-voices-columns span {
+  width: 168px;
+  color: var(--spark-text-muted);
+  font-size: var(--spark-text-sm);
+}

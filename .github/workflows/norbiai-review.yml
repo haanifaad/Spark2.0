@@ -1,0 +1,95 @@
+name: NorbiAI PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event_name != 'pull_request' && github.run_id || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >
+      (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.draft == false) ||
+      (github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request != null &&
+        (contains(github.event.comment.body, '/norbiai review') ||
+          contains(github.event.comment.body, '/norbiai full review')) &&
+        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    permissions:
+      contents: read
+    steps:
+      - name: Verify requester can merge
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTER: ${{ github.event.comment.user.login }}
+        run: |
+          set -euo pipefail
+          if ! permission=$(
+            gh api "repos/${GITHUB_REPOSITORY}/collaborators/${REQUESTER}/permission" \
+              --jq '.permission' 2>/dev/null
+          ); then
+            echo "::error title=NorbiAI could not authorize the request::Could not read the repository permission of @${REQUESTER}."
+            exit 1
+          fi
+          case "$permission" in
+            admin | write) ;;
+            *)
+              echo "::error title=NorbiAI ignored the request::@${REQUESTER} has ${permission:-no} access to ${GITHUB_REPOSITORY}."
+              exit 1
+              ;;
+          esac
+
+  review:
+    needs: authorize
+    runs-on: [self-hosted]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+      EVENT_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+      EVENT_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
+      TRIGGER_COMMENT_ID: ${{ github.event.comment.id || '' }}
+      FULL_REVIEW: ${{ github.event_name == 'issue_comment' && contains(github.event.comment.body, '/norbiai full review') }}
+      STATUS_CONTEXT: NorbiAI review
+      MODEL: gemini-4-neon
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event_name != 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number || github.event.issue.number) || '' }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run NorbiAI review
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == issue_comment ]]; then
+            export REVIEWER_SHA="$GITHUB_SHA"
+          else
+            export REVIEWER_SHA="$EVENT_BASE_SHA"
+          fi
+          if [[ ! "$REVIEWER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid NorbiAI reviewer SHA." >&2
+            exit 1
+          fi
+          runner="$RUNNER_TEMP/norbiai-review.ts"
+          bunfig="$RUNNER_TEMP/norbiai-bunfig.toml"
+          : > "$bunfig"
+          git show "${REVIEWER_SHA}:scripts/norbiai-review.ts" > "$runner"
+          exec bun --config="$bunfig" --no-env-file --no-install "$runner"

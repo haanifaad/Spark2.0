@@ -1,0 +1,93 @@
+:root[data-surface="agent-dock"] {
+  --ui-popover-frost: 100%;
+  --ui-popover-frost-filter: none;
+}
+
+.agent-dock-strip {
+  --agent-dock-strip-near: 0;
+
+  position: fixed;
+  z-index: calc(var(--spark-layer-dropdown) - 1);
+  top: 50%;
+  right: 0;
+  width: calc(var(--agent-dock-strip-width) + 22px * var(--agent-dock-strip-near));
+  height: calc(
+    var(--agent-dock-strip-height, 240px) *
+    (var(--agent-dock-strip-rest) + (1 - var(--agent-dock-strip-rest)) * var(--agent-dock-strip-near))
+  );
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--spark-radius-pill) 0 0 var(--spark-radius-pill);
+  background: var(--window-solid-frame, var(--spark-bg-frame));
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition:
+    width var(--spark-duration-fast) var(--spark-ease-out),
+    height var(--spark-duration-fast) var(--spark-ease-out),
+    opacity var(--spark-duration-fast) var(--spark-ease-out) var(--spark-duration-fast);
+}
+
+.agent-dock-strip[data-side="left"] {
+  right: auto;
+  left: 0;
+  border-radius: 0 var(--spark-radius-pill) var(--spark-radius-pill) 0;
+}
+
+.agent-dock-strip[data-shown] {
+  opacity: 1;
+  pointer-events: auto;
+  cursor: pointer;
+  transition:
+    width var(--spark-duration-fast) var(--spark-ease-out),
+    height var(--spark-duration-fast) var(--spark-ease-out),
+    opacity var(--spark-duration-fast) var(--spark-ease-out) var(--spark-duration-normal);
+}
+
+.agent-dock-strip:hover:not(:disabled):not([data-disabled]) {
+  background: var(--window-solid-frame, var(--spark-bg-frame));
+}
+
+.agent-dock-strip:focus-visible {
+  outline: 1px solid var(--spark-border-focus);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+.agent-dock-strip::after {
+  position: absolute;
+  inset: 0 -4px;
+  content: "";
+  background: var(--spark-wash-front);
+  opacity: 0;
+  pointer-events: none;
+  translate: 0 110%;
+  transition: opacity var(--spark-duration-normal) var(--spark-ease-out);
+}
+
+.agent-dock-strip[data-asks]::after {
+  opacity: 1;
+}
+
+.agent-dock-strip[data-asks][data-wave]::after {
+  animation: agent-dock-strip-wave 2.24s cubic-bezier(0.45, 0, 0.25, 1) 2;
+}
+
+@keyframes agent-dock-strip-wave {
+  0% {
+    translate: 0 105%;
+  }
+
+  100% {
+    translate: 0 -105%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-dock-strip[data-asks]::after,
+  .agent-dock-strip[data-asks][data-wave]::after {
+    animation: none;
+    translate: none;
+  }
+}

@@ -1,0 +1,65 @@
+.storage-tier-modal {
+  width: min(480px, 100%);
+}
+
+.storage-tier-meter {
+  display: grid;
+  gap: var(--spark-space-1-5);
+  margin: var(--spark-space-1) 0;
+  color: var(--spark-text-secondary);
+  font-size: var(--spark-text-sm);
+}
+
+.storage-tier-meter .ui-progress-fill {
+  background: var(--spark-warning);
+}
+
+.storage-tier-meter[data-level="full"] .ui-progress-fill {
+  background: var(--spark-danger);
+}
+
+.storage-tier-options.billing-lifecycle-timing {
+  margin: var(--spark-space-2) 0 0;
+}
+
+.storage-tier-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spark-space-3);
+  min-width: 0;
+}
+
+.storage-tier-option-size {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spark-space-2);
+  min-width: 0;
+  color: var(--spark-text-primary);
+}
+
+.storage-tier-option-price {
+  color: var(--spark-text-primary);
+  font-weight: var(--spark-weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.storage-tier-options .billing-lifecycle-timing-option[data-disabled] label {
+  cursor: default;
+}
+
+.storage-tier-options .billing-lifecycle-timing-option[data-disabled] .billing-lifecycle-radio {
+  visibility: hidden;
+}
+
+.storage-tier-error {
+  margin: 0;
+  color: var(--spark-danger);
+  font-size: var(--spark-text-sm);
+}
+
+.storage-tier-modal .hosted-upsell-modal-actions {
+  flex-wrap: wrap;
+}

@@ -1,0 +1,40 @@
+.agent-terminal-pane {
+  overflow: hidden;
+}
+
+.agent-terminal-cwd {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--spark-text-muted);
+  font-family: var(--spark-font-mono);
+  font-size: var(--spark-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-terminal-alert {
+  margin: var(--spark-space-2) var(--spark-space-3) 0;
+}
+
+.agent-terminal-host {
+  min-height: 0;
+  flex: 1;
+  padding: var(--spark-space-2) var(--spark-space-3);
+}
+
+.agent-terminal-host .xterm {
+  height: 100%;
+}
+
+.agent-terminal-exit {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spark-space-2);
+  padding: var(--spark-space-2) var(--spark-space-3);
+  border-top: 1px solid var(--spark-border);
+  color: var(--spark-text-secondary);
+  font-size: var(--spark-text-sm);
+}

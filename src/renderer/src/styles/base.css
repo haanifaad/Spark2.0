@@ -1,0 +1,102 @@
+* {
+  box-sizing: border-box;
+}
+
+@media (min-width: 721px) {
+  :root[data-openbot-color-scheme="dark"] {
+    --spark-bg-canvas: var(--spark-bg-sheet);
+    --spark-bg-canvas-clear: color-mix(in srgb, var(--spark-bg-canvas) 0%, transparent);
+    --spark-bg-sidebar: var(--spark-bg-canvas);
+    --spark-bg-overlay: color-mix(in srgb, var(--spark-bg-canvas) 92%, transparent);
+  }
+}
+
+:root[data-openbot-color-scheme="dark"]:has(.app-frame-edge-layout) {
+  --spark-bg-canvas: var(--spark-bg-sheet);
+  --spark-bg-canvas-clear: color-mix(in srgb, var(--spark-bg-canvas) 0%, transparent);
+  --spark-bg-sidebar: var(--spark-bg-canvas);
+  --spark-bg-overlay: color-mix(in srgb, var(--spark-bg-canvas) 92%, transparent);
+}
+
+:root {
+  --navigation-icon: color-mix(in srgb, var(--spark-text-secondary) 55%, var(--spark-text-muted));
+}
+
+:root {
+  --spark-weight-whole: 400;
+}
+
+:root[data-openbot-text-weight="light"] {
+  --spark-weight-regular: 380;
+  --spark-weight-whole: 300;
+}
+
+:root[data-openbot-text-weight="medium"] {
+  --spark-weight-regular: 480;
+  --spark-weight-whole: 500;
+}
+
+:root[data-openbot-custom-font] {
+  --spark-weight-regular: var(--spark-weight-whole);
+}
+
+:where(:root[data-openbot-custom-code-font])
+  :where(code, pre, kbd, samp, .xterm):not(:where(strong, b, th, h1, h2, h3, h4, h5, h6, .message-markdown-heading) *) {
+  font-weight: var(--spark-weight-whole);
+}
+
+:root[data-openbot-letter-spacing="tight"] {
+  --spark-tracking-text: 0;
+}
+
+:root[data-openbot-letter-spacing="wide"] {
+  --spark-tracking-text: 0.025em;
+}
+
+:root[data-openbot-chat-text-size="small"] {
+  --spark-chat-text-scale: calc(14 / 15);
+}
+
+:root[data-openbot-chat-text-size="large"] {
+  --spark-chat-text-scale: calc(16 / 15);
+}
+
+:root[data-openbot-chat-text-size="larger"] {
+  --spark-chat-text-scale: calc(18 / 15);
+}
+
+:root[data-openbot-chat-line-spacing="compact"] {
+  --spark-chat-line-spacing: calc(20 / 22);
+}
+
+:root[data-openbot-chat-line-spacing="relaxed"] {
+  --spark-chat-line-spacing: calc(25 / 22);
+}
+
+:where(code, pre, kbd, samp, .xterm) {
+  letter-spacing: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--spark-bg-canvas);
+  color: var(--spark-text-primary);
+  font-weight: var(--spark-weight-regular);
+  letter-spacing: var(--spark-tracking-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}

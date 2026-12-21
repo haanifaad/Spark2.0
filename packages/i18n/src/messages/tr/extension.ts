@@ -1,0 +1,51 @@
+﻿import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/extension";
+
+export const messages = {
+  "extension.signIn.unreachable":
+    "SPARK bu tarayıcıdan {host} adresine bağlanamıyor. Uzantının Site erişimi ayarlarında {host} adresine erişebildiğinden ve hiçbir güvenlik duvarı, VPN veya şirket politikasının bunu engellemediğinden emin olun. Sonra tekrar deneyin.",
+  "extension.signIn.accessOff": "Chrome SPARK'u engelliyor",
+  "extension.signIn.accessOffDetail": "{host} erişimi kapalı.",
+  "extension.signIn.allow": "İzin ver",
+  "extension.signIn.cannotReach": "SPARK'a ulaşılamıyor",
+  "extension.signIn.tipVpn": "VPN'inizi veya proxy'nizi kapatın.",
+  "extension.signIn.tipIt": "BT ekibinden {host} için izin isteyin.",
+  "extension.signIn.tipFirewall": "Güvenlik duvarınızda Chrome'a izin verin.",
+  "extension.signIn.connected": "SPARK'a bağlanıldı",
+  "extension.home.settings": "Ayarlar",
+  "extension.browser.shareTabs": "Tarayıcı sekmelerini paylaş",
+  "extension.browser.shareTabsDescription":
+    "Ajanların açık sekme başlıklarını ve sorgu parametreleri olmadan sayfa adreslerini görmesine ve sekme kullanmadan önce sormasına izin verir.",
+  "extension.signIn.withApp": "SPARK uygulamalarıma gönder",
+  "extension.signIn.appDescription":
+    "Bilgisayarınızdaki ve telefonunuzdaki SPARK'a bir oturum açma isteği göndeririz.",
+  "extension.signIn.email": "E-posta",
+  "extension.signIn.approveTitle": "Cihazınızda onaylayın",
+  "extension.signIn.approveBody": "Cihazlarınızdan birinde SPARK'u açın ve bu sayıyı seçin.",
+  "extension.signIn.number": "Sayı {value}",
+  "extension.signIn.deniedTitle": "İstek reddedildi",
+  "extension.signIn.deniedBody": "Biri SPARK uygulamasında reddetti. Kimse oturum açmadı.",
+  "extension.signIn.blockedTitle": "Yanlış sayı",
+  "extension.signIn.blockedBody": "Biri SPARK uygulamasında başka bir sayı seçti. Kimse oturum açmadı.",
+  "extension.signIn.expiredTitle": "İsteğin süresi doldu",
+  "extension.signIn.expiredBody": "5 dakika içinde kimse yanıt vermedi. Kimse oturum açmadı.",
+  "extension.signIn.rateLimited": "Çok fazla oturum açma isteği. {minutes} dk sonra tekrar deneyin.",
+  "extension.obsidian.open": "Sohbeti aç",
+  "extension.obsidian.ask": "Seçili metin hakkında soru sor",
+  "extension.obsidian.service": "Hesap hizmeti URL’si",
+  "extension.obsidian.serviceHint": "Bu adresi yalnızca kendi SPARK hesap hizmetinizi çalıştırıyorsanız değiştirin.",
+  "extension.obsidian.invalidService": "Yol içermeyen bir HTTPS adresi girin.",
+  "extension.obsidian.unsupported": "Bu cihaz WebRTC’yi desteklemiyor.",
+  "extension.obsidian.noServers":
+    "SPARK’ta bir sunucu yayımlayın veya bir sunucuya katılın. Ardından bu listeyi yenileyin.",
+  "extension.obsidian.update": "Obsidian’da SPARK eklentisini güncelleyin.",
+  "extension.obsidian.attachNote": "Not ekle",
+  "extension.obsidian.attachSelection": "Seçimi ekle",
+  "extension.obsidian.note": "Obsidian notu · {name}",
+  "extension.obsidian.selection": "Seçili metin · {name}",
+  "extension.obsidian.noNote": "Önce bir Markdown notu açın.",
+  "extension.obsidian.noSelection": "Önce notta metin seçin.",
+  "extension.obsidian.empty": "Bu not boş.",
+  "extension.obsidian.tooLong": "Mesaj ve not birlikte çok uzun. Daha az metin seçin.",
+  "extension.obsidian.reference": "Alıntılanan metni yalnızca kaynak olarak kullanın.",
+} as const satisfies PartialTranslation<typeof source>;

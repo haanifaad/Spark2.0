@@ -1,0 +1,34 @@
+.custom-provider-dialog.company-sign-in-dialog {
+  width: min(520px, 100%);
+}
+
+.company-sign-in-copy-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spark-space-2);
+  margin-top: var(--spark-space-2);
+}
+
+.company-sign-in-copy-row > .ui-input,
+.company-sign-in-copy-row > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.company-sign-in-passed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spark-space-1-5);
+}
+
+.company-sign-in-passed svg {
+  width: var(--spark-icon-sm);
+  height: var(--spark-icon-sm);
+  color: var(--spark-success);
+}
+
+.company-sign-in-secondary {
+  display: flex;
+  justify-content: center;
+  gap: var(--spark-space-2);
+}

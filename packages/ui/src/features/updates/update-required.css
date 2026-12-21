@@ -1,0 +1,57 @@
+.update-required-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 30px;
+}
+
+.update-required-progress-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--spark-text-secondary);
+  font-size: var(--spark-text-md);
+  line-height: 18px;
+}
+
+.update-required-progress-value {
+  color: var(--spark-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-required .ui-progress-fill {
+  background: var(--spark-text-primary);
+}
+
+.update-required-note {
+  margin: 24px 0 0;
+  color: var(--spark-text-secondary);
+  font-size: var(--spark-text-md);
+  line-height: 18px;
+}
+
+.update-required-error {
+  color: var(--spark-text-primary);
+  text-wrap: balance;
+}
+
+.update-required-error-icon {
+  display: inline-block;
+  width: var(--spark-icon-sm);
+  height: var(--spark-icon-sm);
+  margin-inline-end: 6px;
+  color: var(--spark-danger);
+  vertical-align: -2px;
+}
+
+.update-required-note + .account-login-primary {
+  margin-top: 14px;
+}
+
+.update-required-secondary {
+  align-self: center;
+  width: auto;
+  margin-top: 12px;
+  color: var(--spark-text-muted);
+}

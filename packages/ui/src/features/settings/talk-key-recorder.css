@@ -1,0 +1,19 @@
+.talk-key-recorder {
+  display: flex;
+  align-items: center;
+  gap: var(--spark-space-1);
+}
+
+.talk-key-recorder-button {
+  min-width: 112px;
+}
+
+.talk-key-recorder-caps {
+  display: inline-flex;
+  gap: var(--spark-space-1);
+}
+
+.talk-key-recorder-prompt {
+  color: var(--spark-text-muted);
+  white-space: nowrap;
+}

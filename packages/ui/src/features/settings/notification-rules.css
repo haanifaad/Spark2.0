@@ -1,0 +1,205 @@
+.notification-rules {
+  display: grid;
+  gap: var(--spark-space-6);
+}
+
+.notification-rules-stack {
+  display: grid;
+  gap: var(--spark-space-4);
+}
+
+.notification-rules-group {
+  display: grid;
+  gap: var(--spark-space-2);
+}
+
+.notification-rules-group-label {
+  padding: 0 var(--spark-space-1);
+  color: var(--spark-text-muted);
+  font-size: var(--spark-text-sm);
+  font-weight: var(--spark-weight-medium);
+}
+
+.notification-rules-face {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--spark-radius-md);
+  --server-plush-logo-size: 32px;
+}
+
+.notification-rules-server-face > .server-rail-logo {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--spark-radius-md);
+}
+
+.notification-rules-channel-face {
+  background: var(--spark-bg-control);
+  color: var(--spark-text-secondary);
+}
+
+.notification-rules-channel-face > svg {
+  width: var(--spark-icon-sm);
+  height: var(--spark-icon-sm);
+}
+
+.notification-rules-menu .notification-rules-face {
+  width: 20px;
+  height: 20px;
+  --server-plush-logo-size: 20px;
+}
+
+.notification-rules-menu .notification-rules-menu-chevron {
+  margin-inline-start: auto;
+  color: var(--spark-text-muted);
+}
+
+.notification-rules-media {
+  width: 32px;
+  justify-content: center;
+}
+
+.ui-item-description.notification-rules-summary {
+  white-space: normal;
+}
+
+.notification-rules-panel-overlay.ui-dialog-overlay {
+  place-items: stretch end;
+  padding: var(--spark-space-2);
+}
+
+.custom-provider-dialog.notification-rules-panel {
+  width: min(460px, 100%);
+  max-height: none;
+  height: 100%;
+  animation: notification-rules-panel-in var(--spark-duration-overlay) var(--spark-ease-out);
+}
+
+@keyframes notification-rules-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--spark-space-8));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .custom-provider-dialog.notification-rules-panel {
+    animation: none;
+  }
+}
+
+.notification-rules-panel-heading {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.notification-rules-panel-title {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--spark-text-lg);
+  font-weight: var(--spark-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-rules-panel-body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--spark-space-6);
+  overflow-y: auto;
+  padding: var(--spark-space-4);
+}
+
+.notification-rules-panel-body .settings-modal-card {
+  border: 1px solid var(--spark-border);
+  border-radius: var(--spark-radius-card);
+  background: transparent;
+}
+
+.notification-rules-panel-note {
+  margin: 0;
+}
+
+.notification-rules-panel-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spark-space-3);
+  padding: var(--spark-space-3) var(--spark-space-4);
+  border-top: 1px solid var(--spark-border);
+}
+
+.notification-rules-levels {
+  display: grid;
+  overflow: hidden;
+}
+
+.notification-rules-level {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--spark-space-3);
+  padding: var(--spark-space-3) var(--spark-space-4);
+  cursor: pointer;
+  user-select: none;
+}
+
+.notification-rules-level + .notification-rules-level {
+  border-top: 1px solid var(--spark-border);
+}
+
+.notification-rules-level:hover {
+  background: var(--spark-bg-control-hover);
+}
+
+.notification-rules-level:has(.notification-rules-level-input:focus-visible) {
+  outline: 2px solid var(--spark-border-focus);
+  outline-offset: -2px;
+}
+
+.notification-rules-level-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.notification-rules-level-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.notification-rules-level-label {
+  font-size: var(--spark-text-md);
+  font-weight: var(--spark-weight-medium);
+  cursor: pointer;
+}
+
+.notification-rules-level-label::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.notification-rules-level-check {
+  display: inline-flex;
+  color: var(--spark-accent-text);
+}
+
+.notification-rules-level-check > svg {
+  width: var(--spark-icon-sm);
+  height: var(--spark-icon-sm);
+}
+
+.notification-rules-detail {
+  color: var(--spark-text-muted);
+  font-size: var(--spark-text-sm);
+}

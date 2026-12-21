@@ -1,0 +1,30 @@
+{
+  "name": "@spark/browser-extension",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "scripts": {
+    "dev": "vite build --watch --mode development",
+    "build": "vite build",
+    "typecheck": "bun ../../scripts/type-checker.ts --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "catalog:",
+    "@spark/brand": "workspace:*",
+    "@spark/contracts": "workspace:*",
+    "@spark/i18n": "workspace:*",
+    "@spark/telemetry": "workspace:*",
+    "@spark/team-client": "workspace:*",
+    "@spark/ui": "workspace:*",
+    "@solidjs/signals": "catalog:",
+    "@solidjs/web": "catalog:",
+    "solid-js": "2.0.3"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "tailwindcss": "catalog:",
+    "vite": "catalog:"
+  }
+}

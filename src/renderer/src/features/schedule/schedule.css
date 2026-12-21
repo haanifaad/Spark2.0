@@ -1,0 +1,7 @@
+.schedule-pane {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--spark-bg-canvas);
+  padding: var(--spark-space-4) var(--spark-space-6) var(--spark-space-6);
+}

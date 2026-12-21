@@ -1,0 +1,139 @@
+:root[data-openbot-color-scheme="light"] {
+  color-scheme: light;
+
+  --spark-onboarding-free: #4b3a6e;
+  --spark-onboarding-more: #b33b0c;
+  --spark-bg-canvas: #f5f5f6;
+  --spark-bg-canvas-clear: rgba(245, 245, 246, 0);
+  --spark-bg-frame: #e8e8eb;
+  --spark-bg-sidebar: #f5f5f6;
+  --spark-bg-native-sidebar: #f5f5f6;
+  --spark-bg-sheet: #ffffff;
+  --spark-bg-sheet-inset: #f0f0f2;
+  --spark-bg-grouped: #ffffff;
+  --spark-text-grouped-secondary: #6b6b70;
+  --spark-border-grouped: #e3e3e6;
+  --spark-marketplace-detail-bg: #ececee;
+  --spark-bg-surface: #ffffff;
+  --spark-bg-surface-raised: #fcfcfc;
+  --spark-bg-control: #ffffff;
+  --spark-bg-control-hover: #f0f0f2;
+  --spark-bg-control-active: #e8e8eb;
+  --spark-tabs-bar-bg: #ececee;
+  --spark-tabs-pill-bg: #ffffff;
+  --spark-bg-overlay: rgba(245, 245, 246, 0.92);
+  --spark-dialog-overlay: rgba(20, 20, 20, 0.12);
+  --spark-dialog-ring: rgba(20, 20, 20, 0.1);
+  --spark-bg-glass: rgba(255, 255, 255, 0.76);
+  --spark-glass-surface: rgba(20, 20, 20, 0.04);
+  --spark-glass-surface-hover: rgba(20, 20, 20, 0.07);
+  --spark-glass-border: rgba(20, 20, 20, 0.12);
+  --spark-glass-highlight: rgba(255, 255, 255, 0.6);
+  --spark-glass-shadow: transparent;
+  --spark-scroll-edge-overlay: rgba(245, 245, 246, 0.72);
+
+  --spark-border: rgba(20, 20, 20, 0.07);
+  --spark-border-strong: rgba(20, 20, 20, 0.1);
+  --spark-image-outline: rgba(20, 20, 20, 0.1);
+  --spark-hover: rgba(20, 20, 20, 0.05);
+
+  --spark-text-primary: #141414;
+  --spark-text-secondary: #3a3a3c;
+  --spark-text-muted: #6b6b70;
+  --spark-text-dim: #8e8e93;
+  --spark-text-placeholder: #5c5c61;
+  --spark-text-readable: rgba(20, 20, 20, 0.6);
+  --spark-settings-text-muted: rgba(20, 20, 20, 0.6);
+
+  --spark-surface-light: #1c1c1e;
+  --spark-text-on-light: #ffffff;
+  --spark-text-muted-on-light: rgba(255, 255, 255, 0.64);
+  --spark-text-dim-on-light: rgba(255, 255, 255, 0.4);
+  --spark-border-on-light: rgba(255, 255, 255, 0.16);
+
+  --spark-accent-hover: #006ad4;
+  --spark-accent-text: #0064c8;
+  --spark-accent-soft: rgba(0, 124, 247, 0.12);
+  --spark-accent-strong: rgba(0, 124, 247, 0.26);
+
+  --spark-chart-series-codex: #8e4fc0;
+  --spark-chart-series-grok: #16849b;
+  --spark-chart-series-extra-1: #c4336b;
+  --spark-chart-series-extra-2: #148a61;
+  --spark-chart-series-extra-3: #a86f00;
+  --spark-chart-series-extra-4: #2f74c9;
+  --spark-chart-storage-workspaces: #2f74c9;
+  --spark-chart-storage-files: #c64d1d;
+  --spark-chart-storage-chats: #148a61;
+  --spark-chart-storage-downloads: #6f62d6;
+  --spark-chart-storage-runtimes: #a86f00;
+  --spark-chart-1: #2f74c9;
+  --spark-chart-2: #c64d1d;
+  --spark-chart-3: #148a61;
+  --spark-chart-4: #6f62d6;
+  --spark-chart-5: #a86f00;
+  --spark-chart-6: #c4336b;
+  --spark-chart-7: #0f8aa6;
+  --spark-chart-8: #d03b3b;
+  --spark-chart-grid: rgba(20, 20, 20, 0.07);
+  --spark-chart-baseline: rgba(20, 20, 20, 0.18);
+  --spark-chart-crosshair: rgba(20, 20, 20, 0.28);
+  --spark-chart-band-hover: rgba(20, 20, 20, 0.035);
+  --spark-chart-area-blend: normal;
+  --spark-chart-area-opacity: 0.2;
+  --spark-chart-focus-fill-opacity: 0.35;
+
+  --spark-success: #1fa85a;
+  --spark-success-text: #187a41;
+  --spark-success-soft: rgba(31, 168, 90, 0.12);
+  --spark-success-wash: rgba(31, 168, 90, 0.06);
+  --spark-warning: #f08a00;
+  --spark-warning-text: #9c5200;
+  --spark-warning-soft: rgba(240, 138, 0, 0.14);
+  --spark-approval-badge-soft: rgba(240, 138, 0, 0.18);
+  --spark-danger: #e8222d;
+  --spark-danger-hover: #f04a53;
+  --spark-danger-text: #c0141d;
+  --spark-danger-soft: rgba(232, 34, 45, 0.12);
+  --spark-danger-soft-hover: rgba(232, 34, 45, 0.2);
+  --spark-danger-focus: rgba(232, 34, 45, 0.36);
+  --spark-danger-border: rgba(232, 34, 45, 0.45);
+
+  --spark-question-option: #16849b;
+  --spark-question-option-soft: rgba(22, 132, 155, 0.12);
+  --spark-question-option-hover: rgba(22, 132, 155, 0.18);
+  --spark-question-option-pressed: rgba(22, 132, 155, 0.24);
+  --spark-question-badge-text: #0f6a7d;
+  --spark-question-badge-soft: rgba(22, 132, 155, 0.14);
+  --spark-message-badge-text: #0a5fb8;
+  --spark-message-badge-soft: rgba(0, 124, 247, 0.12);
+  --spark-badge-new: #e0004a;
+  --spark-badge-new-soft: rgba(224, 0, 74, 0.12);
+
+  --spark-file-blue: #1a66c4;
+  --spark-file-blue-soft: rgba(31, 111, 209, 0.12);
+  --spark-file-yellow: #9c5200;
+  --spark-file-yellow-soft: rgba(240, 138, 0, 0.14);
+  --spark-file-orange: #a8521a;
+  --spark-file-orange-soft: rgba(181, 90, 31, 0.12);
+  --spark-file-teal: #127589;
+  --spark-file-teal-soft: rgba(22, 132, 155, 0.12);
+  --spark-file-green: #187a41;
+  --spark-file-green-soft: rgba(31, 168, 90, 0.12);
+  --spark-file-red: #c0141d;
+  --spark-file-red-soft: rgba(232, 34, 45, 0.12);
+  --spark-file-pink: #a3478f;
+  --spark-file-pink-soft: rgba(163, 71, 143, 0.12);
+  --spark-file-default: #0064c8;
+  --spark-file-default-soft: rgba(0, 124, 247, 0.12);
+
+  --spark-data-table-header-text: #6b6b70;
+  --spark-data-table-text: #1c1c1e;
+
+  --spark-shadow-popover-ambient: transparent;
+  --spark-shadow-dialog: transparent;
+  --spark-shadow-menu: transparent;
+  --spark-shadow-ring: rgba(20, 20, 20, 0.04);
+  --spark-shadow-overlay: 0 0 0 transparent;
+  --spark-credit-star-fill: #9a6ad6;
+}

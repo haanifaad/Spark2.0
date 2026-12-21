@@ -1,0 +1,6 @@
+﻿{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["com.zohinx.spark.mobile.notifications.PushKeysModule", "com.zohinx.spark.mobile.notifications.LiveUpdatesModule"]
+  }
+}

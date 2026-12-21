@@ -1,0 +1,152 @@
+.ui-popover-menu-surface.pinned-messages {
+  display: flex;
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - var(--spark-space-4)));
+  max-height: min(560px, 76vh);
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--spark-border);
+}
+
+.pinned-messages-title {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: var(--spark-space-3) var(--spark-space-3) var(--spark-space-1);
+  color: var(--spark-text-secondary);
+  font-size: var(--spark-text-sm);
+  font-weight: var(--spark-weight-semibold);
+  line-height: var(--spark-leading-sm);
+}
+
+.pinned-messages-list {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spark-space-0-5);
+  margin: 0;
+  overflow: hidden auto;
+  padding: var(--spark-space-1);
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.pinned-messages-item {
+  position: relative;
+  min-width: 0;
+}
+
+.pinned-messages-item > .pinned-messages-jump {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: var(--spark-radius-md);
+}
+
+.pinned-messages-item > .pinned-messages-jump:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 1px var(--spark-text-muted);
+}
+
+.pinned-messages-content {
+  position: relative;
+  min-width: 0;
+  padding: var(--spark-space-2);
+  pointer-events: none;
+}
+
+.pinned-messages-content > .message-reply-context {
+  max-width: none;
+  margin: 0;
+}
+
+.pinned-messages-head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--spark-space-2);
+  margin-bottom: var(--spark-space-1);
+  padding-inline-end: var(--spark-space-6);
+}
+
+.pinned-messages-author {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--spark-text-primary);
+  font-size: var(--spark-text-sm);
+  font-weight: var(--spark-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pinned-messages-time {
+  flex: 0 0 auto;
+  color: var(--spark-text-muted);
+  font-size: var(--spark-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.pinned-messages-item > .pinned-messages-unpin {
+  position: absolute;
+  top: var(--spark-space-1-5);
+  inset-inline-end: var(--spark-space-1-5);
+  color: var(--spark-text-muted);
+  opacity: 0;
+}
+
+.pinned-messages-item:is(:hover, :focus-within) > .pinned-messages-unpin {
+  opacity: 1;
+}
+
+.pinned-messages-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--spark-space-1);
+  padding: var(--spark-space-6) var(--spark-space-6) var(--spark-space-8);
+  text-align: center;
+}
+
+.pinned-messages-empty-mark {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--spark-space-2);
+  place-items: center;
+  border-radius: var(--spark-radius-pill);
+  background: var(--spark-bg-control-hover);
+  color: var(--spark-text-secondary);
+}
+
+.pinned-messages-empty-mark > svg {
+  width: var(--spark-icon-md);
+  height: var(--spark-icon-md);
+}
+
+.pinned-messages-empty-title {
+  margin: 0;
+  color: var(--spark-text-primary);
+  font-size: var(--spark-text-md);
+  font-weight: var(--spark-weight-semibold);
+}
+
+.pinned-messages-empty-body {
+  max-width: 260px;
+  margin: 0;
+  color: var(--spark-text-muted);
+  font-size: var(--spark-text-sm);
+  line-height: var(--spark-leading-sm);
+  text-wrap: balance;
+}
+
+.pinned-messages-meta {
+  min-width: 0;
+  margin: var(--spark-space-1) 0 0;
+  overflow: hidden;
+  color: var(--spark-text-muted);
+  font-size: var(--spark-text-sm);
+  line-height: var(--spark-leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

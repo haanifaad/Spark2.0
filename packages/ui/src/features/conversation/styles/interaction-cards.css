@@ -1,0 +1,51 @@
+.conversation-interaction-card {
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--spark-border);
+  border-radius: var(--spark-radius-card);
+  background: var(--spark-bg-canvas);
+  color: var(--spark-text-primary);
+  padding: var(--spark-space-4);
+}
+
+.conversation-interaction-header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spark-space-3);
+}
+
+.conversation-interaction-header > :is(strong, h2) {
+  min-width: 0;
+  margin: 0;
+  color: var(--spark-text-secondary);
+  font-size: var(--spark-text-lg);
+  font-weight: var(--spark-weight-medium);
+  line-height: var(--spark-leading-lg);
+  overflow-wrap: anywhere;
+}
+
+.conversation-interaction-status[data-slot="badge"] {
+  flex: 0 0 auto;
+  gap: var(--spark-space-1-5);
+  border-radius: var(--spark-radius-md);
+  font-size: var(--spark-text-sm);
+  font-weight: var(--spark-weight-medium);
+}
+
+.conversation-interaction-status svg {
+  width: var(--spark-icon-sm);
+  height: var(--spark-icon-sm);
+  flex: 0 0 auto;
+}
+
+.conversation-interaction-spinner {
+  animation: ui-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-interaction-spinner {
+    animation: none;
+  }
+}

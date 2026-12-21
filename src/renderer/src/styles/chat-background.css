@@ -1,0 +1,47 @@
+:root[data-openbot-color-scheme="dark"][data-openbot-chat-background-dark] {
+  --chat-background: oklch(from var(--spark-chat-background-dark) min(l, 0.3) min(c, 0.05) h);
+}
+
+:root[data-openbot-color-scheme="light"][data-openbot-chat-background-light] {
+  --chat-background: oklch(from var(--spark-chat-background-light) max(l, 0.95) min(c, 0.02) h);
+}
+
+:root[data-openbot-color-scheme="dark"][data-openbot-chat-background-dark]
+  :is(.conversation-panel:not(.window-page), .direct-conversation),
+:root[data-openbot-color-scheme="light"][data-openbot-chat-background-light]
+  :is(.conversation-panel:not(.window-page), .direct-conversation) {
+  --spark-bg-canvas: var(--chat-background);
+  --spark-bg-canvas-clear: oklch(from var(--chat-background) l c h / 0);
+}
+
+:root[data-openbot-color-scheme="light"][data-openbot-chat-background-light]
+  :is(.conversation-panel:not(.window-page), .direct-conversation) {
+  --spark-scroll-edge-overlay: oklch(from var(--chat-background) l c h / 0.72);
+}
+
+:root[data-openbot-window-glass][data-openbot-color-scheme="dark"][data-openbot-chat-background-dark]
+  .app-window
+  :is(.conversation-panel:not(.window-page), .direct-conversation),
+:root[data-openbot-window-glass][data-openbot-color-scheme="light"][data-openbot-chat-background-light]
+  .app-window
+  :is(.conversation-panel:not(.window-page), .direct-conversation) {
+  --spark-bg-canvas: color-mix(in srgb, var(--chat-background) 25%, transparent);
+}
+
+:root[data-openbot-color-scheme="dark"][data-openbot-chat-background-dark]
+  .app-window
+  > .app-frame-edge-layout
+  :is(.conversation-panel:not(.window-page), .direct-conversation)::before,
+:root[data-openbot-color-scheme="light"][data-openbot-chat-background-light]
+  .app-window
+  > .app-frame-edge-layout
+  :is(.conversation-panel:not(.window-page), .direct-conversation)::before {
+  position: absolute;
+  z-index: -1;
+  inset: var(--left-header-height) 0 0;
+  border-start-end-radius: calc(var(--spark-radius-card) - 1px);
+  border-end-end-radius: calc(var(--spark-radius-card) - 1px);
+  background: var(--spark-bg-canvas);
+  content: "";
+  pointer-events: none;
+}

@@ -1,0 +1,129 @@
+.github-connector-avatar {
+  display: inline-grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--spark-radius-pill);
+  background: linear-gradient(135deg, var(--spark-accent-strong), var(--spark-onboarding-desktop-indigo));
+  color: var(--spark-text-primary);
+  font-size: var(--spark-text-sm);
+  font-weight: var(--spark-weight-semibold);
+}
+
+.github-connector-avatar > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.github-connector-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.github-connector-search > svg {
+  position: absolute;
+  inset-inline-start: var(--spark-space-3);
+  width: var(--spark-icon-sm);
+  height: var(--spark-icon-sm);
+  color: var(--spark-text-muted);
+  pointer-events: none;
+}
+
+.github-connector-search input {
+  width: 100%;
+  padding-inline-start: calc(var(--spark-space-3) * 2 + var(--spark-icon-sm));
+}
+
+.github-connector-repository-list {
+  display: grid;
+  max-height: 260px;
+  margin: 0 calc(var(--spark-space-2) * -1);
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.github-connector-repository {
+  display: flex;
+  gap: var(--spark-space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 0 var(--spark-space-2);
+  border-radius: var(--spark-radius-md);
+  transition: background-color var(--spark-duration-fast) var(--spark-ease-out);
+}
+
+.github-connector-repository:hover {
+  background: var(--spark-hover);
+}
+
+.github-connector-repository-name {
+  min-width: 0;
+}
+
+.github-connector-repository-owner {
+  color: var(--spark-text-muted);
+}
+
+.github-connector-private {
+  flex: none;
+  gap: var(--spark-space-1);
+}
+
+.github-connector-center {
+  display: grid;
+  min-height: 96px;
+  place-items: center;
+}
+
+.github-connector-code {
+  display: flex;
+  gap: var(--spark-space-1-5);
+  justify-content: center;
+}
+
+.github-connector-code-char {
+  display: inline-grid;
+  width: 36px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid var(--spark-border);
+  border-radius: var(--spark-radius-md);
+  background: var(--spark-bg-surface);
+  font-family: var(--spark-font-mono);
+  font-size: var(--spark-text-xl);
+  font-weight: var(--spark-weight-semibold);
+}
+
+.github-connector-code-char[data-separator="true"] {
+  width: 12px;
+  border-color: var(--spark-transparent);
+  background: var(--spark-transparent);
+  color: var(--spark-text-muted);
+}
+
+.github-connector-waiting {
+  display: flex;
+  gap: var(--spark-space-2);
+  align-items: center;
+  justify-content: center;
+}
+
+.github-connector-done {
+  display: flex;
+  gap: var(--spark-space-3);
+  align-items: center;
+  padding: var(--spark-space-3) var(--spark-space-4);
+  border-radius: var(--spark-radius-lg);
+  background: var(--spark-success-wash);
+}
+
+.github-connector-done > div {
+  display: grid;
+  flex: 1;
+}
