@@ -1,5 +1,4 @@
 import { createEffect, createSignal, flush, onCleanup } from "solid-js";
-import { APP_LOGO_CORNER, APP_LOGO_EYE_POINTS, APP_LOGO_SIZE } from "./app-logo-shape";
 import sparkLogo from "./spark-logo.png";
 
 export type AppLogoAnimation = "none" | "blink" | "look-around" | "surprised";

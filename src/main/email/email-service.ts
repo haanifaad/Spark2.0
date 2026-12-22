@@ -30,6 +30,11 @@ import type {
   EmailPictureResult,
   EmailPictureUpload,
   EmailSaveResult,
+  EmailScheduledList,
+  EmailScheduledMessage,
+  EmailScheduledRef,
+  EmailScheduleInput,
+  EmailScheduleResult,
   EmailSendInput,
   EmailSendResult,
   EmailServer,
@@ -123,6 +128,7 @@ import {
   verifySmtp,
 } from "./email-send";
 import { EmailSnapshotFile } from "./email-snapshot";
+import { EmailScheduledStore } from "./email-scheduled-store";
 import { suggestReplies } from "./email-suggest";
 import { createEmailSync, type EmailPageInput, type EmailSync, type EmailSyncSnapshot } from "./email-sync";
 import { EmailTemplateStore } from "./email-template-store";
@@ -258,6 +264,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     cipher: options.cipher,
   });
   const preferences = new EmailPreferenceStore(join(options.directory, "email-preferences.json"));
+  const scheduledStore = new EmailScheduledStore(join(options.directory, "openbot-email-scheduled-v1.json"));
   const templateStore = new EmailTemplateStore({ directory: options.directory });
   const snapshotFile = new EmailSnapshotFile({
     path: join(options.directory, "email-cache.bin"),
@@ -288,6 +295,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   let loaded = false;
   let disposed = false;
   let arrivalListener: EmailArrivalListener | null = null;
+  let scheduledTimer: ReturnType<typeof setTimeout> | null = null;
+  let flushingScheduled = false;
 
   const sync: EmailSync<ListedPage> = createEmailSync<ListedPage>(
     {
@@ -356,7 +365,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   const load = loading.withPermit(
     Effect.suspend(() => {
       if (loaded) return Effect.void;
-      return Effect.all([accounts.load(), preferences.load(), templateStore.load()], {
+      return Effect.all([accounts.load(), preferences.load(), templateStore.load(), scheduledStore.load()], {
         concurrency: "unbounded",
         discard: true,
       }).pipe(
@@ -752,6 +761,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       order: { ...current.order, folders: current.order.folders.filter((entry) => entry.accountId !== ref.accountId) },
     }));
     yield* templateStore.forgetAccount(ref.accountId);
+    yield* scheduledStore.removeAccount(ref.accountId);
+    armScheduledTimer();
     yield* restartWatcher();
     yield* changed;
     yield* templatesChanged;
@@ -1376,6 +1387,125 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
 
   const send = (input: EmailSendInput) => sendLetter(input, null);
 
+  function clearScheduledTimer(): void {
+    if (scheduledTimer !== null) {
+      clearTimeout(scheduledTimer);
+      scheduledTimer = null;
+    }
+  }
+
+  function armScheduledTimer(): void {
+    clearScheduledTimer();
+    if (disposed || !loaded || !preferences.get().enabled) return;
+    const next = scheduledStore.list().find((item) => !item.error);
+    if (!next) return;
+    const delay = Math.min(Math.max(0, Date.parse(next.sendAt) - Date.now()), 2_147_483_647);
+    scheduledTimer = setTimeout(() => {
+      scheduledTimer = null;
+      Effect.runFork(flushScheduled.pipe(Effect.forkIn(background), Effect.ignore));
+    }, delay);
+  }
+
+  const sendScheduledEntry = Effect.fn("EmailService.sendScheduledEntry")(function* (item: EmailScheduledMessage) {
+    const result = yield* sendLetter(
+      {
+        accountId: item.accountId,
+        from: item.from,
+        to: item.to,
+        cc: item.cc,
+        ...(item.bcc ? { bcc: item.bcc } : {}),
+        subject: item.subject,
+        text: item.text,
+        replyTo: item.replyTo,
+        ...(item.template ? { template: item.template } : {}),
+        ...(item.signature ? { signature: item.signature } : {}),
+        ...(item.attachments ? { attachments: item.attachments } : {}),
+      },
+      null,
+    );
+    if (result.ok) yield* scheduledStore.remove(item.id);
+    else yield* scheduledStore.setError(item.id, result.error);
+    return result;
+  });
+
+  const flushScheduled = Effect.gen(function* () {
+    if (flushingScheduled || disposed) return;
+    flushingScheduled = true;
+    try {
+      yield* load;
+      if (!preferences.get().enabled) return;
+      const now = Date.now();
+      const due = scheduledStore.list().filter((item) => !item.error && Date.parse(item.sendAt) <= now);
+      if (due.length === 0) return;
+      for (const item of due) {
+        if (disposed) break;
+        yield* sendScheduledEntry(item).pipe(Effect.ignore);
+      }
+      yield* changed;
+    } finally {
+      flushingScheduled = false;
+      armScheduledTimer();
+    }
+  });
+
+  const listScheduled = Effect.fn("EmailService.listScheduled")(function* () {
+    yield* load;
+    return { messages: scheduledStore.list() } satisfies EmailScheduledList;
+  });
+
+  const scheduleSend = Effect.fn("EmailService.scheduleSend")(function* (input: EmailScheduleInput) {
+    yield* load;
+    const access = yield* Effect.result(requireAccess(input.accountId));
+    if (Result.isFailure(access)) return failed(access.failure) satisfies EmailScheduleResult;
+    if (!canSendFromEmailAddress(access.success.account, input.from))
+      return { ok: false, error: "missing" } satisfies EmailScheduleResult;
+    const at = Date.parse(input.sendAt);
+    if (!Number.isFinite(at)) return { ok: false, error: "server" } satisfies EmailScheduleResult;
+    if (input.draft) yield* deleteDraft({ accountId: input.accountId, ref: input.draft }).pipe(Effect.ignore);
+    const entry: EmailScheduledMessage = {
+      id: randomUUID(),
+      accountId: input.accountId,
+      from: input.from,
+      to: [...input.to],
+      cc: [...input.cc],
+      ...(input.bcc?.length ? { bcc: [...input.bcc] } : {}),
+      subject: input.subject,
+      text: input.text,
+      replyTo: input.replyTo,
+      ...(input.template ? { template: input.template } : {}),
+      ...(input.signature ? { signature: input.signature } : {}),
+      ...(input.attachments?.length ? { attachments: [...input.attachments] } : {}),
+      sendAt: new Date(at).toISOString(),
+      createdAt: new Date().toISOString(),
+      error: null,
+    };
+    const saved = yield* scheduledStore.add(entry);
+    armScheduledTimer();
+    yield* changed;
+    return { ok: true, message: saved } satisfies EmailScheduleResult;
+  });
+
+  const cancelScheduled = Effect.fn("EmailService.cancelScheduled")(function* (ref: EmailScheduledRef) {
+    yield* load;
+    const item = scheduledStore.get(ref.id);
+    if (!item) return { ok: false, error: "missing" } satisfies EmailSaveResult;
+    if (item.attachments?.length) yield* options.drafts.discard(item.attachments);
+    yield* scheduledStore.remove(ref.id);
+    armScheduledTimer();
+    yield* changed;
+    return { ok: true } satisfies EmailSaveResult;
+  });
+
+  const sendScheduledNow = Effect.fn("EmailService.sendScheduledNow")(function* (ref: EmailScheduledRef) {
+    yield* load;
+    const item = scheduledStore.get(ref.id);
+    if (!item) return { ok: false, error: "missing" } satisfies EmailSendResult;
+    const result = yield* sendScheduledEntry(item);
+    armScheduledTimer();
+    yield* changed;
+    return result;
+  });
+
   const templates = Effect.fn("EmailService.templates")(function* () {
     yield* load;
     return templateStore.library();
@@ -1737,6 +1867,10 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     attachment: gated(attachment),
     messageLink: gated(messageLink),
     locate: gated(locate),
+    listScheduled: gated(listScheduled),
+    scheduleSend: gated(scheduleSend),
+    cancelScheduled: gated(cancelScheduled),
+    sendScheduledNow: gated(sendScheduledNow),
     start: () => {
       const unscanned = Effect.suspend(() =>
         detectAliasesLater(
@@ -1746,13 +1880,21 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
             .map((entry) => entry.account.id),
         ),
       );
-      Effect.runFork(load.pipe(Effect.andThen(restartWatcher()), Effect.andThen(unscanned), Effect.ignore));
+      Effect.runFork(
+        load.pipe(
+          Effect.tap(() => Effect.sync(() => armScheduledTimer())),
+          Effect.andThen(restartWatcher()),
+          Effect.andThen(unscanned),
+          Effect.ignore,
+        ),
+      );
     },
     dispose: () =>
       Effect.runPromise(
         Effect.suspend(() => {
           if (disposed) return Effect.void;
           disposed = true;
+          clearScheduledTimer();
           listings.clear();
           messages.clear();
           listedIds.clear();

@@ -47,12 +47,21 @@ export interface NotificationException {
   mute: NotificationMute | null;
 }
 
+export type NotificationQuietHours = {
+  enabled: boolean;
+  startMinute: number;
+  endMinute: number;
+  allowUrgent: boolean;
+  timeZone?: string;
+};
+
 export interface NotificationDefaults {
   kinds: NotificationKind[];
   phoneOnlyWhenAway: boolean;
   awayAfterSeconds: number;
   updatedAt: number;
   onlyMyAgents?: boolean;
+  quietHours?: NotificationQuietHours;
 }
 
 export interface NotificationRules {
@@ -128,6 +137,35 @@ export function decodeNotificationException(value: unknown): NotificationExcepti
   return { scope, id, level, kinds, devices, mute };
 }
 
+function isQuietMinute(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value < 24 * 60;
+}
+
+export function decodeNotificationQuietHours(value: unknown): NotificationQuietHours | null | undefined {
+  if (value === undefined) return undefined;
+  if (!isDynamicRecord(value)) return null;
+  const enabled = value.enabled;
+  const startMinute = value.startMinute;
+  const endMinute = value.endMinute;
+  const allowUrgent = value.allowUrgent;
+  const timeZone = value.timeZone;
+  if (
+    typeof enabled !== "boolean" ||
+    !isQuietMinute(startMinute) ||
+    !isQuietMinute(endMinute) ||
+    typeof allowUrgent !== "boolean" ||
+    (timeZone !== undefined && (typeof timeZone !== "string" || timeZone.length === 0 || timeZone.length > 128))
+  )
+    return null;
+  return {
+    enabled,
+    startMinute,
+    endMinute,
+    allowUrgent,
+    ...(timeZone ? { timeZone } : {}),
+  };
+}
+
 export function decodeNotificationDefaults(value: unknown): NotificationDefaults | null {
   if (!isDynamicRecord(value)) return null;
   const kinds = knownNotificationKinds(value.kinds);
@@ -135,6 +173,7 @@ export function decodeNotificationDefaults(value: unknown): NotificationDefaults
   const awayAfterSeconds = value.awayAfterSeconds;
   const updatedAt = value.updatedAt;
   const onlyMyAgents = value.onlyMyAgents;
+  const quietHours = decodeNotificationQuietHours(value.quietHours);
   if (
     !kinds ||
     typeof phoneOnlyWhenAway !== "boolean" ||
@@ -142,10 +181,18 @@ export function decodeNotificationDefaults(value: unknown): NotificationDefaults
     typeof updatedAt !== "number" ||
     !Number.isSafeInteger(updatedAt) ||
     updatedAt < 0 ||
-    (onlyMyAgents !== undefined && typeof onlyMyAgents !== "boolean")
+    (onlyMyAgents !== undefined && typeof onlyMyAgents !== "boolean") ||
+    quietHours === null
   )
     return null;
-  return { kinds, phoneOnlyWhenAway, awayAfterSeconds, updatedAt, ...(onlyMyAgents ? { onlyMyAgents } : {}) };
+  return {
+    kinds,
+    phoneOnlyWhenAway,
+    awayAfterSeconds,
+    updatedAt,
+    ...(onlyMyAgents ? { onlyMyAgents } : {}),
+    ...(quietHours ? { quietHours } : {}),
+  };
 }
 
 export function isNotificationRules(value: unknown): value is NotificationRules {

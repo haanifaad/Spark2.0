@@ -1273,7 +1273,7 @@ export function ApprovalContent(props: {
         <IslandActionError message={props.actionError} />
         <Show when={props.allowDesktopReview !== false}>
           <Button size="sm" variant="ghost" onClick={openInOpenBot}>
-            {t("island.action.reviewInOpenBot")}
+            {t("island.action.reviewInSPARK")}
           </Button>
         </Show>
         <Show when={props.allowDesktopReview === false && props.item.truncated}>
@@ -1532,7 +1532,7 @@ function QuestionContent(props: {
           {t("island.action.later")}
         </Button>
         <Button size="sm" variant={choosingSeveral() ? "ghost" : "default"} onClick={openInOpenBot}>
-          {t("island.action.answerInOpenBot")}
+          {t("island.action.answerInSPARK")}
         </Button>
         <Show when={choosingSeveral()}>
           <Button size="sm" disabled={currentPickCount() === 0} onClick={submitPicks}>

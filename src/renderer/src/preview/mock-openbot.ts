@@ -2030,6 +2030,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     }),
     providerRuntimes: mockProviderRuntimes.providerRuntimes,
     openUrl: async () => undefined,
+    exportConversation: async ({ format }) => ({ saved: true, path: format === "clipboard" ? null : `mock-export.${format}` }),
     voice: mockVoice.voice,
     workflows: (() => {
       const workflows = mockWorkflows(

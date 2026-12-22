@@ -157,7 +157,7 @@ export class WhatsAppTransport implements MessagingTransport {
     if (event.type === "pairing") return this.#pair(event);
     if (event.type === "otherOpenBot") {
       if (this.#toldOtherOpenBot) return;
-      this.#toldOtherOpenBot = await this.#tell(event.chatJid, "status.messaging.whatsappOtherOpenBot");
+      this.#toldOtherOpenBot = await this.#tell(event.chatJid, "status.messaging.whatsappOtherSPARK");
       return;
     }
     if (event.type === "action") {
@@ -254,7 +254,7 @@ export class WhatsAppTransport implements MessagingTransport {
     );
   }
 
-  #tell(chatJid: string, key: "status.messaging.whatsappOtherOpenBot" | "status.messaging.whatsappPaused") {
+  #tell(chatJid: string, key: "status.messaging.whatsappOtherSPARK" | "status.messaging.whatsappPaused") {
     return Effect.runPromise(
       this.#handle.session.send(chatJid, { text: sourceTranslateFor(this.#runtime.policy.locale())(key) }).pipe(
         Effect.as(true),

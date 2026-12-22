@@ -7,7 +7,7 @@ A sandboxed hidden Chromium page owns the WebRTC and WebSocket connections on de
 Electron main uses a `MessagePort` and transfers binary data as `ArrayBuffer`.
 Signal carries the WebRTC setup messages. It can also pass encrypted data on separate sockets
 when both peers support the [Team relay](../../remote/README.md#team-relay).
-OpenBot Mobile uses the same ticket, authentication transcript, framing, RPC codec, and event stream.
+SPARK Mobile uses the same ticket, authentication transcript, framing, RPC codec, and event stream.
 On a phone build with the `react-native-webrtc` module, each server connection runs in the React
 Native JavaScript runtime (`native-team-transport.ts`): the shared Team client
 (`createRemoteTeamPeer`) uses the native `RTCPeerConnection` and data channels, and carries requests,

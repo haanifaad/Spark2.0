@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  type ApprovalAutomationPreference,
   agentToolPermissionPolicy,
   agentToolPermissionTier,
   DEFAULT_APPROVAL_AUTOMATION_PREFERENCE,
@@ -34,7 +35,7 @@ afterEach(() => {
 
 describe("tool permission contracts", () => {
   it("resolves per-agent and per-tool tiers with legacy fallback", () => {
-    const preference = {
+    const preference: ApprovalAutomationPreference = {
       defaultAutoApprove: true,
       autoApproveOverrides: { "agent-ask": false },
       toolPermissionOverrides: {
@@ -191,6 +192,7 @@ describe("AttentionRegistry fine-grained permission tiers", () => {
       routines: {
         markNeedsAttention: () => undefined,
         markRunningForTurn: () => undefined,
+        runsTurn: () => false,
       },
       approvalAutomation: {
         autoApproves: () => true,

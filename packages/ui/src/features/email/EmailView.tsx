@@ -1,7 +1,7 @@
 import { AppWindow, CircleAlert, IconButton, Mail, Search, Spinner } from "@spark/ui";
 import { PanelResizer } from "@spark/ui/components/PanelResizer";
 import { useText } from "@spark/ui/text";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import type { SendShortcut } from "../conversation/send-shortcut";
 import { NewEmail } from "./EmailCompose";
 import { ConnectAccount } from "./EmailConnect";
@@ -16,6 +16,7 @@ import {
   SenderPicturesContext,
 } from "./EmailParts";
 import { ReadingPane, ThreadTools } from "./EmailReading";
+import { ScheduledList, ScheduledPane } from "./EmailScheduled";
 import { EmailSide } from "./EmailSide";
 import { EMAIL_KEYS, type EmailModel } from "./email-model";
 import { createEmailView, type EmailViewState } from "./email-state";
@@ -79,7 +80,9 @@ function MailHeader(props: { view: EmailViewState; onOpenWindow: OpenWindow }) {
         >
           <SearchField view={view} />
         </Show>
-        <ListFilterMenu view={view} />
+        <Show when={!view.isPlace({ kind: "scheduled" }) || view.state.searching}>
+          <ListFilterMenu view={view} />
+        </Show>
       </div>
       <Show when={view.selected()}>{(item) => <ThreadTools view={view} item={item()} />}</Show>
       <OpenWindowButton onOpen={props.onOpenWindow} />
@@ -158,19 +161,44 @@ function MailColumns(props: {
         onResizeEnd={props.onListResize}
       />
       <div id="email-list" class="email-list">
-        <SenderStrip view={view} />
-        <ThreadList view={view} />
+        <Show
+          when={view.isPlace({ kind: "scheduled" }) && view.data.query.trim() === ""}
+          fallback={
+            <>
+              <SenderStrip view={view} />
+              <ThreadList view={view} />
+            </>
+          }
+        >
+          <ScheduledList view={view} />
+        </Show>
       </div>
       <Show when={!view.state.composing} fallback={<NewEmail view={view} />}>
         <Show
-          when={view.selected()}
+          when={view.isPlace({ kind: "scheduled" }) && view.data.query.trim() === ""}
           fallback={
-            <div class="email-nothing">
-              <Mail aria-hidden="true" />
-            </div>
+            <Show
+              when={view.selected()}
+              fallback={
+                <div class="email-nothing">
+                  <Mail aria-hidden="true" />
+                </div>
+              }
+            >
+              {(item) => <ReadingPane view={view} item={item()} />}
+            </Show>
           }
         >
-          {(item) => <ReadingPane view={view} item={item()} />}
+          <Show
+            when={view.selectedScheduled()}
+            fallback={
+              <div class="email-nothing">
+                <Mail aria-hidden="true" />
+              </div>
+            }
+          >
+            {(item) => <ScheduledPane view={view} item={item()} />}
+          </Show>
         </Show>
       </Show>
     </div>
@@ -219,15 +247,46 @@ function LoadState(props: { failed: boolean }) {
   );
 }
 
+export interface EmailComposePrefill {
+  to: string[];
+  subject: string;
+  text: string;
+}
+
 export function EmailView(props: {
   model: EmailModel;
   voice?: EmailVoice | undefined;
   sendShortcut?: SendShortcut | undefined;
   senderPictures?: SenderPictures | undefined;
   onOpenWindow?: OpenWindow;
+  composePrefill?: EmailComposePrefill | null | undefined;
+  onComposePrefillHandled?: (() => void) | undefined;
 }) {
   const { t } = useText();
   const view = createEmailView(props.model, props.voice, () => props.sendShortcut ?? "enter");
+  createEffect(
+    () => (view.accounts().length > 0 ? props.composePrefill ?? null : null),
+    (prefill) => {
+      if (!prefill) return;
+      const account =
+        view.scopeAccount() ??
+        view.accounts().find((entry) => entry.id === view.data.overview?.defaultAccountId) ??
+        view.accounts()[0];
+      if (!account) return;
+      view.openDraft({
+        accountId: account.id,
+        from: account.address,
+        to: [...prefill.to],
+        cc: [],
+        bcc: [],
+        subject: prefill.subject,
+        text: prefill.text,
+        attachments: [],
+        template: null,
+      });
+      props.onComposePrefillHandled?.();
+    },
+  );
   const [sideWidth, setSideWidth] = createSignal(SIDE_WIDTH.start);
   const [listWidth, setListWidth] = createSignal(LIST_WIDTH.start);
   const [pageWidth, setPageWidth] = createSignal(0);

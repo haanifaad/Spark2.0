@@ -23,6 +23,7 @@ import {
   type EmailPictureType,
   type EmailRewrite,
   type EmailRule,
+  type EmailScheduledMessage,
   type EmailServer,
   type EmailSignature,
   type EmailSignatureCard,
@@ -637,6 +638,7 @@ export function mockEmail(
   let enabled = seed.enabled ?? false;
   let accounts: EmailAccount[] = structuredClone(seed.accounts ?? []);
   let defaultAccountId = seed.defaultAccountId ?? accounts[0]?.id ?? null;
+  const scheduledMessages: EmailScheduledMessage[] = [];
   let folders: MockEmailFolder[] = structuredClone(seed.folders ?? []);
   let tags: EmailTag[] = structuredClone(seed.tags ?? []);
   let rules: EmailRule[] = structuredClone(seed.rules ?? []);
@@ -1233,6 +1235,44 @@ export function mockEmail(
       );
       const first = group[0];
       return { thread: first ? summary(group, first.ref.folderPath) : null };
+    },
+    listScheduled: async () => ({
+      messages: [...scheduledMessages].sort((left, right) => Date.parse(left.sendAt) - Date.parse(right.sendAt)),
+    }),
+    scheduleSend: async (input) => {
+      const account = findAccount(input.accountId);
+      if (!account || !canSendFromEmailAddress(account, input.from)) return { ok: false, error: "missing" };
+      const message: EmailScheduledMessage = {
+        id: `scheduled-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        accountId: input.accountId,
+        from: input.from,
+        to: [...input.to],
+        cc: [...input.cc],
+        ...(input.bcc?.length ? { bcc: [...input.bcc] } : {}),
+        subject: input.subject,
+        text: input.text,
+        replyTo: input.replyTo,
+        ...(input.template ? { template: input.template } : {}),
+        ...(input.signature ? { signature: input.signature } : {}),
+        ...(input.attachments?.length ? { attachments: [...input.attachments] } : {}),
+        sendAt: input.sendAt,
+        createdAt: new Date().toISOString(),
+        error: null,
+      };
+      scheduledMessages.push(message);
+      return changed({ ok: true as const, message });
+    },
+    cancelScheduled: async (ref) => {
+      const index = scheduledMessages.findIndex((entry) => entry.id === ref.id);
+      if (index === -1) return { ok: false, error: "missing" };
+      scheduledMessages.splice(index, 1);
+      return changed({ ok: true as const });
+    },
+    sendScheduledNow: async (ref) => {
+      const index = scheduledMessages.findIndex((entry) => entry.id === ref.id);
+      if (index === -1) return { ok: false, error: "missing" };
+      scheduledMessages.splice(index, 1);
+      return changed({ ok: true as const });
     },
   };
 }

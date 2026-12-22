@@ -16,6 +16,7 @@ import type {
 import { useText } from "@spark/ui/text";
 import { createEffect, createMemo, createStore } from "solid-js";
 import { type CrmAgent, type CrmLayout, readCrmLayout, statusLabel, todayIso } from "./crm-model";
+import { buildPaymentReminderDraft, type CrmPaymentReminderDraft } from "./crm-reminder";
 
 export interface CrmData {
   overview: CrmOverview | null;
@@ -45,7 +46,8 @@ export type CrmForm =
   | { kind: "source"; source: CrmSourceKind | null }
   | { kind: "payment"; customerId: string | null; paymentId?: string }
   | { kind: "plan"; customerId: string; planId?: string }
-  | { kind: "split"; paymentId: string };
+  | { kind: "split"; paymentId: string }
+  | { kind: "reminder"; paymentId: string };
 
 export interface CrmConnectorsRequest {
   requested: () => boolean;
@@ -64,6 +66,7 @@ export interface CrmViewProps {
   onLoadPaid: () => void;
   onSelect: (customerId: string | null) => void;
   connectors?: CrmConnectorsRequest | undefined;
+  onOpenReminderInEmail?: ((draft: CrmPaymentReminderDraft) => Promise<boolean> | boolean) | undefined;
 }
 
 interface ViewState {
@@ -74,7 +77,7 @@ interface ViewState {
 }
 
 export function createCrmView(props: CrmViewProps) {
-  const { t } = useText();
+  const { t, format } = useText();
   const [layout, setLayout] = createStore<CrmLayout>(readCrmLayout(props.initialLayout));
   const [view, setView] = createStore<ViewState>({ query: "", agents: false, form: null, picked: [] });
 
@@ -210,6 +213,21 @@ export function createCrmView(props: CrmViewProps) {
     },
     decide(proposal: CrmProposal, approve: boolean) {
       return crm.ok({ kind: "proposal-decide", proposalId: proposal.id, approve });
+    },
+    reminderDraft(payment: CrmPayment): CrmPaymentReminderDraft {
+      return buildPaymentReminderDraft(payment, crm.customer(payment.customerId), { t, format });
+    },
+    canOpenReminderInEmail: () => props.onOpenReminderInEmail !== undefined,
+    openReminderInEmail(draft: CrmPaymentReminderDraft) {
+      return props.onOpenReminderInEmail?.(draft) ?? false;
+    },
+    async draftReminder(payment: CrmPayment) {
+      const draft = crm.reminderDraft(payment);
+      if (props.onOpenReminderInEmail) {
+        const opened = await props.onOpenReminderInEmail(draft);
+        if (opened) return;
+      }
+      crm.openForm({ kind: "reminder", paymentId: payment.id });
     },
   };
   return crm;

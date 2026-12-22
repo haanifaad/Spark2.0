@@ -1,5 +1,6 @@
 import { CrmView } from "@spark/ui/features/crm/CrmView";
 import type { CrmAgent } from "@spark/ui/features/crm/crm-model";
+import type { CrmPaymentReminderDraft } from "@spark/ui/features/crm/crm-reminder";
 import type { CrmConnectorsRequest } from "@spark/ui/features/crm/crm-state";
 import { createCrmController } from "./crm-controller";
 import type { CrmHost } from "./crm-port";
@@ -9,6 +10,7 @@ export function CrmScreen(props: {
   host: CrmHost;
   agents: readonly CrmAgent[];
   connectors?: CrmConnectorsRequest | undefined;
+  onOpenReminderInEmail?: ((draft: CrmPaymentReminderDraft) => Promise<boolean> | boolean) | undefined;
 }) {
   const crm = createCrmController(props.host, props.serverId);
   return (
@@ -25,6 +27,7 @@ export function CrmScreen(props: {
         onLoadPaid={crm.onLoadPaid}
         onSelect={crm.onSelect}
         connectors={props.connectors}
+        onOpenReminderInEmail={props.onOpenReminderInEmail}
       />
     </div>
   );

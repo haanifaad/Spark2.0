@@ -31,6 +31,14 @@ export interface RoutineResultPendingRun {
   destination: RoutineResultDestination;
 }
 
+export interface RoutineResultInboxItem {
+  agentId: string;
+  routineId: string;
+  routineName: string;
+  text: string | null;
+  delivery: RoutineResultDelivery;
+}
+
 const ROUTINE_RESULT_EXPIRY_MS = 24 * 60 * 60 * 1000;
 const DELIVERY_LIST_LIMIT = 50;
 
@@ -245,6 +253,26 @@ export class RoutineResultStore {
         )
         .all(routineId, DELIVERY_LIST_LIMIT),
     ).map(toDelivery);
+  }
+
+  recentDeliveries(since: string, limit = 50): RoutineResultInboxItem[] {
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT d.*, r.name AS routine_name
+           FROM routine_result_deliveries d
+           LEFT JOIN projection_agent_routines r ON r.routine_id = d.routine_id
+           WHERE d.status <> 'quiet' AND d.created_at >= ?
+           ORDER BY d.created_at DESC, d.run_id LIMIT ?`,
+        )
+        .all(since, limit),
+    ).map((row) => ({
+      agentId: String(row.agent_id),
+      routineId: String(row.routine_id),
+      routineName: nullableString(row.routine_name) ?? String(row.routine_id),
+      text: nullableString(row.text),
+      delivery: toDelivery(row),
+    }));
   }
 
   deliveryOwner(runId: string): string | null {

@@ -12,6 +12,8 @@ import {
   type EmailLocateInput,
   type EmailMessageLinkInput,
   type EmailPictureUpload,
+  type EmailScheduledRef,
+  type EmailScheduleInput,
   type EmailSendInput,
   type EmailSettings,
   type EmailSignatureCardInput,
@@ -35,6 +37,8 @@ import {
   isEmailMessageLinkInput,
   isEmailPictureRef,
   isEmailPictureUpload,
+  isEmailScheduledRef,
+  isEmailScheduleInput,
   isEmailSendInput,
   isEmailSettings,
   isEmailSignatureCardInput,
@@ -91,6 +95,16 @@ export function parseEmailChange(value: unknown): EmailChange {
 
 export function parseEmailSend(value: unknown): EmailSendInput {
   if (!isEmailSendInput(value)) throw new Error("Invalid email message.");
+  return value;
+}
+
+export function parseEmailSchedule(value: unknown): EmailScheduleInput {
+  if (!isEmailScheduleInput(value)) throw new Error("Invalid scheduled email message.");
+  return value;
+}
+
+export function parseEmailScheduledRef(value: unknown): EmailScheduledRef {
+  if (!isEmailScheduledRef(value)) throw new Error("Invalid scheduled email reference.");
   return value;
 }
 

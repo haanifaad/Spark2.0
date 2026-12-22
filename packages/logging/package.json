@@ -1,6 +1,8 @@
 {
   "name": "@spark/logging",
   "version": "0.0.0",
+  "description": "SPARK structured redacting logger",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "exports": {

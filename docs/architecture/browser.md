@@ -49,7 +49,7 @@ gets its first frame.
 An owner or admin gets the host controls of a desktop remote admin. Shared components keep their
 desktop port as the default and take injected calls: `web-server-settings.ts` gives
 `ServerSettingsModal` the host identity and storage routes through
-`@openbot/team-client/team-admin-requests`, and member and invitation calls through the closed
+`@spark/team-client/team-admin-requests`, and member and invitation calls through the closed
 `/api/browser/*` list. The Worker applies the same `RemoteControlPlane` role checks as the bearer
 routes. A member or role change revokes every session on the host; the browser reconnects once when
 the directory still lists the host. `ConversationRuntime.admin` carries the skills and shared-table
@@ -96,7 +96,7 @@ so a supplied image or text MIME type cannot enable a preview. Remote support is
 the `media-attachments` capability; released protocol adapters keep their existing meanings.
 
 ZIP attachments use the same contract with `application/zip` and no inline preview. Import copies
-and hashes the archive; OpenBot never extracts it. Remote support is additive through the
+and hashes the archive; SPARK never extracts it. Remote support is additive through the
 `zip-attachments` capability.
 
 MP4 attachments use the MP3 and MOV contract with `video/mp4`. Remote support is additive through
@@ -183,7 +183,7 @@ page reaches through `contentWindow` or `contentDocument`. Thus a page in an age
 system Print dialog over the app, also not for a person in takeover. In the same windows,
 `navigator.setAppBadge()` and `navigator.clearAppBadge()` do nothing. Each tab session also registers
 a service worker preload (`src/preload/browser-service-worker.ts`) that does the same in the service
-workers of a site. Electron sends these calls to the badge of the OpenBot app icon (the Dock on
+workers of a site. Electron sends these calls to the badge of the SPARK app icon (the Dock on
 macOS), and no web page must change it. A blank frame that the page
 reaches only by index or name (`frames[0]`) is not covered. Each replaced function is a Proxy that
 reads as native code. Its `setPrototypeOf` trap throws `Cyclic __proto__ value` as a native function
@@ -610,9 +610,9 @@ in place of a snapshot, so the token counts can be different now.
 One model response can request several tools. Each new model request can include earlier results.
 The guidance in `agent/tool-guidance.ts` asks the agent to put known steps in one `run_script`.
 Use `finalSnapshot: false` when the returned value contains all the data the agent needs.
-Keep sign-in and approval steps separate. OpenBot keeps
+Keep sign-in and approval steps separate. SPARK keeps
 `openbot_browser` and does not use browser tools that attach to a CDP port: such a port also shows the
-OpenBot windows, and those tools do not have takeover, `submit_secret`, the vault or team tab control.
+SPARK windows, and those tools do not have takeover, `submit_secret`, the vault or team tab control.
 
 Rules for `bench:browser-tools` results:
 
@@ -710,7 +710,7 @@ settings > Browser profiles and in Agent info > Advanced > Browser profile.
 
 A named profile can use a saved proxy (migration 56: `browser_proxies` and `browser_profile_proxies`).
 Without one it is "Automatic": `{ mode: "system" }`, the proxy settings of the computer that runs
-OpenBot. The shared profile and "Only this agent" are always Automatic. A proxy is one address,
+SPARK. The shared profile and "Only this agent" are always Automatic. A proxy is one address,
 `scheme://[user[:password]@]host[:port]` with socks5, http or https (`parseBrowserProxyAddress`).
 Without a scheme it is http and needs a port: `user:password@host:port` or the
 `host:port:user:password` form of proxy sellers. The password can contain a raw `/`, `#` or `@`.
@@ -765,7 +765,7 @@ and connects only to a public address (`isPublicAddress`), on any port; it refus
 private, link-local, carrier-grade NAT, multicast and reserved addresses, so the server cannot reach
 the member's network. When the member's app is closed or stops sharing, the computer is offline:
 its connections fail with 502, there is no direct fallback, and the list shows it offline. The page
-error then names the member and says to open OpenBot on that computer or to change the proxy to
+error then names the member and says to open SPARK on that computer or to change the proxy to
 Automatic. When the client cannot resolve or reach a site, the relay keeps that reason for the host
 (`siteRefusal`), so the page error is about the site and the proxy is not marked as failing. When the
 channel closes while the peer stays connected, the client opens it again with backoff (1 s, doubled
@@ -1057,7 +1057,7 @@ unclear OAuth account selection, a CAPTCHA that the agent could not solve,
 passkeys, and a payment confirmation that the agent cannot complete, such as approval in a bank app,
 use takeover.
 
-A bank's payment code at checkout (3-D Secure) is not an OpenBot secret. When the code is in an email
+A bank's payment code at checkout (3-D Secure) is not a SPARK secret. When the code is in an email
 or SMS that the agent can read, such as a mail tab that it reloads, the agent types it into the bank's frame, so a weekly order
 does not wait for a person. The browser core guidance (`tool-guidance.ts`) limits this to a checkout
 that the user approved, and to a message that names the same merchant and amount; the agent types the

@@ -97,6 +97,7 @@ import {
   EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
+  EMAIL_SCHEDULED_CAPABILITY,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_SUGGEST_CAPABILITY,
   EMAIL_TEMPLATES_CAPABILITY,
@@ -4138,6 +4139,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 domainRules: workspace.state.capabilities.includes(EMAIL_DOMAIN_RULES_CAPABILITY),
                                 bcc: workspace.state.capabilities.includes(EMAIL_BCC_CAPABILITY),
                                 links: workspace.state.capabilities.includes(EMAIL_LINKS_CAPABILITY),
+                                scheduled: workspace.state.capabilities.includes(EMAIL_SCHEDULED_CAPABILITY),
                               })}
                               drafts={() => workspace.state.capabilities.includes(EMAIL_DRAFTS_CAPABILITY)}
                               templates={() => workspace.state.capabilities.includes(EMAIL_TEMPLATES_CAPABILITY)}

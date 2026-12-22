@@ -14,7 +14,7 @@ A user deletes their account in Settings > Profile, on the desktop app and the w
 - A deletion is never immediate. Scheduling sets `users.deletion_scheduled_at` to 30 days later
   (`ACCOUNT_DELETION_DELAY_DAYS`). The user can cancel it until the job starts to delete the
   account. While the job holds the lease, a cancel changes nothing.
-- The dialog shows what OpenBot deletes and keeps. The user confirms with a 2 second hold.
+- The dialog shows what SPARK deletes and keeps. The user confirms with a 2 second hold.
 
 ## Routes
 

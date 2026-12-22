@@ -76,6 +76,7 @@ interface EmailViewStore {
   sender: string | null;
   composing: boolean;
   draft: EmailComposeDraft | null;
+  selectedScheduledId: string | null;
   searching: boolean;
   collapsed: string[];
   naming: EmailFolderNaming | null;
@@ -131,6 +132,7 @@ export function createEmailView(
     sender: null,
     composing: false,
     draft: null,
+    selectedScheduledId: null,
     searching: false,
     collapsed: [],
     naming: null,
@@ -240,6 +242,20 @@ export function createEmailView(
   const isDraft = (item: { accountId: string; folderPath: string }) =>
     model.drafts && isDraftsFolder(overview(), item.accountId, item.folderPath);
   const isPlace = (place: EmailPlace) => data.query === "" && samePlace(data.place, place);
+  const scheduledMessages = createMemo(() =>
+    (data.scheduled ?? []).filter((entry) => inScope(entry.accountId)),
+  );
+  const scheduledCount = () => scheduledMessages().length;
+  const selectedScheduled = createMemo(() => {
+    const list = scheduledMessages();
+    if (list.length === 0) return null;
+    return list.find((entry) => entry.id === state.selectedScheduledId) ?? list[0] ?? null;
+  });
+  const selectScheduled = (id: string | null) =>
+    setState((draft) => {
+      draft.composing = false;
+      draft.selectedScheduledId = id;
+    });
 
   createEffect(
     () => ({
@@ -646,6 +662,10 @@ export function createEmailView(
     inboxUnread,
     starredCount,
     draftCount,
+    scheduledMessages,
+    scheduledCount,
+    selectedScheduled,
+    selectScheduled,
     isDraft,
     viewedFolder,
     placeName,

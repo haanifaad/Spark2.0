@@ -1,6 +1,6 @@
 # Extension sign-in with the app
 
-The Chrome extension can sign in without an email code: a signed-in OpenBot app (desktop, web
+The Chrome extension can sign in without an email code: a signed-in SPARK app (desktop, web
 client or phone) approves the request by number matching.
 
 ## Flow

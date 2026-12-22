@@ -18,7 +18,7 @@ export const EMPTY_WORKFLOW_RUN_VIEW: WorkflowRunView = { runs: [], soloSteps: [
 
 export const WORKFLOW_RUN_PAGE = 20;
 
-export type WorkflowNodeRunStatus = "waiting" | "running" | "done" | "failed" | "approval";
+export type WorkflowNodeRunStatus = "waiting" | "running" | "done" | "failed" | "approval" | "skipped" | "stopped";
 
 export interface WorkflowNodeResult {
   id: string;
@@ -49,8 +49,8 @@ const NODE_STATUS = {
   approval: "approval",
   done: "done",
   failed: "failed",
-  stopped: undefined,
-  skipped: undefined,
+  stopped: "stopped",
+  skipped: "skipped",
 } as const satisfies Record<WorkflowStepStatus, WorkflowNodeRunStatus | undefined>;
 
 const byStartNewestFirst = (left: { startedAt: string | null }, right: { startedAt: string | null }) =>

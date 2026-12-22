@@ -23,7 +23,9 @@ const UPDATE_ARTIFACTS = {
 const distRoot = resolve("dist");
 const artifactExtension = UPDATE_ARTIFACTS[platform].extension;
 const manifestPath = join(distRoot, UPDATE_ARTIFACTS[platform].manifest);
-const [artifact, ...extraArtifacts] = (await readdir(distRoot)).filter((name) => name.endsWith(artifactExtension));
+const [artifact, ...extraArtifacts] = (await readdir(distRoot)).filter(
+  (name) => name.endsWith(artifactExtension) && !name.includes("-Portable-"),
+);
 if (artifact === undefined || extraArtifacts.length > 0)
   throw new Error(`Expected one ${artifactExtension} update artifact.`);
 

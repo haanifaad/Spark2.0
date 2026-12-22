@@ -18,6 +18,7 @@ import type {
   BusyMessageModePreference,
   ChatBackgroundColor,
   ChatWindowTarget,
+  ConversationExportInput,
   DashboardWindowTarget,
   DeleteHostedSiteInput,
   DeleteLibrarySkillsInput,
@@ -89,6 +90,7 @@ import {
   isBrowserTakeoverPage,
   isBusyMessageMode,
   isChatBackgroundColor,
+  isConversationExportInput,
   isDynamicIslandAction,
   isDynamicIslandInteractive,
   isDynamicIslandPreference,
@@ -672,4 +674,9 @@ export function parseInstallMarketplaceAgent(input: unknown): InstallMarketplace
 function creatorAvatarOption(input: DynamicRecord): { showCreatorAvatar?: boolean } {
   const showCreatorAvatar = optionalBoolean(input.showCreatorAvatar, "showCreatorAvatar");
   return showCreatorAvatar === undefined ? {} : { showCreatorAvatar };
+}
+
+export function parseConversationExportInput(input: unknown): ConversationExportInput {
+  if (isConversationExportInput(input)) return input;
+  throw new Error("The conversation export payload is invalid.");
 }

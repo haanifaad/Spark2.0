@@ -32,6 +32,8 @@ export interface AgentMemoriesViewProps {
   memories: readonly MemoryEntry[];
   inclusion?: ReadonlyMap<string, Inclusion> | undefined;
   userControlled?: ReadonlySet<string> | undefined;
+  usedBytes?: number | undefined;
+  budgetBytes?: number | undefined;
   loading: boolean;
   error: string | null;
   reachedLimit: number | null;
@@ -259,6 +261,21 @@ export function AgentMemoriesView(props: AgentMemoriesViewProps) {
                         onCancel={stopAdding}
                       />
                     </Show>
+                    <Show when={props.budgetBytes !== undefined && props.usedBytes !== undefined && !searching()}>
+                      <div class="agent-memory-budget" role="meter" aria-valuemin={0} aria-valuemax={props.budgetBytes ?? 0} aria-valuenow={props.usedBytes ?? 0}>
+                        <div class="agent-memory-budget-bar">
+                          <div
+                            class="agent-memory-budget-fill"
+                            style={{
+                              width: `${Math.min(100, Math.round(((props.usedBytes ?? 0) / Math.max(1, props.budgetBytes ?? 1)) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                        <span class="agent-memory-budget-text">
+                          {`${format.number(props.usedBytes ?? 0)} / ${format.number(props.budgetBytes ?? 0)} B`}
+                        </span>
+                      </div>
+                    </Show>
                     <For each={groups()}>
                       {(group) => (
                         <SettingsLinkGroup inset title={group.title ?? undefined}>
@@ -323,6 +340,7 @@ export function AgentMemoriesView(props: AgentMemoriesViewProps) {
                         <Show when={memory().site}>{(site) => ` · ${site()}`}</Show>
                         {" · "}
                         {memoryDate(memory().updatedAt)}
+                        <Show when={memory().lastUsedAt}>{(usedAt) => ` · ${memoryDate(usedAt())}`}</Show>
                         <Show when={currentArchivedAt()}>
                           {(archivedAt) => ` · ${t("memory.archive.date", { date: memoryDate(archivedAt()) })}`}
                         </Show>

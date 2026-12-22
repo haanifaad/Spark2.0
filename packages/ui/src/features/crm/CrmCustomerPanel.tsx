@@ -15,6 +15,7 @@ import {
   DropdownMenu,
   Ellipsis,
   IconButton,
+  Mail,
   Plus,
   RefreshCw,
   Trash2,
@@ -248,6 +249,10 @@ export function CrmCustomerPanel(props: { crm: CrmViewModel; customer: CrmCustom
                     </span>
                     <span class="crm-amount">{money(payment.amountMinor)}</span>
                     <span class="crm-row-actions">
+                      <Button variant="outline" size="xs" onClick={() => void crm.draftReminder(payment)}>
+                        <Mail aria-hidden="true" />
+                        {t("crm.payment.draftReminder")}
+                      </Button>
                       <Show when={payment.source === null}>
                         <Button variant="outline" size="xs" onClick={() => void markPaid([payment])}>
                           <Check aria-hidden="true" />

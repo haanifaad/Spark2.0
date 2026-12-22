@@ -11,10 +11,14 @@ import {
 import { reasoningLabel } from "@spark/ui/components/ProviderModelPicker";
 import { findModelOption, providerAccountName } from "@spark/ui/components/provider-accounts";
 import { ConversationHeader as SharedConversationHeader } from "@spark/ui/features/conversation/ConversationHeader";
+import { ConversationExportDialog } from "@spark/ui/features/conversation/ConversationExportDialog";
 import { ThreadHeader } from "@spark/ui/features/conversation/threads/ThreadHeader";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@spark/ui/features/conversation/threads/thread-types";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { toAgentMessages } from "../../app-message-projection";
+import { buildConversationExportPayload, deliverConversationExport } from "./conversation-export";
+import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 
 const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
@@ -124,60 +128,126 @@ export function ConversationHeader() {
       return undefined;
     return { running: runtimeLabel(running, next), next: runtimeLabel(next, running) };
   };
+  const [exportOpen, setExportOpen] = createSignal(false);
+  const [exportBusy, setExportBusy] = createSignal(false);
+  const exportTitle = () => {
+    const openThread = sideThreadOpen() ? props.threads?.open : null;
+    if (openThread?.title?.trim()) return openThread.title.trim();
+    if (channel) return channel.name();
+    return props.agent?.name ?? t("chat.export.agentFallback");
+  };
+  const exportMessages = () => {
+    if (sideThreadOpen() && props.threads?.conversation) {
+      return toAgentMessages(
+        props.threads.conversation.messages.filter((message) => message.questionPrompt?.resolution !== null),
+        props.agent?.id,
+      );
+    }
+    return props.messages;
+  };
+  const exportHasContent = () => exportMessages().length > 0;
   return (
-    <SharedConversationHeader
-      agent={props.agent}
-      title={channel ? <channel.HeaderTitle onOpenSettings={() => setActiveRightPanel("settings")} /> : undefined}
-      onSettingsIntent={() => void loadAgentSettingsPanel()}
-      onOpenSettings={() => setActiveRightPanel("settings")}
-      onOpenChat={openMainChat()}
-      titleSelected={titleSelected()}
-      pendingModel={pendingModel()}
-      modelPicker={{
-        provider: settingsProvider(),
-        foreignProvider: props.agent ? foreignProvider(props.agent.provider) : undefined,
-        value: settingsModel(),
-        reasoningEffort: settingsReasoning(),
-        modelOptions: props.modelOptions,
-        agentStatus: props.agentStatus,
-        runtimeStatuses: props.providerRuntimeStatuses,
-        customProviders: props.customProviders,
-        customAgents: props.customAgents,
-        onDownloadProvider: props.onDownloadProvider,
-        onCancelProviderDownload: props.onCancelProviderDownload,
-        onConnectProvider: props.onConnectProvider,
-        canConnectProvider: props.canConnectProvider,
-        onManageProviders: props.onManageProviders,
-        disabledReason: t("conversation.header.modelsUnavailable"),
-        accountChoice: true,
-        providerAccountId: props.agent ? agentNextProviderAccountId(props.agent) : undefined,
-        workspaceOnly: props.agent ? workspaceAccessEnforced(props.agent) : false,
-        accountUsage: props.accountUsage,
-        onChange: (model, provider, accountId, effort) =>
-          void selectAndConfirmModel(model, provider, accountId, effort),
-        onReasoningEffortChange: (effort) => void selectAndConfirmReasoning(effort),
-        fastMode: fastMode(),
-        ultrafast: ultrafast(),
-        onFastModeChange: fastModeChange(),
-      }}
-      remoteControl={
-        props.remoteDesktopEnabled !== false && props.server?.kind === "remote"
-          ? {
-              enabled: Boolean(props.remoteDesktopSessionActive || props.server.state === "online"),
-              active: Boolean(props.remoteDesktopSessionActive),
-              visible: Boolean(props.remoteDesktopVisible),
-              onOpen: (trigger) => {
-                if (props.server) void props.onOpenRemoteDesktop(props.server.id, trigger);
+    <>
+      <SharedConversationHeader
+        agent={props.agent}
+        title={channel ? <channel.HeaderTitle onOpenSettings={() => setActiveRightPanel("settings")} /> : undefined}
+        onSettingsIntent={() => void loadAgentSettingsPanel()}
+        onOpenSettings={() => setActiveRightPanel("settings")}
+        onOpenChat={openMainChat()}
+        titleSelected={titleSelected()}
+        pendingModel={pendingModel()}
+        modelPicker={{
+          provider: settingsProvider(),
+          foreignProvider: props.agent ? foreignProvider(props.agent.provider) : undefined,
+          value: settingsModel(),
+          reasoningEffort: settingsReasoning(),
+          modelOptions: props.modelOptions,
+          agentStatus: props.agentStatus,
+          runtimeStatuses: props.providerRuntimeStatuses,
+          customProviders: props.customProviders,
+          customAgents: props.customAgents,
+          onDownloadProvider: props.onDownloadProvider,
+          onCancelProviderDownload: props.onCancelProviderDownload,
+          onConnectProvider: props.onConnectProvider,
+          canConnectProvider: props.canConnectProvider,
+          onManageProviders: props.onManageProviders,
+          disabledReason: t("conversation.header.modelsUnavailable"),
+          accountChoice: true,
+          providerAccountId: props.agent ? agentNextProviderAccountId(props.agent) : undefined,
+          workspaceOnly: props.agent ? workspaceAccessEnforced(props.agent) : false,
+          accountUsage: props.accountUsage,
+          onChange: (model, provider, accountId, effort) =>
+            void selectAndConfirmModel(model, provider, accountId, effort),
+          onReasoningEffortChange: (effort) => void selectAndConfirmReasoning(effort),
+          fastMode: fastMode(),
+          ultrafast: ultrafast(),
+          onFastModeChange: fastModeChange(),
+        }}
+        remoteControl={
+          props.remoteDesktopEnabled !== false && props.server?.kind === "remote"
+            ? {
+                enabled: Boolean(props.remoteDesktopSessionActive || props.server.state === "online"),
+                active: Boolean(props.remoteDesktopSessionActive),
+                visible: Boolean(props.remoteDesktopVisible),
+                onOpen: (trigger) => {
+                  if (props.server) void props.onOpenRemoteDesktop(props.server.id, trigger);
+                },
+              }
+            : undefined
+        }
+        threads={
+          <Show when={props.threads}>
+            {(threads) => <ThreadHeader {...threads().header} onNew={startNewThread} onMoveToSide={moveThreadToPanel} />}
+          </Show>
+        }
+        pinnedMessages={pinnedMessages()}
+        exportControl={{
+          disabled: !exportHasContent(),
+          onOpen: () => setExportOpen(true),
+        }}
+      />
+      <ConversationExportDialog
+        open={exportOpen()}
+        title={exportTitle()}
+        hasContent={exportHasContent()}
+        busy={exportBusy()}
+        onClose={() => setExportOpen(false)}
+        onExport={async (format, options) => {
+          setExportBusy(true);
+          try {
+            const payload = buildConversationExportPayload({
+              title: exportTitle(),
+              messages: exportMessages(),
+              turnStepLines: props.turnStepLines,
+              channel,
+              agentName: props.agent?.name,
+              includeTools: options.includeTools,
+              includeNotes: options.includeNotes,
+              labels: {
+                you: t("chat.export.you"),
+                agentFallback: t("chat.export.agentFallback"),
+                toolStepsHeading: t("chat.export.toolStepsHeading"),
+                notesHeading: t("chat.export.notesHeading"),
+                routineHeading: (name) => t("chat.export.routineHeading", { name }),
               },
+            });
+            if (!payload.hasContent) {
+              actionToast.warning(t("chat.export.empty"));
+              return;
             }
-          : undefined
-      }
-      threads={
-        <Show when={props.threads}>
-          {(threads) => <ThreadHeader {...threads().header} onNew={startNewThread} onMoveToSide={moveThreadToPanel} />}
-        </Show>
-      }
-      pinnedMessages={pinnedMessages()}
-    />
+            const ipcExport = conversationRuntime(props).exportConversation;
+            const result = await deliverConversationExport(format, payload, ipcExport);
+            if (result.saved) {
+              actionToast.success(t(format === "clipboard" ? "chat.export.copied" : "chat.export.saved"));
+              setExportOpen(false);
+            }
+          } catch {
+            actionToast.error(t("chat.export.failed"));
+          } finally {
+            setExportBusy(false);
+          }
+        }}
+      />
+    </>
   );
 }

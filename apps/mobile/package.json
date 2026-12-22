@@ -1,7 +1,9 @@
 {
   "name": "@spark/mobile",
-  "main": "index.ts",
   "version": "1.4.17",
+  "description": "SPARK Expo mobile client for iOS, Android, Apple Watch, and Wear OS",
+  "author": "Haani (Zohin-X)",
+  "main": "index.ts",
   "expo": {
     "install": {
       "exclude": [

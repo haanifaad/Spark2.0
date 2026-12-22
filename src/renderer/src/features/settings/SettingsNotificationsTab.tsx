@@ -66,6 +66,7 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
           servers={props.rules.servers()}
           defaults={props.rules.defaults()}
           onlyMyAgentsAvailable={props.rules.onlyMyAgentsAvailable()}
+          quietHoursAvailable={props.rules.quietHoursAvailable()}
           onSetDefaults={props.rules.setDefaults}
           onSetException={props.rules.setException}
           onRemoveException={props.rules.removeException}

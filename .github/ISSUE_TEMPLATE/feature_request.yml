@@ -1,14 +1,14 @@
 name: Feature request
-description: Propose a change to OpenBot. A maintainer must approve it before anyone writes code.
+description: Propose a change to SPARK. A maintainer must approve it before anyone writes code.
 title: "[Feature]: "
 labels: [enhancement, needs-triage]
 body:
   - type: markdown
     attributes:
       value: |
-        OpenBot is a local-first app: workspaces, conversations, and files stay on the user's computer. We accept requests that fit this product and solve a real problem for many users.
+        SPARK is a local-first personal AI agent: workspaces, conversations, and files stay on the user's computer. We accept requests that fit this product and solve a real problem for many users.
 
-        Do not open a pull request for a new feature or a change to existing behavior until a maintainer adds the `approved` label to this issue. We close such pull requests. Read [What you can send](https://github.com/openbot-hub/openbot/blob/main/CONTRIBUTING.md#what-you-can-send) first. For questions and open ideas, use [Discussions](https://github.com/openbot-hub/openbot/discussions).
+        Do not open a pull request for a new feature or a change to existing behavior until a maintainer adds the `approved` label to this issue. We close such pull requests. Read [What you can send](https://github.com/haanifaad/Spark2.0/blob/main/CONTRIBUTING.md#what-you-can-send) first. For questions and open ideas, use [Discussions](https://github.com/haanifaad/Spark2.0/discussions).
 
   - type: dropdown
     id: type

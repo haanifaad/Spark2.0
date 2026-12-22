@@ -29,7 +29,7 @@ mode map.
 
 1. Add a label key `conversation.sidePanel.pane.<id>` to each catalog in
    `packages/i18n/src/messages/*/conversation.ts`. Read [docs/i18n.md](../i18n.md) first.
-2. Add the pane to `SIDE_PANEL_PANES` with its label key and an icon from `@openbot/ui`. The
+2. Add the pane to `SIDE_PANEL_PANES` with its label key and an icon from `@spark/ui`. The
    order of the record is the order of the launcher and of the Add menu.
 3. Show the content in `ConversationPanels.tsx` when `activeRightPanel()` is the pane id. Keep the
    content component, its store, and its calls in the owning feature. Give a shared component typed
@@ -99,7 +99,7 @@ A click on a file or folder link in a chat opens it in a file tab. What the pers
 depend on the agent's access. The access setting limits what the agent itself can change, not what
 its user can view.
 
-- On this computer, a link opens any file or folder that the OpenBot process can read, also for a
+- On this computer, a link opens any file or folder that the SPARK process can read, also for a
   Workspace only agent (`resolveLocalWorkspaceFile` and `listLocalWorkspaceDirectory` in
   `agent-service.ts`). A relative link still finds a file in the agent's added folders.
   "Open file externally" shows a file outside the workspace in Finder or Explorer; it does not run it.

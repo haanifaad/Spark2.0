@@ -16,6 +16,7 @@ import {
 } from "@spark/contracts/ipc";
 import type { AppTextKey } from "@spark/i18n";
 import {
+  DEFAULT_NOTIFICATION_QUIET_HOURS,
   effectiveNotificationKinds,
   findNotificationException,
   kindsForLevel,
@@ -92,6 +93,7 @@ export interface NotificationRulesProps {
   servers: readonly NotificationRulesServer[];
   defaults: NotificationDefaults | null;
   onlyMyAgentsAvailable?: boolean | undefined;
+  quietHoursAvailable?: boolean | undefined;
   onSetDefaults: (defaults: NotificationDefaults) => Promise<void>;
   onSetException: (serverId: string, exception: NotificationException) => Promise<void>;
   onRemoveException: (serverId: string, scope: NotificationScope, id: string) => Promise<void>;
@@ -107,8 +109,26 @@ type MuteChoice = "current" | "off" | "1h" | "8h" | "tomorrow" | "forever";
 
 const KIND_GROUPS: readonly KindGroup[] = ["needs-me", "updates"];
 const MUTE_CHOICES: readonly MuteChoice[] = ["off", "1h", "8h", "tomorrow", "forever"];
+const QUIET_HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => String(hour * 60));
 const TOMORROW_HOUR = 8;
 const HOUR_MS = 60 * 60_000;
+
+function localTimeZone(): string | undefined {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return zone ? zone : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function quietHourLabel(text: TextValue, raw: string): string {
+  const minutes = Number(raw);
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  const sample = new Date(2026, 0, 1, hour, minute, 0, 0);
+  return text.format.date(sample, { hour: "numeric", minute: "2-digit" });
+}
 
 const GROUP_TITLES = {
   "needs-me": "settings.notificationRules.groupNeedsMe",
@@ -609,6 +629,113 @@ export function NotificationRules(props: NotificationRulesProps) {
           />
         </ItemGroup>
       </SettingsSection>
+
+      <Show when={props.quietHoursAvailable}>
+        <SettingsSection title={t("settings.notificationRules.quietHoursSection")}>
+          <ItemGroup class="settings-modal-card">
+            <SwitchField
+              checked={shownDefaults()?.quietHours?.enabled === true}
+              disabled={!shownDefaults()}
+              onChange={(checked) =>
+                changeDefaults((defaults) => {
+                  const current = defaults.quietHours ?? DEFAULT_NOTIFICATION_QUIET_HOURS;
+                  const timeZone = localTimeZone();
+                  return {
+                    ...defaults,
+                    quietHours: {
+                      ...current,
+                      enabled: checked,
+                      ...(timeZone ? { timeZone } : {}),
+                    },
+                  };
+                })
+              }
+              label={t("settings.notificationRules.quietHours")}
+              description={t("settings.notificationRules.quietHoursDetail")}
+            />
+            <Show when={shownDefaults()?.quietHours?.enabled === true}>
+              <Item class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{t("settings.notificationRules.quietHoursStart")}</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <ChoiceSelect
+                    label={t("settings.notificationRules.quietHoursStart")}
+                    options={QUIET_HOUR_OPTIONS}
+                    value={String(shownDefaults()?.quietHours?.startMinute ?? DEFAULT_NOTIFICATION_QUIET_HOURS.startMinute)}
+                    name={(value) => quietHourLabel(text, value)}
+                    mount={props.menuMount}
+                    onChange={(value) =>
+                      changeDefaults((defaults) => {
+                        const current = defaults.quietHours ?? DEFAULT_NOTIFICATION_QUIET_HOURS;
+                        const timeZone = localTimeZone();
+                        return {
+                          ...defaults,
+                          quietHours: {
+                            ...current,
+                            enabled: true,
+                            startMinute: Number(value),
+                            ...(timeZone ? { timeZone } : {}),
+                          },
+                        };
+                      })
+                    }
+                  />
+                </ItemActions>
+              </Item>
+              <Item class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{t("settings.notificationRules.quietHoursEnd")}</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <ChoiceSelect
+                    label={t("settings.notificationRules.quietHoursEnd")}
+                    options={QUIET_HOUR_OPTIONS}
+                    value={String(shownDefaults()?.quietHours?.endMinute ?? DEFAULT_NOTIFICATION_QUIET_HOURS.endMinute)}
+                    name={(value) => quietHourLabel(text, value)}
+                    mount={props.menuMount}
+                    onChange={(value) =>
+                      changeDefaults((defaults) => {
+                        const current = defaults.quietHours ?? DEFAULT_NOTIFICATION_QUIET_HOURS;
+                        const timeZone = localTimeZone();
+                        return {
+                          ...defaults,
+                          quietHours: {
+                            ...current,
+                            enabled: true,
+                            endMinute: Number(value),
+                            ...(timeZone ? { timeZone } : {}),
+                          },
+                        };
+                      })
+                    }
+                  />
+                </ItemActions>
+              </Item>
+              <SwitchField
+                checked={shownDefaults()?.quietHours?.allowUrgent ?? DEFAULT_NOTIFICATION_QUIET_HOURS.allowUrgent}
+                onChange={(checked) =>
+                  changeDefaults((defaults) => {
+                    const current = defaults.quietHours ?? DEFAULT_NOTIFICATION_QUIET_HOURS;
+                    const timeZone = localTimeZone();
+                    return {
+                      ...defaults,
+                      quietHours: {
+                        ...current,
+                        enabled: true,
+                        allowUrgent: checked,
+                        ...(timeZone ? { timeZone } : {}),
+                      },
+                    };
+                  })
+                }
+                label={t("settings.notificationRules.quietHoursUrgent")}
+                description={t("settings.notificationRules.quietHoursUrgentDetail")}
+              />
+            </Show>
+          </ItemGroup>
+        </SettingsSection>
+      </Show>
 
       <SettingsSection title={t("settings.notificationRules.betweenDevices")}>
         <ItemGroup class="settings-modal-card">

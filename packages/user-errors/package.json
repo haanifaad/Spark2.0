@@ -1,6 +1,8 @@
 {
   "name": "@spark/user-errors",
   "version": "0.0.0",
+  "description": "SPARK structured user-facing error normalization helpers",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "exports": {

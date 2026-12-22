@@ -32,7 +32,7 @@ renderer hides those controls from a member. The wire carries no absolute paths,
 download files travel only as category totals. A host without the capability reads as null, and the
 surface asks for an update; a change is refused before any request. The desktop Library page and
 the phone Library (the server drawer) read the same `host` scope. The file types, the type filter
-and the order of both are in `@openbot/team-client/stored-files`.
+and the order of both are in `@spark/team-client/stored-files`.
 
 The optional `storage-channel-v1` capability adds `POST /v1/storage/channel-files`
 (`team-protocol/storage-channel-v1.ts`), with `channelId` and an optional `force`. It answers the file
@@ -58,7 +58,7 @@ frozen `storage-disk-v1` reply cannot get a new field, so this is a new route. O
 measures it (`src/backend/user-files-bytes.ts`, `nice -n 19 du -s -x -c`), at most each 10 minutes,
 in the background after the first value. It is null on another host, and on a machine with Docker,
 because `du` cannot read the Docker folder. The clients count the plan storage that is left
-(`hostedPlanDisk` in `@openbot/contracts/hosted-servers`) from `userBytes`. When it is null or the
+(`hostedPlanDisk` in `@spark/contracts/hosted-servers`) from `userBytes`. When it is null or the
 host does not have the capability, they subtract `HOSTED_SERVER_BASE_IMAGE_GB` for the system, which
 is correct only for a boat sandbox. Every member can read it. The desktop, the web client and mobile
 prefer this route and use `storage-disk-v1` with an older host.
@@ -159,7 +159,7 @@ opens the page; it is not a chat tag, so the protocol adapters do not change it,
 the phone shows only the title.
 
 The `publish` action makes a page public as a hosted site (`src/main/dashboard-page-publisher.ts`). Only
-an owner or admin can publish, and only when the host is signed in to OpenBot; otherwise the route
+an owner or admin can publish, and only when the host is signed in to SPARK; otherwise the route
 answers 403 or 409. The list sets `canPublish` for such a member. A Markdown page becomes one static
 HTML file with no scripts (`src/main/dashboard-page-static.ts`); an HTML page goes as it is. Both pass
 through `redactSecrets`. The host uploads the file with `HostedSiteDesktopService` and keeps the site ID
@@ -211,7 +211,7 @@ The search shortcut shows only when the host has the capability. The screen show
 column, with two number cards in a row when neither has a trend. A long press lifts a card: all cards collapse to one row with their title, the user drags the row to a new place, and the drop sends a
 `move` action. Moving, removing a card and "Ask the agent to
 update" show only with more than `view` access. The phone draws each chart card with the desktop
-`@openbot/charts` code in a WebView, so all chart types look the same as on the computer.
+`@spark/charts` code in a WebView, so all chart types look the same as on the computer.
 `scripts/build-mobile-chart-view.ts` bundles `packages/charts/mobile-view/` into one HTML document
 with all CSS, JavaScript, the Inter font and the chart text of each language, and writes it to
 `chart-view-document.generated.ts`. The page has a Content Security Policy that permits no network
@@ -414,7 +414,7 @@ answers 409 with `error.voice.live.startFailed`: the next step and at most 160 c
 redacted reason. The host log keeps the longer redacted reason. A phone that gets 500 from an older
 host shows `error.voice.live.hostFailed`.
 
-The host starts a temporary voice thread with Codex-managed handoffs. OpenBot supplies the voice
+The host starts a temporary voice thread with Codex-managed handoffs. SPARK supplies the voice
 instructions without the chat history. The voice can answer simple questions and follow-ups about
 the call directly. These exchanges do not start an agent turn or create chat messages. The voice
 must ask the agent for tasks, chat history, files, tools, private or current information, and any
@@ -535,7 +535,7 @@ handle. A client sends v1 to an older host, and refuses a file over 100 MB there
 
 ### Instance transfer with a joined server
 
-`instance-transfer-v1` moves a server's agents and server settings to or from an OpenBot transfer file
+`instance-transfer-v1` moves a server's agents and server settings to or from a SPARK transfer file
 (see [Instance transfer](agents.md#instance-transfer)). Only an owner or admin can use it: the file holds
 every agent's memories and files, and an import adds server settings. It is protocol 7 only. Every file
 that crosses the connection is at most 100 MB, the size of one WebRTC file transfer; a computer's own
@@ -595,7 +595,7 @@ this computer's included. `instance-transfer:copy` is scoped to the destination 
 server settings and without chat history to a temporary file. As in a file export, the file also has
 the channels that have a selected agent as a member and the Shared folder. Each apply adds the
 channels again as new channels. Main then keeps only the settings of the copied agents in the file
-(`InstanceTransferService.keepCopiedSettings`, with `@openbot/team-client/instance-transfer-copy`): the
+(`InstanceTransferService.keepCopiedSettings`, with `@spark/team-client/instance-transfer-copy`): the
 routine flows between them, the places on their routine canvas, and the workflows with a step for one
 of them or an output to one of their channels. MCP servers, custom providers and agents, sidebar
 sections and shared skills stay out. It writes a new manifest and a new central directory over the old
@@ -612,7 +612,7 @@ added beside it. The browser client has no copy: it connects to one host at a ti
 The mobile app has the same copy in Server settings > Transfer > Copy to another server. The source
 is the server of the page, and the destination is another online server that the user administers
 with `instance-transfer-v1`. The phone downloads the file from the source with the export route,
-keeps the same settings as the desktop (`copiedTransferUpload` in `@openbot/team-client`, which decodes
+keeps the same settings as the desktop (`copiedTransferUpload` in `@spark/team-client`, which decodes
 only the Base64 of the manifest and the end of the file), sends it to the destination with the upload
 route, and applies all of its agents with the settings. The phone uses
 only `instance-transfer-v1`, so the file is at most 100 MB. The file stays in memory on the phone and
@@ -967,7 +967,7 @@ them in `openbot-workflow-folders-v1.json` in its user data (`src/backend/workfl
 a versioned JSON file), and `src/main/workflow-folders-service.ts` applies each action (create,
 rename, delete, place) for the `workflows:folders` and `workflows:folder-action` IPC of this computer
 and for the route, so a joined server uses the same rules (`applyWorkflowFolderAction` in
-`@openbot/contracts/ipc-workflow-folders`). The placement shows only the workflows that the member
+`@spark/contracts/ipc-workflow-folders`). The placement shows only the workflows that the member
 can see, with the same filter as the workflow list. A member who may use workflows reads each empty
 folder and each folder with a workflow that the member can see; a folder with only hidden workflows
 does not show. Each member who may use workflows creates folders. To rename or delete a folder, to
@@ -1037,7 +1037,7 @@ resolution leave it out. The provider transcript of the tool call can keep it, a
 repeat it in a reply or a thought, which the conversation stores as any other message.
 
 The `ask_ui` tool gives agents only the `confirm` block, to approve an action or a draft; a question
-with options goes to `ask_user`. The contract and every client keep `choice` and `form`: OpenBot
+with options goes to `ask_user`. The contract and every client keep `choice` and `form`: SPARK
 builds forms itself, such as the API key and Vault cards, and older messages hold both.
 
 `agent-task-ui-blocks-v1` (`team-protocol/agent-task-ui-blocks-v1.ts`) adds the same `uiBlock`, with
@@ -1444,9 +1444,9 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-task-limit-v1` | Agent task limit: how many tasks run at the same time, 1 to 4, or the host default | `agentAdmin` |
 | `agent-new-chat-v1` | Whether the agent starts a new chat itself when its chat gets long. The read gives the agent's choice or the host default; a change saves the agent's choice. Protocol 9 only | `agentAdmin` |
 | `agent-plan-card-v1` | Whether the agent shows its plan before a long task; reads the value that applies on the host. Protocol 9 only | `agentAdmin` |
-| `agent-builtin-memory-v1` | Whether the agent uses OpenBot memory (`/v1/admin/agents/builtin-memory`, `/update`). When it is off, the agent gets no saved memories, its memory tools refuse, and the memory review saves no memories; saved memories stay. A user can then connect a memory app such as Mem0. Protocol 10 only | `agentAdmin` |
+| `agent-builtin-memory-v1` | Whether the agent uses SPARK memory (`/v1/admin/agents/builtin-memory`, `/update`). When it is off, the agent gets no saved memories, its memory tools refuse, and the memory review saves no memories; saved memories stay. A user can then connect a memory app such as Mem0. Protocol 10 only | `agentAdmin` |
 | `agent-email-send-v1` | Whether the agent sends email without asking (`/v1/admin/agents/email-send`, `/update`). The read gives `emailEnabled` and `sendWithoutAsking`; while email is off on the host, both are false and the clients hide the switch. The value is the same consent as "Send, don't ask again" and the `sendMode` of `email_mailboxes` (`agentsSendWithoutAsking` of `email-preferences.json`). Owners and admins only. Protocol 10 only | `agentAdmin` |
-| `agent-memory-source-v1` | The memory source of the agent: OpenBot, Off, Hindsight or Mem0 (`/v1/admin/agents/memory-source`, `/update`). An app source needs the agent's own MCP row `memory-<app>-<agentId>` with the app URL and an `#account-` sign-in; the host refuses another row with 400 and limits the row to no agent, so only the memory tools use it. The memory tools then save and find memories in the app; memories that OpenBot saved stay. Off writes the same `memory: false` as `agent-builtin-memory-v1`. Protocol 10 only | `agentAdmin` |
+| `agent-memory-source-v1` | The memory source of the agent: SPARK, Off, Hindsight or Mem0 (`/v1/admin/agents/memory-source`, `/update`). An app source needs the agent's own MCP row `memory-<app>-<agentId>` with the app URL and an `#account-` sign-in; the host refuses another row with 400 and limits the row to no agent, so only the memory tools use it. The memory tools then save and find memories in the app; memories that SPARK saved stay. Off writes the same `memory: false` as `agent-builtin-memory-v1`. Protocol 10 only | `agentAdmin` |
 | `agent-memory-source-self-hosted-v1` | Local or self-hosted Hindsight servers and optional memory bank names (`bankId`) in the `agent-memory-source-v1` routes. Accepts a custom `http` or `https` URL (or an API key header) on the agent's `memory-hindsight-<agentId>` row without OAuth sign-in, and returns `selfHosted`, `url`, `bankId` and `hasApiKey` (never the key value). Clients without this capability on the host hide the local server option. Protocol 10 only | `agentAdmin` |
 | `agent-defaults-v1` | Server Settings › Agents of the host: the defaults of local scripts, the agent's own new chats and the plan card, the plan start time, the local script limit for each hour, the commit co-author line and "Steer agents while they work", and the own value of each visible agent. An update changes only the fields it sends; a choice sets `default`, `on` or `off` for a list of agents. Owners and admins only. Before it, these defaults were a local choice of the host. Protocol 9 only | `agentAdmin` |
 | `agent-fast-mode-v1` | Whether the agent asks for the fast service tier, and the host models that have one with the tier id (the released model list drops it). A member reads it with view access to the agent and changes it with manage access, as the model and effort. Protocol 9 only | `agentAdmin` |
@@ -1491,14 +1491,14 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `host-shared-instructions-v1` | Read and set Custom behavior: a switch, About me and the rules for every agent. Owner or admin. Protocol 10 | `hostAdmin` |
 | `host-key-rotation-v1` | Change the host's key. Owner only: an admin gets 403 | none: only the mobile app sends it |
 | `host-restart-v1` | Restart a self-hosted or hosted server now. Owner or admin. Only a host in server mode or a hosted server advertises it. Protocol 9 only | `hostAdmin` |
-| `owner-transfer-v1` | No routes. The host can take a new owner: the owner gives the server to another account through the account service, and the host applies the change. Only a host in server mode that OpenBot does not host advertises it | none: the client calls the account service |
+| `owner-transfer-v1` | No routes. The host can take a new owner: the owner gives the server to another account through the account service, and the host applies the change. Only a host in server mode that SPARK does not host advertises it | none: the client calls the account service |
 | `local-servers-v1` | List the servers that the desktop app runs on the host computer, create one, and delete one. Owner only: an admin gets 403. Only the desktop app's own server advertises it | none: only the mobile app sends it |
 | `agent-memory-limit-v1` | Read and set how many memories each agent keeps | `hostAdmin` |
 | `memory-review-v1` | Read and set how often the host's agents review their memories in the background, or Off | `hostAdmin` |
 | `browsing-memory-v1` | Read and set whether the host records what a person does in an agent's browser tab that they hold, for the memory review of that agent. Protocol 9 only | `hostAdmin` |
 | `browser-teach-v1` | Start and stop the recording of a task that a member shows in an agent's browser tab. The steps go only to the session that started it. Protocol 9 only | none: each member, for a tab they can see |
 | `skill-learning-v1` | Read and set whether the memory reviews of the host's agents save the skills they learn, ask first, or do not look for skills. Sends the skill name of a skill question in chat messages, and saves that skill on Save (any member with chat level). Protocol 9 only | `hostAdmin`, `agent.saveSkillSuggestion` |
-| `feedback-withdraw-v1` | Remove on a feedback thank-you card in an agent's own chat (the owner only, who approves each report). The host takes the report off GitHub with its own OpenBot account, which sent it, and changes the card for every member. Protocol 9 only | `agent.withdrawFeedback` |
+| `feedback-withdraw-v1` | Remove on a feedback thank-you card in an agent's own chat (the owner only, who approves each report). The host takes the report off GitHub with its own SPARK account, which sent it, and changes the card for every member. Protocol 9 only | `agent.withdrawFeedback` |
 | `agent-notification-levels-v1` | Read and set the member's own notification level of the server and of each agent | none: each member, own levels only |
 | `notification-rules-v1` | Read and set the member's own notification rules: the defaults (kinds, phone only when away, away time) and the exceptions of the server, each agent and each channel, with devices and mute. The `notification-rules-changed` event goes to that member only. Protocol 10 only | none: each member, own rules only |
 | `sidebar-pins-v1` | Read, replace and seed the member's own ordered list of pinned agents and channels | none: each member, own pins only |
@@ -1509,7 +1509,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
 | `prompt-cache-ttl-v1` | Read and set how long Claude keeps the prompt cache of the host's agents | `hostAdmin` |
 | `claude-compact-window-v1` | Read and set the size at which Claude Code compacts the chats of the host's agents. Protocol 9 only | `hostAdmin` |
-| `media-approval-credits-v1` | Read and set the OpenBot credits that one `generate_image` or `generate_video` call of the host's agents can spend before the user must approve it, and the default image and video model. Protocol 10 only | `hostAdmin` |
+| `media-approval-credits-v1` | Read and set the SPARK credits that one `generate_image` or `generate_video` call of the host's agents can spend before the user must approve it, and the default image and video model. Protocol 10 only | `hostAdmin` |
 | `media-approval-choice-v1` | Read the model offer of a pending media approval and allow it with another model, aspect, resolution, duration or sound. Protocol 10 only | `agent` |
 | `credits-hold-own-v1` | Let the server owner pay a credits hold with the owner's own credits, on a desktop host. Protocol 10 only | `agent` |
 | `openbot-credits-events-v1` | The event `openbot-credits-changed`, with no data. The host sends it when a credits image or video job of an agent or a workflow ends, so the desktop and the web client read the Credits rail balance again. No route and no balance travel. Protocol 10 only | none: an event only |
@@ -1522,10 +1522,10 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `provider-default-v1` | Read and set the provider that a new agent of the host starts on | none: only the mobile app sends it |
 | `agent-access-v1` | Read and set the roles that give members access to agents (see [Roles](#roles)) | `hostAdmin` |
 | `server-audit-v1` | Read the changes to the members, roles and agent access of the server (see [Audit log](#audit-log)). Protocol 9 only | `hostAdmin` |
-| `server-recap-v1` | Read the Your Year with OpenBot recap of the server (see [Server recap](#server-recap)). Every member. Protocol 10 only | `agent` |
+| `server-recap-v1` | Read the Your Year with SPARK recap of the server (see [Server recap](#server-recap)). Every member. Protocol 10 only | `agent` |
 | `routine-calendar-v1` | Read the routine calendar of a range in one request (see the Team API notes). Every member, with the visibility of the agent and channel lists. Protocol 10 only | `agent` |
 | `routine-calendar-workflows-v1` | Read the next runs of the workflows with a schedule trigger in a range (see the Team API notes). Every member, with the visibility of the workflow list. Protocol 10 only | `agent` |
-| `discord-access-v1` | Read and set which Discord roles can use OpenBot in a Discord server; list its roles | `messaging` |
+| `discord-access-v1` | Read and set which Discord roles can use SPARK in a Discord server; list its roles | `messaging` |
 | `events-v1` | Manage webhook routines, their secrets, and activity | `events` |
 | `routine-recovery-v1` | Read and set a routine's missed-run policy; read its runs with the missed occurrences | `events` |
 | `routine-results-v1` | List the messaging connections and their places; read and set where an agent routine sends its answers. Deliveries stay on the host | none: only the mobile app sends it |
@@ -1674,7 +1674,7 @@ uses `host-restart-v1`, and a server on this computer uses `localServers`. A hos
 answer cannot get the request; then the owner runs `sudo openbot restart`, or asks support for a
 hosted server.
 
-`owner-transfer-v1` lets the owner give the server to another OpenBot account from Server Settings ›
+`owner-transfer-v1` lets the owner give the server to another SPARK account from Server Settings ›
 Members (desktop, web client and mobile). The owner enters an email; the account service stores a
 request in `remote_owner_transfers`, sends an email and an `account-servers-changed` event to that
 account, and the new owner accepts or declines in the app while signed in with that email. The
@@ -1689,7 +1689,7 @@ the change when its account registration gets `host_owner_mismatch` or when a re
 names another account. It then asks `POST /v2/remote/hosts/:hostId/owner-session` with its machine
 token for a session of the new owner, which revokes the session of the earlier owner on the host,
 rebinds the owner of its team file and signs in as the new owner. Only a host in server mode that
-OpenBot does not host does this, because a desktop app must keep the account of the person at the
+SPARK does not host does this, because a desktop app must keep the account of the person at the
 computer.
 Agents, chats, provider sign-ins, saved keys, Vault logins and browser sign-ins stay on the server.
 
@@ -1776,7 +1776,7 @@ once on the desktop and the reverse. The owner's levels change in the host store
 the desktop app gets the same event from `RemoteServerManager`. Each client also reads the levels when
 a server connects; the desktop reads them for each notification too. The server level replaces the level that each device kept for the
 server before (the effective level is `server ?? the device level`); the agent level replaces the
-server level for that agent (`agentNotificationLevel` in `@openbot/team-client`), in both directions.
+server level for that agent (`agentNotificationLevel` in `@spark/team-client`), in both directions.
 A server set to Nothing, or muted on a device, stays quiet for all agents. A mute stays on each device.
 The shared switch of the agent (`notifications`) still turns notifications off for every member, because the released Team API carries it. Current clients do not show it in the agent settings any more: the matrix shows such an agent with a "Turn on" button, which sets the switch back on. The
 host applies the levels to phone notifications itself (`PushNotificationService`), so phones of every
@@ -1800,7 +1800,7 @@ Activity leaves out an agent that sends nothing to the phone, and the level of t
 is not used.
 
 Settings › Notifications is the one place that changes these levels: a matrix of the servers and their
-agents (`NotificationMatrix` in `@openbot/ui`, and its own screen on the phone). Server settings have no
+agents (`NotificationMatrix` in `@spark/ui`, and its own screen on the phone). Server settings have no
 notification section on any device; the server menu (desktop and web) and the agent settings show the
 current level and open the matrix. A joined server
 without the capability keeps the level of each device and shows "This computer only".
@@ -1857,14 +1857,14 @@ section of the Claude page in Server settings → Providers sets it for this com
 server, on the web client and in the mobile app.
 
 `context-compaction-sizes-v1` (protocol 10) reads and sets the context size of each provider that
-OpenBot compacts: `POST /v1/admin/host/context-compaction-sizes` with `{}` answers
+SPARK compacts: `POST /v1/admin/host/context-compaction-sizes` with `{}` answers
 `{ sizes: [{ provider, tokens }] }`, and `POST /v1/admin/host/context-compaction-sizes/update` with
 `{ provider, tokens }` sets one and answers the full list. Owners and admins only. The providers are
 `claude`, `codex`, `opencode`, `antigravity`, `pi`, `inception`, `deepseek` and `openrouter`; other
 providers get 400. `tokens` is a whole number from 100,000 to 1,000,000, or `null`. The Claude size
 is the `claude-compact-window-v1` value: Claude Code compacts by itself. The other sizes are in
 `openbot-context-compaction-sizes-v1.json` (`{ version: 1, sizes: { <provider>: tokens } }`). A
-provider without a saved size uses 200,000; `null` is the model limit. OpenBot compacts a chat when
+provider without a saved size uses 200,000; `null` is the model limit. SPARK compacts a chat when
 its context reaches 80% of `min(model context window, size / 0.8)`, so at the size. The context
 meter shows that share as `autoCompactAt`. A change applies to the next usage report, without a
 restart. The Context section of each of these provider pages in Server settings → Providers sets it
@@ -1875,7 +1875,7 @@ the other providers.
 
 `media-approval-credits-v1` reads and sets the credit approval limit of the host's agents
 (`openbot-media-approval-credits-v1.json`; `credits` is a whole number from 0 to 100,000, default 50).
-When one `generate_image` or `generate_video` call of an agent costs more OpenBot credits than this
+When one `generate_image` or `generate_video` call of an agent costs more SPARK credits than this
 limit, the user must approve it. With 0 the user approves each paid call. A change applies
 to the next call. The same file keeps `imageModel` and `videoModel`: the model that a call uses when
 the agent names none (without them, `gpt-image-2.6` and `seedance-2.5`), `agents` and `askWhenBlocked` (both default true; a file without them reads as
@@ -1996,7 +1996,7 @@ the host advertises the capability.
 `codex-api-key-v1` has no routes. It tells a client that the host logs Codex in with an OpenAI API
 key that the released `apiKeySet` route of `providers-v1`, `-v5` or `-v8` sends for `codex`, as
 `codex login --with-api-key` does on this computer. Codex keeps the key in its own login, not in the
-OpenBot key store. The released agent status does not carry the login type, so `apiKeyState` for
+SPARK key store. The released agent status does not carry the login type, so `apiKeyState` for
 `codex` answers from that login: `saved` while Codex runs on a key. `apiKeyClear` does not remove the
 login, as on this computer. OpenAI bills each request to the key. The ChatGPT sign-in and the sign-out
 replace the key.
@@ -2104,7 +2104,7 @@ unknown id, so the refusal does not name it. The message that such an agent send
 its automatic result, the note about a failed request, its interrupt notice and a task that it starts
 keep the IDs of those members (`requesterIds` in the stored message), so each next agent in the chain
 keeps to the same levels. The field is optional JSON in `message_json`: there is no migration, and an
-older build ignores it. This is a routing rule for the OpenBot tools, not a wall between agents: an
+older build ignores it. This is a routing rule for the SPARK tools, not a wall between agents: an
 agent with Full access can still read the files of other agents on the host.
 `scripts/agent-message-access-e2e.ts` checks these rules.
 
@@ -2119,7 +2119,7 @@ source before the copy shows to clients, so a copy does not open memories that t
 each change it sends `agent-access-changed` and a new `agents-changed` to each connection, so the agent
 lists of members change without a reload.
 
-Server settings → Roles (`ServerRolesSection.tsx`, `@openbot/ui/features/servers/ServerRoles`) edits the
+Server settings → Roles (`ServerRolesSection.tsx`, `@spark/ui/features/servers/ServerRoles`) edits the
 set on desktop and web. The role menu of each member row on the Members page sets the server role
 (Member or Admin, through the same confirmation as before) and the custom roles. The tab shows for the
 local server and for a joined server whose host advertises the capability to an owner or admin.
@@ -2162,7 +2162,7 @@ member update, a removal, and each account directory sync (`memberAuditChanges`)
 or change runs at a time, from the read of the directory to the audit entry, so a slow read cannot
 apply an older list after a newer one. A join keeps the time when the membership was made.
 
-Server settings → Audit log (`ServerAuditSection.tsx`, `@openbot/ui/features/servers/ServerAuditLog`)
+Server settings → Audit log (`ServerAuditSection.tsx`, `@spark/ui/features/servers/ServerAuditLog`)
 shows the log on desktop and web, with a filter by kind and a search. The tab shows for an owner or
 admin of the local server and of a joined server whose host advertises the capability. It reads the log
 again each time it shows.
@@ -2179,7 +2179,7 @@ has no page or date filter.
 
 Company sign-in connects one server to the company's OpenID Connect provider (Entra ID, Okta, Google
 Workspace or another one). The account service does all provider work
-(`apps/auth-api/src/server/company-sign-in.ts`); the host and the clients see only OpenBot sessions.
+(`apps/auth-api/src/server/company-sign-in.ts`); the host and the clients see only SPARK sessions.
 Migration `0047_company_sign_in.sql` adds the tables. SAML is not supported.
 
 Setup is desktop only: Server settings → Members → Company sign-in (`ServerCompanySignInSection.tsx`),
@@ -2240,7 +2240,7 @@ member limit of the server and the license users of the owner. The rules:
 SCIM 2.0 (`/scim/v2/Users`, `company-sign-in-scim.ts`) supports what Entra ID and Okta send: list
 with the filter `userName eq "…"`, create, read, and PATCH, PUT and DELETE of `active`. The bearer
 token starts with `obscim_`, shows once, and D1 keeps only its hash. Other attributes belong to the
-OpenBot account and do not change. `active` accepts the strings `"True"` and `"False"`. Off, and
+SPARK account and do not change. `active` accepts the strings `"True"` and `"False"`. Off, and
 DELETE, end every session of the account, spend its open email and company sign-in codes, and revoke the membership. A
 create for a person who exists sets `active` as a PATCH does. Off → on joins the person again,
 also after that revocation. A repeated on does not change a membership that the owner revoked.
@@ -2295,7 +2295,7 @@ creates them and the Customer Portal settings.
   [hosted servers](../hosted-servers.md#lifecycle). The webhook links a new Stripe customer to the
   account from `openbot_user_id`. It never moves a known
   customer to another account, and it skips a subscription that names no account.
-- Desktop Settings → Billing and the web Billing dialog render `@openbot/ui/features/billing`: one
+- Desktop Settings → Billing and the web Billing dialog render `@spark/ui/features/billing`: one
   row for each open plan, with the server name, the plan, its price, and its renewal controls.
   Hosted plans support cancellation that keeps data, Keep server, and explicit deletion now or
   after the paid period. A stored deletion date and subscription ID drive the cron; a fresh
@@ -2481,7 +2481,7 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   monthly for 5 users in place of the added user. At 25 users it shows "Contact
   us" and creates no invite. Admins get no step; the join tells the person that the license is full.
 - Desktop calls the `license` IPC group; the web client calls the browser routes. Both render
-  `@openbot/ui/features/billing/LicenseSection` in the license slot of `BillingPanel`.
+  `@spark/ui/features/billing/LicenseSection` in the license slot of `BillingPanel`.
 
 ## Servers on this computer
 
@@ -2492,7 +2492,7 @@ preferences and the account sign-in stay with the desktop. The desktop creates t
 ### Delete and restore the default server
 
 On the computer that stores the workspace, use **Server settings → General → Delete server** or
-the server menu. OpenBot checks the owner before deletion and recovery. It blocks deletion when
+the server menu. SPARK checks the owner before deletion and recovery. It blocks deletion when
 another account has a host in this workspace. Deletion and restoration restart the installed app.
 In development, start the dev stack again. Wait for agents, workflows and file transfers on
 this computer to finish first. Only the desktop can move these local files and restart the app.
@@ -2513,8 +2513,8 @@ the user can restore the default server, create a server, join one or open accou
 New local servers run as separate processes.
 
 For 30 days, the owner can select **Your settings → General → Restore server** on this computer.
-OpenBot checks all destination paths before it moves the files back. If a move stops partway,
-select Restore server again to continue. OpenBot registers the restored host for its owner.
+SPARK checks all destination paths before it moves the files back. If a move stops partway,
+select Restore server again to continue. SPARK registers the restored host for its owner.
 Account changes such as removal of memberships and invitations can require new invitations.
 
 The owner can select **Move to Trash** to end recovery early. Otherwise, the first start after
@@ -2624,7 +2624,7 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
 Limits:
 
 - A user can create at most `LOCAL_SERVER_LIMIT` (5) servers on this computer, in addition to
-  "Local" if it still exists. Each one is a full OpenBot process that runs all the time. `LocalServers.create`
+  "Local" if it still exists. Each one is a full SPARK process that runs all the time. `LocalServers.create`
   refuses one more with `error.remote.localServerLimit`. The create dialog tells the user before
   they type a name.
 - A child server is reached as a joined server. Features behind `kind === "local"`, such as
@@ -2667,7 +2667,7 @@ See [multi-tenant hosting](../multi-tenant-hosting.md) for installation, permiss
 ## Hosted servers
 
 A hosted server is one [boat](https://boat.dev) sandbox for one account. It runs the Linux
-OpenBot build under Xvfb and is a normal Remote host after its first start. The account Worker
+SPARK build under Xvfb and is a normal Remote host after its first start. The account Worker
 owns the sandbox lifecycle: it creates, resumes and deletes sandboxes, and D1 keeps the desired
 and observed state. A server reports each minute while it is in use, and the Worker stops it after
 15 minutes with no report. boat also stops each sandbox at the end of a 2-hour lease that activity

@@ -1,6 +1,8 @@
 {
   "name": "@spark/remote-api",
   "version": "0.0.0",
+  "description": "SPARK Signal WebRTC and encrypted Team relay API server",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "scripts": {

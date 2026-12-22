@@ -13,6 +13,8 @@ import {
   EMAIL_LINK_ROUTES,
   EMAIL_LINKS_CAPABILITY,
   EMAIL_ROUTES,
+  EMAIL_SCHEDULED_CAPABILITY,
+  EMAIL_SCHEDULED_ROUTES,
   EMAIL_SIGNATURE_CARD_ROUTES,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_TEMPLATE_ROUTES,
@@ -37,6 +39,8 @@ import {
   parseEmailMessageLink,
   parseEmailPictureRef,
   parseEmailPictureUpload,
+  parseEmailSchedule,
+  parseEmailScheduledRef,
   parseEmailSend,
   parseEmailSettings,
   parseEmailSignatureCardInput,
@@ -55,7 +59,13 @@ import { readJson, requireAdmin, WEBRTC_FRAME_BODY_BUDGET } from "./request-help
 
 const DRAFT_PATHS: ReadonlySet<string> = new Set(Object.values(EMAIL_DRAFTS_ROUTES));
 const LINK_PATHS: ReadonlySet<string> = new Set(Object.values(EMAIL_LINK_ROUTES));
-const EMAIL_PATHS: ReadonlySet<string> = new Set([...Object.values(EMAIL_ROUTES), ...DRAFT_PATHS, ...LINK_PATHS]);
+const SCHEDULED_PATHS: ReadonlySet<string> = new Set(Object.values(EMAIL_SCHEDULED_ROUTES));
+const EMAIL_PATHS: ReadonlySet<string> = new Set([
+  ...Object.values(EMAIL_ROUTES),
+  ...DRAFT_PATHS,
+  ...LINK_PATHS,
+  ...SCHEDULED_PATHS,
+]);
 const CARD_PATHS: ReadonlySet<string> = new Set(Object.values(EMAIL_SIGNATURE_CARD_ROUTES));
 const TEMPLATE_PATHS: ReadonlySet<string> = new Set([...Object.values(EMAIL_TEMPLATE_ROUTES), ...CARD_PATHS]);
 
@@ -180,6 +190,8 @@ export async function routeEmail(
     throw new HttpError(400, sourceText("error.email.serverTooOld"));
   if (LINK_PATHS.has(path) && !capabilities.has(EMAIL_LINKS_CAPABILITY))
     throw new HttpError(400, sourceText("error.email.serverTooOld"));
+  if (SCHEDULED_PATHS.has(path) && !capabilities.has(EMAIL_SCHEDULED_CAPABILITY))
+    throw new HttpError(400, sourceText("error.email.serverTooOld"));
   if (TEMPLATE_PATHS.has(path) && !capabilities.has(EMAIL_TEMPLATES_CAPABILITY))
     throw new HttpError(400, sourceText("error.email.serverTooOld"));
   if (CARD_PATHS.has(path) && !capabilities.has(EMAIL_SIGNATURE_CARDS_CAPABILITY))
@@ -251,6 +263,14 @@ export async function routeEmail(
       return json(200, await run(email.messageLink(parse(parseEmailMessageLink, body))));
     case EMAIL_LINK_ROUTES.locate:
       return json(200, fitted(await run(email.locate(parse(parseEmailLocate, body)))));
+    case EMAIL_SCHEDULED_ROUTES.list:
+      return json(200, fitted(await run(email.listScheduled())));
+    case EMAIL_SCHEDULED_ROUTES.schedule:
+      return json(200, await run(email.scheduleSend(parse(parseEmailSchedule, body))));
+    case EMAIL_SCHEDULED_ROUTES.cancel:
+      return json(200, await run(email.cancelScheduled(parse(parseEmailScheduledRef, body))));
+    case EMAIL_SCHEDULED_ROUTES.sendNow:
+      return json(200, await run(email.sendScheduledNow(parse(parseEmailScheduledRef, body))));
     case EMAIL_ROUTES.attachment:
       return sendEmailFile(response, await run(email.attachment(parse(parseEmailAttachment, body))));
   }

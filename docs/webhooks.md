@@ -11,9 +11,9 @@ editor. The host must be online to receive requests.
 3. Optional: enter an event type. With no event type, all event types start the routine.
 4. Optional: add filters.
 5. Save the routine. The host makes the URL and the signing secret.
-6. Copy the secret into the secret store of the sending service. OpenBot shows it one time only.
+6. Copy the secret into the secret store of the sending service. SPARK shows it one time only.
 7. Copy the URL. The URL is empty until the account service registers the route. The host must be
-   signed in to its OpenBot account.
+   signed in to its SPARK account.
 
 Each webhook routine has its own URL and secret. A host can have at most 64 webhook routines.
 
@@ -45,7 +45,7 @@ stops working immediately. A secret has the format `whsec_<44 base64 characters>
 When you change the routine to **Schedule**, or delete the routine, its URL stops working. If you
 change it back to **Webhook**, the routine gets a new URL and a new secret.
 
-The URL also changes when you sign in to a different OpenBot account on the host. The secret stays
+The URL also changes when you sign in to a different SPARK account on the host. The secret stays
 the same. Copy the new URL into the sending service.
 
 ### Use your own domain
@@ -88,7 +88,7 @@ shape:
 | Field | Rule |
 | --- | --- |
 | `type` | Required. A string of 1 to 256 characters. |
-| `occurredAt` | Optional. A date string. If you do not send it, OpenBot uses the receipt time. |
+| `occurredAt` | Optional. A date string. If you do not send it, SPARK uses the receipt time. |
 | `data` | Optional. Any JSON value. If you do not send it, the value is `null`. |
 
 The body must be UTF-8 and at most 512 KiB. A server on a version before this limit takes at most
@@ -182,7 +182,7 @@ like all routine input. The data cannot give tools to the agent or skip approval
 
 The URL also accepts requests in the [Standard Webhooks](https://www.standardwebhooks.com/) format.
 Composio, Svix, Clerk, and Resend send this format. These senders make their own signing secret, so
-you cannot give them the OpenBot secret:
+you cannot give them the SPARK secret:
 
 1. Copy the URL of the routine into the sender.
 2. Copy the signing secret that the sender shows.
@@ -196,13 +196,13 @@ you cannot give them the OpenBot secret:
 | `webhook-timestamp` | The current Unix time in seconds. It must be within 5 minutes of the host clock. |
 | `webhook-signature` | One to eight space-separated `v1,<base64 HMAC-SHA256>` values. One value must match. |
 
-Svix also sends these headers with the `svix-` prefix. OpenBot accepts both names. The signed bytes
+Svix also sends these headers with the `svix-` prefix. SPARK accepts both names. The signed bytes
 are `<webhook-id>.<webhook-timestamp>.<body>`. The HMAC key is the base64 data after `whsec_` in the
 secret, as the specification says, or the complete secret as UTF-8 text, as Composio uses it.
-A secret that an older OpenBot version made is base64url (`-` and `_`, no `=`). Standard Webhooks
+A secret that an older SPARK version made is base64url (`-` and `_`, no `=`). Standard Webhooks
 senders need base64, so make a new secret in the routine editor and copy it into the sender.
 
-The body must be a JSON object with a `type` string. OpenBot reads the request as follows:
+The body must be a JSON object with a `type` string. SPARK reads the request as follows:
 
 | Event field | Value |
 | --- | --- |
@@ -215,16 +215,16 @@ Some senders, such as AgentMail, always send `"type": "event"` and put the event
 be equal to `type` or to `event_type`. For example, `message.received` and `event` both match an
 AgentMail `message.received` event. The run and the history keep the value of `type`.
 
-The responses and the retry rules are the same as for the OpenBot format, with one difference: when
+The responses and the retry rules are the same as for the SPARK format, with one difference: when
 the host saves the event, the relay answers `200`, not `202`. Some senders, such as Composio, accept
 only `200` or `201` as success. Thus a `200` can be a new event or a duplicate. A host that has an
-older OpenBot version cannot check this format, and the relay answers `401`.
+older SPARK version cannot check this format, and the relay answers `401`.
 
 ## URL token senders
 
-Some senders cannot make the OpenBot signature, for example Tally and Gumroad. Give these senders the
+Some senders cannot make the SPARK signature, for example Tally and Gumroad. Give these senders the
 **URL with secret**.
-OpenBot shows it next to the signing secret, at the same time as the secret: when you make the routine
+SPARK shows it next to the signing secret, at the same time as the secret: when you make the routine
 or make a new secret. The URL with secret is the routine URL followed by `/<token>`. The token comes
 from the signing secret, so a new secret makes a new token and the old token stops working. A sender
 secret that you paste does not show a URL with secret; make a new secret to get one.
@@ -237,10 +237,10 @@ routine to `webhook`, and use filters such as `/product_permalink`. Gumroad trie
 for 3 hours until it gets `200`.
 
 For a Tally form, open **Integrations** > **Webhooks** and paste the URL with secret as the endpoint
-URL. Do not add a signing secret in Tally: OpenBot does not check the `Tally-Signature` header. Set
+URL. Do not add a signing secret in Tally: SPARK does not check the `Tally-Signature` header. Set
 the event type of the routine to `FORM_RESPONSE`, and use filters such as `/data/formName`.
 
-The body can be any JSON value or an `application/x-www-form-urlencoded` form. OpenBot reads the
+The body can be any JSON value or an `application/x-www-form-urlencoded` form. SPARK reads the
 request as follows:
 
 | Event field | Value |
@@ -258,7 +258,7 @@ The token is a password. Anyone who has the URL with secret can start the routin
 public pages and logs. The relay sees the token but does not keep or log it. Use a signed format
 when the sender can sign.
 
-A host that has an older OpenBot version cannot check the URL token, and the relay
+A host that has an older SPARK version cannot check the URL token, and the relay
 answers `401`.
 
 ## History

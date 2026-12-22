@@ -1,6 +1,8 @@
 {
   "name": "@spark/auth-api",
   "version": "0.0.0",
+  "description": "SPARK account API, Cloudflare D1 auth, billing, and web surface host",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "scripts": {

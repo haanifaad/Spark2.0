@@ -224,3 +224,22 @@ export function showWebChannelNotifications(options: {
     } catch {}
   }
 }
+
+export function showWebQuietHoursSummaryNotification(options: {
+  count: number;
+  translate: AppTranslate;
+  onOpen: () => void;
+}): void {
+  if (options.count <= 0 || typeof Notification === "undefined" || Notification.permission !== "granted" || browserFocused())
+    return;
+  try {
+    const notification = new Notification(options.translate("notification.quietHours.summaryTitle"), {
+      body: options.translate("notification.quietHours.summaryBody", { count: options.count }),
+    });
+    notification.addEventListener("click", () => {
+      window.focus();
+      notification.close();
+      options.onOpen();
+    });
+  } catch {}
+}

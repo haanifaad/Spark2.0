@@ -8,6 +8,7 @@ import {
   EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
+  EMAIL_SCHEDULED_CAPABILITY,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_SUGGEST_CAPABILITY,
   EMAIL_TEMPLATES_CAPABILITY,
@@ -39,6 +40,7 @@ export function serverEmailFeatures(server: ServerSummary | undefined): EmailFea
     domainRules: serverSupportsCapability(server, EMAIL_DOMAIN_RULES_CAPABILITY),
     bcc: serverSupportsCapability(server, EMAIL_BCC_CAPABILITY),
     links: serverSupportsCapability(server, EMAIL_LINKS_CAPABILITY),
+    scheduled: serverSupportsCapability(server, EMAIL_SCHEDULED_CAPABILITY),
   };
 }
 

@@ -1,4 +1,4 @@
-# Connect an app or another OpenBot host over HTTPS
+# Connect an app or another SPARK host over HTTPS
 
 Use this option when a client cannot run the [local MCP command](openbot-mcp.md).
 The host that does the work owns the grant. It checks each tool call. Give each client
@@ -7,7 +7,7 @@ credentials stay valid until you revoke them. A client can start paid work if it
 
 ## Set up the receiving host
 
-1. Set `OPENBOT_MCP_PUBLIC_ORIGIN` in the OpenBot host environment. Use a canonical HTTPS
+1. Set `OPENBOT_MCP_PUBLIC_ORIGIN` in the SPARK host environment. Use a canonical HTTPS
    origin such as `https://mcp.example.org`, with no path or final slash. Restart the host.
    An empty or invalid setting keeps remote access off.
 2. On that computer, use a reverse proxy with a trusted TLS certificate for the origin.
@@ -75,7 +75,7 @@ and revoke the grant before creating a replacement.
    to the app. Start the connection within five minutes.
 3. On the approval page, check the HTTPS origin, client ID, redirect URI and actions.
    Enter the one-time code and select **Allow**. Use **Deny** for an unexpected request.
-   Revoke the grant in OpenBot if someone else could have the code.
+   Revoke the grant in SPARK if someone else could have the code.
 4. The app exchanges its authorization code within 60 seconds. Both requests must set
    `resource` to the full MCP URL, such as `https://mcp.example.org/mcp`.
    The `openbot` scope gives the app only the permissions in its grant.

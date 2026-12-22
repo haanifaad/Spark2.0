@@ -1,6 +1,8 @@
 {
   "name": "@spark/i18n",
   "version": "0.0.0",
+  "description": "SPARK multi-locale translations and RTL catalog checks",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "exports": {

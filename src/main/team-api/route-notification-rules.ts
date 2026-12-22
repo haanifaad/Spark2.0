@@ -7,6 +7,7 @@ import {
 } from "@spark/contracts/ipc";
 import {
   NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
+  NOTIFICATION_QUIET_HOURS_CAPABILITY,
   NOTIFICATION_RULES_CAPABILITY,
   NOTIFICATION_RULES_ROUTES,
 } from "@spark/contracts/team-protocol/notification-rules-v1";
@@ -42,10 +43,14 @@ export async function routeNotificationRules(
   if (url.pathname === NOTIFICATION_RULES_ROUTES.read) return json(200, visible(rules.rules(member.id)));
   if (url.pathname === NOTIFICATION_RULES_ROUTES.defaults) {
     const { defaults } = parseSetNotificationDefaultsInput(body);
-    const keepsOnlyMyAgents =
-      !capabilities.has(NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY) &&
-      rules.rules(member.id).defaults.onlyMyAgents === true;
-    const saved = keepsOnlyMyAgents ? { ...defaults, onlyMyAgents: true } : defaults;
+    const existing = rules.rules(member.id).defaults;
+    const keepsOnlyMyAgents = !capabilities.has(NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY) && existing.onlyMyAgents === true;
+    const keepsQuietHours = !capabilities.has(NOTIFICATION_QUIET_HOURS_CAPABILITY) ? existing.quietHours : undefined;
+    const saved = {
+      ...defaults,
+      ...(keepsOnlyMyAgents ? { onlyMyAgents: true } : {}),
+      ...(keepsQuietHours ? { quietHours: keepsQuietHours } : {}),
+    };
     return json(200, visible(await runCauseEffect(rules.setDefaults(member.id, saved))));
   }
   if (url.pathname === NOTIFICATION_RULES_ROUTES.exception) {

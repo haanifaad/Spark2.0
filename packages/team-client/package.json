@@ -1,6 +1,8 @@
 {
   "name": "@spark/team-client",
   "version": "0.0.0",
+  "description": "SPARK Team API client and transport abstractions",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "exports": {

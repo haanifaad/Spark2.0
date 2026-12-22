@@ -9,6 +9,7 @@ import type {
 } from "@spark/contracts/ipc";
 import {
   NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
+  NOTIFICATION_QUIET_HOURS_CAPABILITY,
   NOTIFICATION_RULES_CAPABILITY,
 } from "@spark/contracts/team-protocol/notification-rules-v1";
 import { AGENTS_SYNC_COLLECTION, CHANNELS_SYNC_COLLECTION } from "@spark/contracts/team-protocol/sync-collections";
@@ -17,6 +18,7 @@ import {
   putNotificationException,
   removeNotificationException,
   sameNotificationDefaults,
+  sameNotificationQuietHours,
   showsOnlyMyAgents,
 } from "@spark/team-client/notification-rules";
 import type { NotificationRulesServer } from "@spark/ui/features/settings/NotificationRules";
@@ -44,6 +46,7 @@ export interface NotificationRulesServerInfo {
   appearance: NotificationRulesServer["appearance"];
   offline: boolean;
   onlyMyAgents: boolean;
+  quietHours?: boolean;
 }
 
 interface ServerRulesEntry {
@@ -59,6 +62,10 @@ export function serverKeepsNotificationRules(server: ServerSummary): boolean {
 
 export function serverKeepsOnlyMyAgents(server: ServerSummary): boolean {
   return serverSupportsCapability(server, NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY);
+}
+
+export function serverKeepsQuietHours(server: ServerSummary): boolean {
+  return serverSupportsCapability(server, NOTIFICATION_QUIET_HOURS_CAPABILITY);
 }
 
 function plainNotificationException(exception: NotificationException): NotificationException {
@@ -79,6 +86,7 @@ function plainNotificationDefaults(defaults: NotificationDefaults): Notification
     awayAfterSeconds: defaults.awayAfterSeconds,
     updatedAt: defaults.updatedAt,
     ...(defaults.onlyMyAgents ? { onlyMyAgents: true } : {}),
+    ...(defaults.quietHours ? { quietHours: { ...defaults.quietHours } } : {}),
   };
 }
 
@@ -184,6 +192,7 @@ export function createNotificationRulesModel(options: {
       serverIds.map((serverId) => ({
         defaults: entries[serverId]?.rules?.defaults,
         keepsOnlyMyAgents: keepsOnlyMyAgents(serverId),
+        keepsQuietHours: keepsQuietHours(serverId),
       })),
     );
   }
@@ -192,18 +201,27 @@ export function createNotificationRulesModel(options: {
     return options.servers().some((server) => server.id === serverId && server.onlyMyAgents);
   }
 
+  function keepsQuietHours(serverId: string): boolean {
+    return options.servers().some((server) => server.id === serverId && server.quietHours === true);
+  }
+
   function sameDefaults(serverId: string, current: NotificationDefaults, wanted: NotificationDefaults): boolean {
     return (
       sameNotificationDefaults(current, wanted) &&
       (!keepsOnlyMyAgents(serverId) ||
         current.updatedAt >= wanted.updatedAt ||
-        Boolean(current.onlyMyAgents) === Boolean(wanted.onlyMyAgents))
+        Boolean(current.onlyMyAgents) === Boolean(wanted.onlyMyAgents)) &&
+      (!keepsQuietHours(serverId) ||
+        current.updatedAt >= wanted.updatedAt ||
+        sameNotificationQuietHours(current.quietHours, wanted.quietHours))
     );
   }
 
   const onlyMyAgentsAvailable = createMemo(() =>
     writableServerIds().some((serverId) => keepsOnlyMyAgents(serverId) && showsOnlyMyAgents(entries[serverId]?.rules)),
   );
+
+  const quietHoursAvailable = createMemo(() => writableServerIds().some((serverId) => keepsQuietHours(serverId)));
 
   const defaults = createMemo((): NotificationDefaults | null => newestDefaults(writableServerIds()));
 
@@ -349,6 +367,7 @@ export function createNotificationRulesModel(options: {
     servers,
     defaults,
     onlyMyAgentsAvailable,
+    quietHoursAvailable,
     keepsNoRules,
     setDefaults,
     setException,
@@ -386,6 +405,7 @@ export function createNotificationRulesStore(options: {
         appearance: server.appearance ?? null,
         offline: serverOffline(server),
         onlyMyAgents: serverKeepsOnlyMyAgents(server),
+        quietHours: serverKeepsQuietHours(server),
       })),
     io: {
       read: async (serverId) => {

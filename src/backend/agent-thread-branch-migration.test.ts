@@ -71,6 +71,10 @@ function withBranchLink(
     proactive_assistance_accounts: [],
     budget_policies: [],
     budget_proactive_reviews: [],
+    agent_memory_turn_recalls: [],
+    smart_inbox_triage: [],
+    workspace_turn_snapshots: [],
+    workspace_snapshot_files: [],
     projection_pinned_thread_messages: [],
     sync_message_changes: [],
 

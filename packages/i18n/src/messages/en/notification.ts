@@ -31,4 +31,9 @@ export const messages = defineMessages("notification", {
   "notification.welcome": "SPARK will tell you here when an agent needs you.",
   "notification.toast.region": "Notifications",
   "notification.toast.close": "Close notification",
+  "notification.quietHours.summaryTitle": "Quiet hours summary",
+  "notification.quietHours.summaryBody": {
+    one: "{count} notification stayed quiet while quiet hours were active.",
+    other: "{count} notifications stayed quiet while quiet hours were active.",
+  },
 });

@@ -330,6 +330,15 @@ export const messages = defineMessages("settings", {
   "settings.notificationRules.noteServer": "Agents on this server use this choice unless they have their own.",
   "settings.notificationRules.noteAgent": "Also in the agent's settings.",
   "settings.notificationRules.removeException": "Remove exception",
+  "settings.notificationRules.quietHoursSection": "Quiet hours",
+  "settings.notificationRules.quietHours": "Silence non-urgent notifications",
+  "settings.notificationRules.quietHoursDetail":
+    "Hold updates during this window and deliver one short summary when it ends.",
+  "settings.notificationRules.quietHoursStart": "Starts at",
+  "settings.notificationRules.quietHoursEnd": "Ends at",
+  "settings.notificationRules.quietHoursUrgent": "Allow urgent notifications",
+  "settings.notificationRules.quietHoursUrgentDetail":
+    "Let requests that block an agent through right away, such as questions, approvals, sign-ins and browser handoffs.",
   "settings.notificationRules.olderServers": "These servers need an SPARK update for the choices above.",
   "settings.desktopNotifications.title": "Desktop notifications",
   "settings.desktopNotifications.description": "Show a notification when an agent needs attention.",

@@ -107,6 +107,7 @@ export interface ConversationRuntime {
     | "onStreamTranscript"
   >;
   openUrl: OpenBotDesktopApi["openUrl"];
+  exportConversation?: OpenBotDesktopApi["exportConversation"] | undefined;
   askSideQuestion?: ((input: AskSideQuestionInput) => Promise<string>) | undefined;
   sideQuestionThreads?: boolean | undefined;
   dictation?: boolean | undefined;

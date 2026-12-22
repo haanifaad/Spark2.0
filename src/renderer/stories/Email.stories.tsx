@@ -73,6 +73,7 @@ function EmailStory(props: { seed: MockEmailSeed; canManage?: boolean }) {
               domainRules: true,
               bcc: true,
               links: true,
+              scheduled: true,
             })}
             drafts={() => true}
             serverId="local"
@@ -107,7 +108,7 @@ function RulesStory(props: { domainRules: boolean }) {
       drafts: () => true,
       templates: () => true,
     },
-    () => ({ suggest: true, files: true, signatureCards: true, domainRules, bcc: true, links: true }),
+    () => ({ suggest: true, files: true, signatureCards: true, domainRules, bcc: true, links: true, scheduled: true }),
     "local",
     () => STORY_LINK_TARGET,
   );

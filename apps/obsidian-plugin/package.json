@@ -1,6 +1,8 @@
 {
   "name": "@spark/obsidian-plugin",
   "version": "0.0.0",
+  "description": "SPARK sidebar plugin for Obsidian vaults",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "license": "PolyForm-Noncommercial-1.0.0",

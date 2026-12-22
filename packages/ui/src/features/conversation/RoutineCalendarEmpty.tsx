@@ -1,12 +1,13 @@
 import type { AppTextKey } from "@spark/i18n";
 import { type CalendarDay, calendarDayDate, calendarMonthStart } from "@spark/team-client/routine-calendar-dates";
-import { Button, buttonVariants, Check, DropdownMenu } from "@spark/ui";
+import { Button, buttonVariants, Check, Clock3, DropdownMenu } from "@spark/ui";
 import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import type { RoutineCalendarAgent } from "./RoutineCalendar";
+import { ROUTINE_TEMPLATES, type RoutineTemplate } from "./routine-templates";
 
 interface SampleRun {
   name: AppTextKey;
@@ -87,6 +88,7 @@ export interface RoutineCalendarEmptyProps {
   today: CalendarDay;
   agents: RoutineCalendarAgent[];
   onCreateRoutine?: ((agentId: string) => void) | undefined;
+  onCreateFromTemplate?: ((agentId: string, template: RoutineTemplate, anchor: { x: number; y: number }) => void) | undefined;
 }
 
 export function RoutineCalendarEmpty(props: RoutineCalendarEmptyProps) {
@@ -166,6 +168,79 @@ export function RoutineCalendarEmpty(props: RoutineCalendarEmptyProps) {
                 </DropdownMenu.Root>
               </Match>
             </Switch>
+          )}
+        </Show>
+        <Show when={props.agents.length > 0 ? props.onCreateFromTemplate : undefined}>
+          {(pickTemplate) => (
+            <div class="routine-planner-templates">
+              <span class="routine-planner-templates-heading">{t("routine.templates.heading")}</span>
+              <div class="routine-planner-templates-grid">
+                <For each={ROUTINE_TEMPLATES} keyed={(template) => template.id}>
+                  {(template) => {
+                    let trigger: HTMLButtonElement | undefined;
+                    return (
+                      <Switch>
+                        <Match when={props.agents.length === 1 ? props.agents[0] : undefined}>
+                          {(agent) => (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              class="routine-planner-template-card"
+                              onClick={(event) => {
+                                const rect = event.currentTarget.getBoundingClientRect();
+                                pickTemplate()(agent().id, template(), { x: rect.right, y: rect.top });
+                              }}
+                            >
+                              <span class="routine-planner-template-title">
+                                <Clock3 aria-hidden="true" />
+                                {t(template().nameKey)}
+                              </span>
+                              <span class="routine-planner-template-meta">{t(template().summaryKey)}</span>
+                            </Button>
+                          )}
+                        </Match>
+                        <Match when={props.agents.length > 1}>
+                          <DropdownMenu.Root placement="bottom" gutter={4}>
+                            <DropdownMenu.Trigger
+                              ref={trigger}
+                              class={`${buttonVariants({ variant: "outline", size: "sm" })} routine-planner-template-card`}
+                            >
+                              <span class="routine-planner-template-title">
+                                <Clock3 aria-hidden="true" />
+                                {t(template().nameKey)}
+                              </span>
+                              <span class="routine-planner-template-meta">{t(template().summaryKey)}</span>
+                            </DropdownMenu.Trigger>
+                            <DropdownMenu.Portal>
+                              <DropdownMenu.Content class="routine-planner-empty-menu">
+                                <For each={props.agents} keyed={(agent) => agent.id}>
+                                  {(agent) => (
+                                    <DropdownMenu.Item
+                                      class="routine-planner-empty-agent"
+                                      onSelectAfterClose={() => {
+                                        const rect = trigger?.getBoundingClientRect();
+                                        pickTemplate()(agent().id, template(), {
+                                          x: rect ? rect.right : 320,
+                                          y: rect ? rect.top : 160,
+                                        });
+                                      }}
+                                    >
+                                      <AgentAvatar agent={agent()} class="routine-planner-avatar" />
+                                      <span>{agent().name}</span>
+                                    </DropdownMenu.Item>
+                                  )}
+                                </For>
+                              </DropdownMenu.Content>
+                            </DropdownMenu.Portal>
+                          </DropdownMenu.Root>
+                        </Match>
+                      </Switch>
+                    );
+                  }}
+                </For>
+              </div>
+            </div>
           )}
         </Show>
       </div>

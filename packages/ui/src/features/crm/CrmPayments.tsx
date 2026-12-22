@@ -12,6 +12,7 @@ import {
   FileText,
   Hash,
   IconButton,
+  Mail,
   Store,
   Tag,
   UserRound,
@@ -252,8 +253,25 @@ export function CrmPayments(props: { crm: CrmViewModel }) {
   const pickedOpen = () => picked().filter((payment) => payment.paidAt === null && payment.source === null);
   const action: SheetAction<CrmPayment> = {
     label: t("crm.payments.actions"),
-    width: 48,
-    cell: (payment) => <PaymentMenu crm={crm} payment={payment} />,
+    width: 184,
+    cell: (payment) => (
+      <div class="crm-pay-sheet-actions">
+        <Show when={payState(payment, crm.today()) === "late"}>
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={(event: MouseEvent) => {
+              event.stopPropagation();
+              void crm.draftReminder(payment);
+            }}
+          >
+            <Mail aria-hidden="true" />
+            {t("crm.payment.draftReminder")}
+          </Button>
+        </Show>
+        <PaymentMenu crm={crm} payment={payment} />
+      </div>
+    ),
   };
   const allPaid = () => pay() === "late" && !crm.view.query && layout.filters() === 0;
 

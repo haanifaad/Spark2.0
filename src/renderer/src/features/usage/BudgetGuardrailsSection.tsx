@@ -243,15 +243,22 @@ export function BudgetGuardrailsSection(props: BudgetGuardrailsSectionProps) {
       </div>
 
       <Show when={pausedNotice()}>
-        {(paused) => (
-          <div class="budget-guardrails-banner is-danger" role="alert">
-            <span>
-              {t("usage.budget.pausedMessage", {
-                metric: paused().policy.pauseReason ? t(METRIC_LABELS[paused().policy.pauseReason]) : "",
-              })}
-            </span>
-          </div>
-        )}
+        {(paused) => {
+          const reason = () => paused().policy.pauseReason;
+          const label = () => {
+            const current = reason();
+            return current ? t(METRIC_LABELS[current]) : "";
+          };
+          return (
+            <div class="budget-guardrails-banner is-danger" role="alert">
+              <span>
+                {t("usage.budget.pausedMessage", {
+                  metric: label(),
+                })}
+              </span>
+            </div>
+          );
+        }}
       </Show>
 
       <Show when={!pausedNotice() && activeWarnings().length > 0}>

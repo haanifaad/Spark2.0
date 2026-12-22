@@ -52,7 +52,13 @@ import {
   channelReplyNotifications,
   newChannelReplies,
 } from "@spark/team-client/channel-notifications";
-import { notificationRulesAllow } from "@spark/team-client/notification-rules";
+import {
+  notificationKindForAgentEvent,
+  notificationMutableKindSuppressedByQuietHours,
+  notificationRulesAllow,
+  notificationSuppressedByQuietHours,
+  quietHoursEndDelayMs,
+} from "@spark/team-client/notification-rules";
 import { BrowserWindow, Notification } from "electron";
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
 import type { AgentService } from "../backend/agent-service";
@@ -263,6 +269,49 @@ export function createRendererForwarders({
     );
   }
 
+  const quietDigests = new Map<string, { count: number; timer: ReturnType<typeof setTimeout> | null }>();
+
+  async function flushQuietDigest(serverId: string): Promise<void> {
+    const existing = quietDigests.get(serverId);
+    if (!existing) return;
+    existing.timer = null;
+    const rulesLookup = savedNotificationRules(serverId);
+    const rules = rulesLookup instanceof Promise ? await rulesLookup : rulesLookup;
+    const delayMs = rules ? quietHoursEndDelayMs(rules.defaults.quietHours, Date.now()) : null;
+    if (delayMs !== null) {
+      const timer = setTimeout(() => void flushQuietDigest(serverId), Math.min(delayMs, 24 * 60 * 60 * 1_000));
+      timer.unref?.();
+      existing.timer = timer;
+      return;
+    }
+    const count = existing.count;
+    quietDigests.delete(serverId);
+    if (count <= 0 || !desktopNotificationsEnabled() || !Notification.isSupported()) return;
+    const translate = getTranslate();
+    const notification = new Notification({
+      title: translate("notification.quietHours.summaryTitle"),
+      body: translate("notification.quietHours.summaryBody", { count }),
+    });
+    notification.on("click", () => {
+      const main = getMainWindow();
+      if (main && !main.isDestroyed()) showMainWindow(main);
+    });
+    showRetainedNotification(notification);
+  }
+
+  function recordQuietSuppression(serverId: string, rules: NotificationRules, now: number): void {
+    const delayMs = quietHoursEndDelayMs(rules.defaults.quietHours, now);
+    if (delayMs === null) return;
+    const existing = quietDigests.get(serverId) ?? { count: 0, timer: null };
+    existing.count += 1;
+    if (!existing.timer) {
+      const timer = setTimeout(() => void flushQuietDigest(serverId), Math.min(delayMs, 24 * 60 * 60 * 1_000));
+      timer.unref?.();
+      existing.timer = timer;
+    }
+    quietDigests.set(serverId, existing);
+  }
+
   function refreshChannels(serverId: string): void {
     const level = replyLevel(serverId);
     if (level !== "all" && (level === null || !knownSavedRules(serverId))) {
@@ -326,16 +375,13 @@ export function createRendererForwarders({
       level: rules ? "all" : current,
       agentLevels,
       redact: notificationPreviewEnabled() ? redactText : null,
-    }).filter(
-      (reply) =>
-        !rules ||
-        notificationRulesAllow(
-          rules,
-          { kind: "channel", agentId: reply.agentId, channelId: reply.channelId },
-          "computer",
-          now,
-        ),
-    );
+    }).filter((reply) => {
+      if (!rules) return true;
+      const target = { kind: "channel" as const, agentId: reply.agentId, channelId: reply.channelId };
+      if (notificationRulesAllow(rules, target, "computer", now)) return true;
+      if (notificationSuppressedByQuietHours(rules, target, "computer", now)) recordQuietSuppression(serverId, rules, now);
+      return false;
+    });
     for (const reply of replies) {
       const key = `${serverId}\n${reply.channelId}`;
       const notification = new Notification({ title: reply.title, body: reply.body });
@@ -450,12 +496,19 @@ export function createRendererForwarders({
       const level = replyLevel(serverId);
       const current = getMainWindow();
       if (!level || !current || current.isDestroyed()) return;
+      const now = Date.now();
       if (
         rules
-          ? !notificationRulesAllow(rules, { kind: "workflow", agentId: null, channelId: null }, "computer", Date.now())
+          ? !notificationRulesAllow(rules, { kind: "workflow", agentId: null, channelId: null }, "computer", now)
           : level !== "all"
-      )
+      ) {
+        if (
+          rules &&
+          notificationSuppressedByQuietHours(rules, { kind: "workflow", agentId: null, channelId: null }, "computer", now)
+        )
+          recordQuietSuppression(serverId, rules, now);
         return;
+      }
       if (current.isFocused()) {
         sendToRenderer(current, IPC_ENDPOINTS.notifications.followUpsNotice, { serverId });
         return;
@@ -509,10 +562,10 @@ export function createRendererForwarders({
     const mostOpen = agentId === null ? null : new Map([[agentId, "all" as const]]);
     if (!rules && !notifyLevel(mostOpen)) return;
     const requestKey = notificationRequestKey(serverId, event);
-    if (!requestKey) return showAgentNotification(serverId, event, notifyLevel, null, taskId, rules !== null);
+    if (!requestKey) return showAgentNotification(serverId, event, notifyLevel, null, taskId, rules);
     if (!requestNotifications.has(requestKey)) requestNotifications.set(requestKey, null);
     try {
-      await showAgentNotification(serverId, event, notifyLevel, requestKey, null, rules !== null);
+      await showAgentNotification(serverId, event, notifyLevel, requestKey, null, rules);
     } finally {
       if (requestNotifications.get(requestKey) === null) requestNotifications.delete(requestKey);
     }
@@ -524,8 +577,9 @@ export function createRendererForwarders({
     notifyLevel: NotifyLevel,
     requestKey: string | null,
     routineTaskId: string | null,
-    byRules: boolean,
+    rules: NotificationRules | null,
   ): Promise<void> {
+    const byRules = rules !== null;
     const preview = notificationPreviewEnabled();
     const answer =
       preview && event.type === "turn-completed" && event.status === "completed"
@@ -546,10 +600,36 @@ export function createRendererForwarders({
       open === "all" && event.type !== "usage-limit-reached" && !agentEventNeedsUser(event)
         ? userHiddenAgentIds(serverId)
         : null;
-    const level =
-      hiddenLookup === null
-        ? open
-        : notifyLevel(levels, hiddenLookup instanceof Promise ? await hiddenLookup : hiddenLookup, channelId);
+    const resolvedHidden = hiddenLookup instanceof Promise ? await hiddenLookup : hiddenLookup;
+    const level = hiddenLookup === null ? open : notifyLevel(levels, resolvedHidden, channelId);
+    if (!level && rules) {
+      const now = Date.now();
+      const server = getRemoteServerManager()
+        ?.list()
+        .find((candidate) => candidate.id === serverId);
+      if (server && !server.notificationsMuted) {
+        if (event.type === "usage-limit-reached") {
+          if (notificationMutableKindSuppressedByQuietHours(rules, null, "computer", now))
+            recordQuietSuppression(serverId, rules, now);
+        } else {
+          const sideThread = event.type === "thread-turn-completed" && !event.routine;
+          const kind = notificationKindForAgentEvent(event, { sideThread });
+          const targetAgentId = agentEventAgentId(event);
+          const hidden = targetAgentId !== null && resolvedHidden?.has(targetAgentId) === true;
+          if (
+            kind &&
+            notificationSuppressedByQuietHours(
+              rules,
+              { kind, agentId: targetAgentId, channelId },
+              "computer",
+              now,
+              hidden,
+            )
+          )
+            recordQuietSuppression(serverId, rules, now);
+        }
+      }
+    }
     const content = !level
       ? null
       : event.type === "usage-limit-reached"
@@ -646,7 +726,12 @@ export function createRendererForwarders({
       agentId: null,
       channelId: null,
     };
-    if (rules && !notificationRulesAllow(rules, target, "computer", Date.now())) return;
+    const now = Date.now();
+    if (rules && !notificationRulesAllow(rules, target, "computer", now)) {
+      if (notificationSuppressedByQuietHours(rules, target, "computer", now))
+        recordQuietSuppression(LOCAL_SERVER_ID, rules, now);
+      return;
+    }
     const translate = getTranslate();
     const preview = notificationPreviewEnabled() ? redactText(notice.text).trim() : "";
     const fallback =

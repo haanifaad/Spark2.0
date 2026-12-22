@@ -15,6 +15,8 @@ import {
   EMAIL_LINK_ROUTES,
   EMAIL_LINKS_CAPABILITY,
   EMAIL_ROUTES,
+  EMAIL_SCHEDULED_CAPABILITY,
+  EMAIL_SCHEDULED_ROUTES,
   EMAIL_SIGNATURE_CARD_ROUTES,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_SUGGEST_CAPABILITY,
@@ -36,6 +38,8 @@ import {
   decodeRemoteEmailPictureData,
   decodeRemoteEmailPictureResult,
   decodeRemoteEmailSaveResult,
+  decodeRemoteEmailScheduledList,
+  decodeRemoteEmailScheduleResult,
   decodeRemoteEmailSendResult,
   decodeRemoteEmailSettings,
   decodeRemoteEmailSignatureCardList,
@@ -71,6 +75,8 @@ import {
   parseEmailMessageLink,
   parseEmailPictureRef,
   parseEmailPictureUpload,
+  parseEmailSchedule,
+  parseEmailScheduledRef,
   parseEmailSend,
   parseEmailSettings,
   parseEmailSignatureCardInput,
@@ -95,7 +101,8 @@ interface EmailRemoteServers {
       | typeof EMAIL_SIGNATURE_CARDS_CAPABILITY
       | typeof EMAIL_DOMAIN_RULES_CAPABILITY
       | typeof EMAIL_BCC_CAPABILITY
-      | typeof EMAIL_LINKS_CAPABILITY,
+      | typeof EMAIL_LINKS_CAPABILITY
+      | typeof EMAIL_SCHEDULED_CAPABILITY,
   ): boolean;
   request<T>(
     serverId: string,
@@ -321,6 +328,34 @@ export function emailIpcHandlers({
         remote: (input, serverId) => {
           requireEmail(serverId, EMAIL_LINKS_CAPABILITY);
           return remote(serverId, EMAIL_LINK_ROUTES.locate, decodeRemoteEmailLocateResult, input);
+        },
+      }),
+      listScheduled: scopedQueryHandler({
+        local: () => Effect.runPromise(email.listScheduled()),
+        remote: (serverId) => {
+          requireEmail(serverId, EMAIL_SCHEDULED_CAPABILITY);
+          return remote(serverId, EMAIL_SCHEDULED_ROUTES.list, decodeRemoteEmailScheduledList, {});
+        },
+      }),
+      scheduleSend: scopedHandler(parseEmailSchedule, {
+        local: (input) => Effect.runPromise(email.scheduleSend(input)),
+        remote: (input, serverId) => {
+          requireEmail(serverId, EMAIL_SCHEDULED_CAPABILITY);
+          return remote(serverId, EMAIL_SCHEDULED_ROUTES.schedule, decodeRemoteEmailScheduleResult, input);
+        },
+      }),
+      cancelScheduled: scopedHandler(parseEmailScheduledRef, {
+        local: (ref) => Effect.runPromise(email.cancelScheduled(ref)),
+        remote: (ref, serverId) => {
+          requireEmail(serverId, EMAIL_SCHEDULED_CAPABILITY);
+          return remote(serverId, EMAIL_SCHEDULED_ROUTES.cancel, decodeRemoteEmailSaveResult, ref);
+        },
+      }),
+      sendScheduledNow: scopedHandler(parseEmailScheduledRef, {
+        local: (ref) => Effect.runPromise(email.sendScheduledNow(ref)),
+        remote: (ref, serverId) => {
+          requireEmail(serverId, EMAIL_SCHEDULED_CAPABILITY);
+          return remote(serverId, EMAIL_SCHEDULED_ROUTES.sendNow, decodeRemoteEmailSendResult, ref);
         },
       }),
       saveAttachment: scopedHandler(parseEmailAttachment, {

@@ -22,7 +22,7 @@ how the CLI runs.
   This needs no account and no tokens.
 - **Slow first token.** Compare the times of the `user` entry and the next `api-request` entry in
   the session `.jsonl`. When most of the time is before the request, look at the user's hooks and
-  plugins before OpenBot: with "Use my Claude Code setup" on, a `UserPromptSubmit` hook runs on each
+  plugins before SPARK: with "Use my Claude Code setup" on, a `UserPromptSubmit` hook runs on each
   prompt. A hook that runs `git` in an agent folder under a home folder that is a Git repository
   walks the whole home folder and waits for the hook timeout.
 - **Tool search mode.** Start the CLI with `--debug=<folder>` and search the log for
@@ -32,7 +32,7 @@ how the CLI runs.
   that the model finds through `ToolSearch` costs one more request (see
   [Built-in tool discovery](architecture/providers.md#built-in-tool-discovery)).
 - **Background subagents.** The CLI starts a turn by itself for each `<task-notification>`. The
-  history that OpenBot reads at start shows these replies, so only a live reply shows that the chat
+  history that SPARK reads at start shows these replies, so only a live reply shows that the chat
   gets them. Tell the subagent to run one short foreground command. A background command wakes the
   subagent and the main agent each time and uses the plan limit fast. The idle release of a Claude
   thread takes 10 minutes and has no override.
@@ -45,7 +45,7 @@ how the CLI runs.
 - **Device code sign-in.** Start `codex app-server` with `CODEX_HOME` set to a temporary folder. Send
   `initialize`, the `initialized` notification, then `account/login/start` with
   `{ "type": "chatgptDeviceCode" }`. The params take only `type`. The reply has `loginId`,
-  `userCode` and `verificationUrl`, and no complete verification URL, so OpenBot cannot show a QR
+  `userCode` and `verificationUrl`, and no complete verification URL, so SPARK cannot show a QR
   code with the code in it. Stop with `account/login/cancel`.
 - **Developer instructions.** `thread/resume` ignores `developerInstructions`, and
   `thread/inject_items` only adds items. `scripts/codex-turn-context-e2e.ts` tests the turn context
@@ -100,7 +100,7 @@ how the CLI runs.
 ## OpenCode
 
 `scripts/opencode-agent-harness.ts` shows the isolation: a temporary `HOME` and XDG folders,
-`opencode service set port <free port>` before the start (the running OpenBot holds the default
+`opencode service set port <free port>` before the start (the running SPARK holds the default
 port), and a fake `mock/m` model through `@ai-sdk/openai-compatible`. The free OpenCode models share
 one limit; over ACP, a turn past it fails with `data.errorName: "provider.free-limit"`.
 
@@ -124,7 +124,7 @@ store and `HERMES_HOME` unset.
 
 ## CLIs from npm only
 
-OpenBot has no Node runtime of its own, and the packaged app has the `runAsNode: false` fuse. A
+SPARK has no Node runtime of its own, and the packaged app has the `runAsNode: false` fuse. A
 built-in provider that ships only as an npm package must run under the managed Bun. Before you add
 one, start its ACP mode under Bun with a fake model server. A native addon that needs V8 symbols
 does not load under Bun.
@@ -132,8 +132,8 @@ does not load under Bun.
 ## MCP sign-in
 
 A server that supports Client ID Metadata Documents can still allow only some clients. Before you
-add a `link` listing, open its `/oauth/authorize` with the OpenBot client ID
+add a `link` listing, open its `/oauth/authorize` with the SPARK client ID
 (`https://openbot.run/oauth/mcp-client.json`). An `unauthorized_client` error means that the server
-does not allow OpenBot yet. The catalog smoke reads only the metadata, so it does not find this. A
+does not allow SPARK yet. The catalog smoke reads only the metadata, so it does not find this. A
 server can also answer `initialize` with no sign-in and ask for it only on some tools, so check that
 Connect starts the OAuth flow for such a server.

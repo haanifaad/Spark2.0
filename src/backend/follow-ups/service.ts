@@ -103,7 +103,9 @@ import {
 } from "./store";
 
 export interface FollowUpsOptions {
-  database: Pick<OpenBotDatabase, "connection" | "readLatestConversation" | "readConversationMessages">;
+  database: Pick<OpenBotDatabase, "connection" | "readLatestConversation" | "readConversationMessages"> & {
+    readonly budgets?: OpenBotDatabase["budgets"];
+  };
   agent(id: string): AgentSummary | undefined;
   agents(): readonly AgentSummary[];
   timezone?: (() => string | null) | undefined;
@@ -1540,7 +1542,7 @@ export class FollowUps implements RoutineDueSource {
         return null;
       }
       reservation = charge;
-      this.options.database.budgets.recordProactiveReview(agent.id, new Date(this.#now()));
+      this.options.database.budgets?.recordProactiveReview(agent.id, new Date(this.#now()));
       return charge.id;
     };
     const response = yield* Effect.result(

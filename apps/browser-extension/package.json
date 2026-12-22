@@ -1,6 +1,8 @@
 {
   "name": "@spark/browser-extension",
   "version": "0.0.0",
+  "description": "SPARK Chrome extension for companion agent sidebar access",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "license": "PolyForm-Noncommercial-1.0.0",

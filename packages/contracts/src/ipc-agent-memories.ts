@@ -11,7 +11,24 @@ export interface MemoryEntry {
   createdAt: string;
   updatedAt: string;
   site?: string;
+  lastUsedAt?: string;
 }
+
+export const MEMORY_RECALL_REASONS = ["essential", "site-match", "search-match", "recent"] as const;
+export type AgentMemoryRecallReason = (typeof MEMORY_RECALL_REASONS)[number];
+
+export interface AgentMemoryTurnRecall {
+  turnId: string;
+  threadId: string;
+  agentId: string;
+  memoryId: string;
+  reason: AgentMemoryRecallReason;
+  bytes: number;
+  recordedAt: string;
+  text: string | null;
+}
+
+export type AgentMemoryExportFormat = "json" | "markdown";
 
 export const MEMORY_SITE_MAX_LENGTH = 253;
 
@@ -36,7 +53,8 @@ export function isMemoryEntry(value: unknown): value is MemoryEntry {
     isString(value.createdAt) &&
     isString(value.updatedAt) &&
     (value.site === undefined ||
-      (isString(value.site) && value.site.length > 0 && value.site.length <= MEMORY_SITE_MAX_LENGTH))
+      (isString(value.site) && value.site.length > 0 && value.site.length <= MEMORY_SITE_MAX_LENGTH)) &&
+    (value.lastUsedAt === undefined || (isString(value.lastUsedAt) && value.lastUsedAt.length > 0))
   );
 }
 
@@ -66,12 +84,14 @@ export interface AgentMemoryArchiveInput {
 export interface CreateAgentMemoryInput {
   agentId: string;
   text: string;
+  site?: string | null;
 }
 
 export interface UpdateAgentMemoryInput {
   agentId: string;
   memoryId: string;
   text: string;
+  site?: string | null;
 }
 
 export interface DeleteAgentMemoryInput {

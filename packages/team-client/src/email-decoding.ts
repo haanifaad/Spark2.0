@@ -11,6 +11,8 @@ import {
   isEmailPictureData,
   isEmailPictureResult,
   isEmailSaveResult,
+  isEmailScheduledList,
+  isEmailScheduleResult,
   isEmailSendResult,
   isEmailSettings,
   isEmailSignatureCardList,
@@ -45,3 +47,5 @@ export const decodeRemoteEmailSuggestResult = guardedDecoder(isEmailSuggestResul
 export const decodeRemoteEmailMessageLinkResult = guardedDecoder(isEmailMessageLinkResult, "remote email link");
 export const decodeRemoteEmailLocateResult = guardedDecoder(isEmailLocateResult, "remote email locate result");
 export const decodeRemoteEmailDraftResult = guardedDecoder(isEmailDraftResult, "remote email draft result");
+export const decodeRemoteEmailScheduledList = guardedDecoder(isEmailScheduledList, "remote email scheduled list");
+export const decodeRemoteEmailScheduleResult = guardedDecoder(isEmailScheduleResult, "remote email schedule result");

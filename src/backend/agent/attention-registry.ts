@@ -102,7 +102,6 @@ import {
 } from "../vault-items";
 import {
   type ApprovalAutomationPolicy,
-  approvalToolPolicy,
   approvalToolTier,
   NO_APPROVAL_AUTOMATION,
   shouldAutoApprove,

@@ -1,6 +1,8 @@
 {
   "name": "@spark/mobile-updates",
   "version": "0.0.0",
+  "description": "SPARK Cloudflare Worker serving signed Expo OTA mobile updates",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "dependencies": {

@@ -317,6 +317,7 @@ import {
   EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
+  EMAIL_SCHEDULED_CAPABILITY,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_SUGGEST_CAPABILITY,
   EMAIL_SYNC_CAPABILITY,
@@ -370,6 +371,7 @@ import { MODEL_VISIBILITY_KEPT_CAPABILITY } from "@spark/contracts/team-protocol
 import { TEAM_NEAR_PAYMENT_CAPABILITY, withNearPayments } from "@spark/contracts/team-protocol/near-payment-v1";
 import {
   NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
+  NOTIFICATION_QUIET_HOURS_CAPABILITY,
   NOTIFICATION_RULES_CAPABILITY,
 } from "@spark/contracts/team-protocol/notification-rules-v1";
 import { OPENBOT_MCP_CAPABILITY } from "@spark/contracts/team-protocol/openbot-mcp-v1";
@@ -4305,7 +4307,8 @@ export class TeamApiServer {
           capability === EMAIL_TEMPLATES_CAPABILITY ||
           capability === EMAIL_SIGNATURE_CARDS_CAPABILITY ||
           capability === EMAIL_DOMAIN_RULES_CAPABILITY ||
-          capability === EMAIL_LINKS_CAPABILITY
+          capability === EMAIL_LINKS_CAPABILITY ||
+          capability === EMAIL_SCHEDULED_CAPABILITY
         )
           return this.#options.email !== undefined;
         if (capability === WORKFLOWS_GITHUB_CAPABILITY) return this.#options.workflows?.github !== undefined;
@@ -4347,7 +4350,11 @@ export class TeamApiServer {
           return this.#options.sidebarPins !== undefined;
         if (capability === ASSISTANCE_CAPABILITY) return this.#options.agents.followUps?.assistance !== undefined;
         if (capability === FOLLOW_UPS_CAPABILITY) return this.#options.agents.followUps !== undefined;
-        if (capability === NOTIFICATION_RULES_CAPABILITY || capability === NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY)
+        if (
+          capability === NOTIFICATION_RULES_CAPABILITY ||
+          capability === NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY ||
+          capability === NOTIFICATION_QUIET_HOURS_CAPABILITY
+        )
           return this.#options.notificationRules !== undefined;
         if (capability === WATCH_RELAY_TEAM_CAPABILITY) return this.#options.watchRelay?.available() === true;
         if (capability === PLUGIN_CATALOG_CAPABILITY) return this.#options.pluginCatalogLoaded?.() === true;

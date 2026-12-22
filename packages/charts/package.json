@@ -1,6 +1,8 @@
 {
   "name": "@spark/charts",
   "version": "0.0.0",
+  "description": "SPARK lightweight charting primitives for renderer and mobile",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "license": "PolyForm-Noncommercial-1.0.0",

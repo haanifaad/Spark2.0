@@ -11,6 +11,8 @@ import {
   type EmailOverview,
   type EmailPictureType,
   type EmailRule,
+  type EmailScheduledMessage,
+  type EmailScheduleInput,
   type EmailSendInput,
   type EmailSignature,
   type EmailSignatureCardEntry,
@@ -32,7 +34,7 @@ import {
 } from "@spark/contracts/ipc";
 import type { AppTextKey } from "@spark/i18n";
 
-export const EMAIL_SYSTEM_PLACES = ["inbox", "unread", "starred", "drafts", "sent", "archive"] as const;
+export const EMAIL_SYSTEM_PLACES = ["inbox", "unread", "starred", "drafts", "sent", "scheduled", "archive"] as const;
 export type EmailSystemPlace = (typeof EMAIL_SYSTEM_PLACES)[number];
 
 export type EmailPlace =
@@ -75,6 +77,7 @@ export interface EmailData {
   keptUnread: string | null;
   thread: EmailOpenThread | null;
   threadLoading: boolean;
+  scheduled: EmailScheduledMessage[];
 }
 
 export type EmailDraftStatus = "saving" | "saved" | "failed";
@@ -148,6 +151,10 @@ export interface EmailModel {
   renameAccount(accountId: string, name: string): Promise<boolean>;
   setAliases(accountId: string, change: { aliases: readonly string[]; catchAll: boolean }): Promise<boolean>;
   send(input: EmailSendInput, restore: () => void, draft?: string): void;
+  readonly canSchedule: boolean;
+  scheduleSend(input: EmailScheduleInput, restore: () => void, draft?: string): void;
+  cancelScheduled(id: string): Promise<boolean>;
+  sendScheduledNow(id: string): Promise<boolean>;
   readonly drafts: boolean;
   draftStatus(draft: string): EmailDraftStatus | null;
   saveDraft(draft: string, content: EmailDraftContent | null): void;
@@ -182,6 +189,7 @@ export const EMAIL_PLACE_NAMES = {
   starred: "email.place.starred",
   drafts: "email.place.drafts",
   sent: "email.place.sent",
+  scheduled: "email.place.scheduled",
   archive: "email.place.archive",
 } as const satisfies Record<EmailSystemPlace, AppTextKey>;
 
@@ -429,6 +437,7 @@ const PLACE_ROLES: Record<EmailSystemPlace, EmailFolderRole[]> = {
   starred: ["flagged"],
   drafts: ["drafts"],
   sent: ["sent"],
+  scheduled: [],
   archive: ["archive", "all"],
 };
 

@@ -19,9 +19,13 @@ import {
 import { channelReplyNotifications } from "@spark/team-client/channel-notifications";
 import {
   notificationAllowed,
+  notificationKindForAgentEvent,
+  notificationMutableKindSuppressedByQuietHours,
   notificationRulesAllow,
   notificationRulesAllowMutableKind,
+  notificationSuppressedByQuietHours,
   notificationTargetForAgentEvent,
+  quietHoursEndDelayMs,
 } from "@spark/team-client/notification-rules";
 import type { TextValue } from "@spark/ui/text";
 import { createSignal, onCleanup, untrack } from "solid-js";
@@ -36,6 +40,7 @@ import {
   showWebAgentNotification,
   showWebChannelNotifications,
   showWebFollowUpNotification,
+  showWebQuietHoursSummaryNotification,
   watchWebTabFocus,
   withdrawSettledWebAgentNotifications,
   withdrawWebAgentNotification,
@@ -83,11 +88,55 @@ export function createWebNotificationRouting(options: {
   const savedRules = new Map<string, NotificationRules>();
   const rulesApplied = new Map<string, number>();
   const rulesReadAt = new Map<string, number>();
+  const quietDigests = new Map<string, { count: number; timer: ReturnType<typeof setTimeout> | null }>();
+
+  function clearQuietDigest(hostId: string): void {
+    const existing = quietDigests.get(hostId);
+    if (!existing) return;
+    if (existing.timer) clearTimeout(existing.timer);
+    quietDigests.delete(hostId);
+  }
+
+  function flushQuietDigest(hostId: string): void {
+    const existing = quietDigests.get(hostId);
+    if (!existing) return;
+    existing.timer = null;
+    const now = Date.now();
+    const rules = savedRules.get(hostId);
+    const delayMs = rules ? quietHoursEndDelayMs(rules.defaults.quietHours, now) : null;
+    if (delayMs !== null) {
+      existing.timer = setTimeout(() => flushQuietDigest(hostId), Math.min(delayMs, 24 * 60 * 60 * 1_000));
+      return;
+    }
+    const count = existing.count;
+    quietDigests.delete(hostId);
+    const { muted, level } = untrack(() => notifications.state(hostId));
+    if (count <= 0 || muted || level === "nothing") return;
+    showWebQuietHoursSummaryNotification({
+      count,
+      translate: options.t,
+      onOpen: () => options.onOpenFollowUps(hostId),
+    });
+  }
+
+  function recordQuietSuppression(hostId: string, rules: NotificationRules, now: number): void {
+    const delayMs = quietHoursEndDelayMs(rules.defaults.quietHours, now);
+    if (delayMs === null) return;
+    const existing = quietDigests.get(hostId) ?? { count: 0, timer: null };
+    existing.count += 1;
+    if (!existing.timer) {
+      existing.timer = setTimeout(() => flushQuietDigest(hostId), Math.min(delayMs, 24 * 60 * 60 * 1_000));
+    }
+    quietDigests.set(hostId, existing);
+  }
 
   function applyRules(hostId: string, rules: NotificationRules | null): void {
     rulesApplied.set(hostId, (rulesApplied.get(hostId) ?? 0) + 1);
     if (rules?.saved) savedRules.set(hostId, rules);
-    else savedRules.delete(hostId);
+    else {
+      savedRules.delete(hostId);
+      clearQuietDigest(hostId);
+    }
   }
   async function rulesOf(hostId: string, fresh = false): Promise<NotificationRules | undefined> {
     const read = options.readRules;
@@ -156,17 +205,24 @@ export function createWebNotificationRouting(options: {
         void rulesOf(hostId, true).then((rules) => {
           const current = untrack(() => notifications.state(hostId));
           if (current.muted) return;
+          const now = Date.now();
           if (
             rules
               ? !notificationRulesAllow(
                   rules,
                   { kind: "workflow", agentId: null, channelId: null },
                   "computer",
-                  Date.now(),
+                  now,
                 )
               : current.level !== "all"
-          )
+          ) {
+            if (
+              rules &&
+              notificationSuppressedByQuietHours(rules, { kind: "workflow", agentId: null, channelId: null }, "computer", now)
+            )
+              recordQuietSuppression(hostId, rules, now);
             return;
+          }
           if (document.hasFocus()) options.onFollowUpNotice(hostId);
           else showWebFollowUpNotification(hostId, options.t, options.onOpenFollowUps);
         });
@@ -176,17 +232,25 @@ export function createWebNotificationRouting(options: {
       void rulesOf(hostId).then((rules) => {
         const current = untrack(() => notifications.state(hostId));
         if (current.muted) return;
+        const now = Date.now();
         if (!rules) show(hostId, event, agents, current.level);
-        else if (notificationRulesAllowMutableKind(rules, null, "computer", Date.now()))
-          show(hostId, event, agents, "all");
+        else if (notificationRulesAllowMutableKind(rules, null, "computer", now)) show(hostId, event, agents, "all");
+        else if (notificationMutableKindSuppressedByQuietHours(rules, null, "computer", now))
+          recordQuietSuppression(hostId, rules, now);
       });
       return;
     }
     const agentId = agentEventAgentId(event);
     if (agentId === null) {
-      const allowed = rulesDecision(hostId, savedRules.get(hostId), event, null, false);
+      const rules = savedRules.get(hostId);
+      const allowed = rulesDecision(hostId, rules, event, null, false);
       if (allowed === null) show(hostId, event, agents, level);
       else if (allowed) show(hostId, event, agents, "all");
+      else if (rules) {
+        const kind = notificationKindForAgentEvent(event);
+        if (kind && notificationSuppressedByQuietHours(rules, { kind, agentId: null, channelId: null }, "computer", Date.now()))
+          recordQuietSuppression(hostId, rules, Date.now());
+      }
       return;
     }
     if (requestKey) waitingRequests.add(requestKey);
@@ -198,6 +262,16 @@ export function createWebNotificationRouting(options: {
       const allowed = rulesDecision(hostId, rules, event, agentId, hidden);
       if (allowed === null) show(hostId, event, agents, agentNotificationLevel(current.level, levels, agentId, hidden));
       else if (allowed) show(hostId, event, agents, "all");
+      else if (rules) {
+        const target = notificationTargetForAgentEvent(event, agentId);
+        const threadId = agentEventRequestThread(event);
+        const channelId = threadId === null ? null : (options.channelForThread(hostId, threadId)?.id ?? null);
+        if (
+          target &&
+          notificationSuppressedByQuietHours(rules, { ...target, channelId }, "computer", Date.now(), hidden)
+        )
+          recordQuietSuppression(hostId, rules, Date.now());
+      }
     });
   }
   function show(hostId: string, event: AgentEvent, agents: ClientAgentSummary[], level: ServerNotificationLevel) {
@@ -222,22 +296,20 @@ export function createWebNotificationRouting(options: {
     const { muted, level } = untrack(() => notifications.state(hostId));
     if (muted) return;
     const rules = savedRules.get(hostId);
+    const now = Date.now();
     const replies = channelReplyNotifications(previous, next, {
       agents: untrack(() => workspace.state.agents),
       translate: options.t,
       level: rules ? "all" : level,
       agentLevels: rules ? null : (untrack(agentLevels)[hostId] ?? null),
       redact: null,
-    }).filter(
-      (reply) =>
-        !rules ||
-        notificationAllowed(
-          rules,
-          { kind: "channel", agentId: reply.agentId, channelId: reply.channelId },
-          "computer",
-          Date.now(),
-        ),
-    );
+    }).filter((reply) => {
+      if (!rules) return true;
+      const target = { kind: "channel" as const, agentId: reply.agentId, channelId: reply.channelId };
+      if (notificationAllowed(rules, target, "computer", now)) return true;
+      if (notificationSuppressedByQuietHours(rules, target, "computer", now)) recordQuietSuppression(hostId, rules, now);
+      return false;
+    });
     showWebChannelNotifications({ hostId, replies, onOpen: (channelId) => options.onOpenChannel(hostId, channelId) });
   }
   function setMuted(hostId: string, muted: boolean, durationMs?: number) {
@@ -253,6 +325,7 @@ export function createWebNotificationRouting(options: {
   onCleanup(() => {
     window.removeEventListener("pointerdown", unlockCompletionSound, true);
     window.removeEventListener("keydown", unlockCompletionSound, true);
+    for (const hostId of [...quietDigests.keys()]) clearQuietDigest(hostId);
   });
   startActionSounds();
   const playAgentEventSound = createAgentEventSounds((agentId) => {

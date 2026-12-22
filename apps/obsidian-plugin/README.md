@@ -1,4 +1,4 @@
-# OpenBot for Obsidian
+# SPARK for Obsidian
 
 Chat with an agent in the right sidebar of your vault. You can send a question by itself
 or include text from the current Markdown note. You do not need Obsidian Sync, a vault
@@ -7,17 +7,17 @@ API plugin, or a copy of the vault on the server.
 ## Requirements
 
 - Obsidian 1.11.4 or later with WebRTC support.
-- An OpenBot account and an OpenBot server with an agent you can use. Hosting and model
+- A SPARK account and a SPARK server with an agent you can use. Hosting and model
   providers can charge for use.
 - A network connection to the account service and the server.
 
 ## Install from Community plugins
 
 1. In Obsidian, open **Settings → Community plugins** and select **Browse**.
-2. Search for [OpenBot](https://community.obsidian.md/plugins/openbot).
+2. Search for [SPARK (`openbot`)](https://community.obsidian.md/plugins/openbot).
 3. Select **Install** and then **Enable**.
 
-If you cannot find OpenBot in the directory, use the package below.
+If you cannot find SPARK in the directory, use the package below.
 
 ## Install from a package
 
@@ -27,31 +27,31 @@ If you cannot find OpenBot in the directory, use the package below.
    the vault configuration folder, use that folder in place of `.obsidian`.
 3. Check that `main.js`, `manifest.json` and `styles.css` are directly in `plugins/openbot/`.
 4. Restart Obsidian. In **Settings → Community plugins**, enable community plugins and
-   turn on **OpenBot**.
+   turn on **SPARK**.
 
-For a manual update, disable OpenBot, replace the three files and enable it again.
+For a manual update, disable SPARK, replace the three files and enable it again.
 
 ## Connect
 
-1. Select the chat icon in the ribbon or run **OpenBot: Open chat** from the command palette.
-2. Enter the email address of your OpenBot account.
-3. Keep the default **Account service URL** for an OpenBot account on `openbot.run`.
+1. Select the chat icon in the ribbon or run **SPARK: Open chat** from the command palette.
+2. Enter the email address of your SPARK account.
+3. Keep the default **Account service URL** for an account on `openbot.run`.
    This also works when your server runs on your own computer or VPS. If you run
    [your own account service](../../docs/self-hosting.md), enter its HTTPS origin,
    for example `https://api.example.com`. Check the address before you request a code.
 4. Select **Send sign-in code**. Enter the eight characters from your email.
 5. Choose the server and agent. The panel selects the only available option automatically.
 
-If the list is empty, sign in to OpenBot on the host. Open **Server settings → Members**
-and turn on **Publish this server**. You can also accept a server invitation in OpenBot.
-Then select **Refresh servers** in the sidebar. If the server is offline, start OpenBot
+If the list is empty, sign in to SPARK on the host. Open **Server settings → Members**
+and turn on **Publish this server**. You can also accept a server invitation in SPARK.
+Then select **Refresh servers** in the sidebar. If the server is offline, start SPARK
 on the host and select **Retry**.
 
 ## Ask about a note
 
 - **Attach note** copies the open Markdown note, including changes in the editor.
 - **Attach selection** copies only the selected text. You can also select text and run
-  **OpenBot: Ask about selected text**. An empty selection clears a previous attachment.
+  **SPARK: Ask about selected text**. An empty selection clears a previous attachment.
 - Open the attachment to review its contents. **Remove** clears it. If you change notes,
   the preview keeps the text you attached. Attach the new note to replace it.
 - Enter a question and select **Send**. On desktop, Enter sends and Shift+Enter adds a line.
@@ -80,7 +80,7 @@ storage and requests revocation on the account service. Sent messages stay in th
 
 ## Build and test
 
-In the OpenBot repository root, run
+In the SPARK repository root, run
 
 ```sh
 bun install --frozen-lockfile

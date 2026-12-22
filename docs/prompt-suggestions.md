@@ -26,7 +26,7 @@ T3 Code.
   It uses the arguments and environment of the live Pi (key and MCP extensions, instructions) and
   the same model and thinking level, so the copy keeps the session ID and the request can use the
   prompt cache of the turn. A guard extension blocks every tool call and each compaction, and the
-  copy cancels each extension dialog. The copy answers `PROMPT_SUGGESTION_SAMPLE_PROMPT`. OpenBot
+  copy cancels each extension dialog. The copy answers `PROMPT_SUGGESTION_SAMPLE_PROMPT`. SPARK
   stops it after 2 minutes and deletes the folder, and deletes folders older than 10 minutes that a
   stopped process left. A session file larger than 32 MB gets no suggestion. Like the live Pi, the
   copy connects the MCP servers of the agent and loads the user's Pi extensions, so their start and

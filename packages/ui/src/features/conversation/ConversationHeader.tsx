@@ -1,4 +1,4 @@
-import { Badge, Button, Clock3, Lock } from "@spark/ui";
+import { Badge, Button, Clock3, Lock, Share2 } from "@spark/ui";
 import { ProviderModelPicker } from "@spark/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@spark/ui/data";
 import { AgentAvatar } from "@spark/ui/features/agents/AgentAvatar";
@@ -21,6 +21,7 @@ export interface ConversationHeaderProps {
   onOpenChat?: (() => void) | undefined;
   remoteControl?: ConversationHeaderRemoteControl | undefined;
   pinnedMessages?: PinnedMessagesProps | undefined;
+  exportControl?: { disabled?: boolean | undefined; onOpen: () => void } | undefined;
   threads?: JSX.Element | undefined;
   titleSelected?: boolean | undefined;
 }
@@ -191,6 +192,21 @@ export function ConversationHeader(props: ConversationHeaderProps) {
           )}
         </Show>
         <Show when={props.pinnedMessages}>{(pins) => <PinnedMessages {...pins()} />}</Show>
+        <Show when={props.exportControl}>
+          {(control) => (
+            <Button
+              variant="ghost"
+              type="button"
+              class="header-panel-toggle conversation-export-button"
+              aria-label={t("chat.export.button")}
+              title={t("chat.export.button")}
+              disabled={control().disabled}
+              onClick={() => control().onOpen()}
+            >
+              <Share2 aria-hidden="true" />
+            </Button>
+          )}
+        </Show>
       </div>
       <Show when={props.agent && titleTab() !== undefined}>
         <TabShape

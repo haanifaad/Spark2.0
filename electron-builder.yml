@@ -149,8 +149,14 @@ win:
       arch:
         - x64
 nsis:
+  artifactName: ${productName}-Setup-${arch}.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
+  installerIcon: build/icon-production.ico
+  uninstallerIcon: build/icon-production.ico
+  installerHeaderIcon: build/icon-production.ico
+portable:
+  artifactName: ${productName}-Portable-${arch}.${ext}
 linux:
   category: Development
   icon: build/icon-production.png

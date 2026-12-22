@@ -13,6 +13,7 @@ import { EMAIL_DRAFTS_ROUTES } from "@spark/contracts/team-protocol/email-drafts
 import {
   EMAIL_LINK_ROUTES,
   EMAIL_ROUTES,
+  EMAIL_SCHEDULED_ROUTES,
   EMAIL_SIGNATURE_CARD_ROUTES,
   EMAIL_TEMPLATE_ROUTES,
   emailEvent,
@@ -34,6 +35,8 @@ import {
   decodeRemoteEmailPictureData,
   decodeRemoteEmailPictureResult,
   decodeRemoteEmailSaveResult,
+  decodeRemoteEmailScheduledList,
+  decodeRemoteEmailScheduleResult,
   decodeRemoteEmailSendResult,
   decodeRemoteEmailSettings,
   decodeRemoteEmailSignatureCardList,
@@ -101,6 +104,10 @@ export function webEmailHost(options: WebEmailHostOptions): EmailHost {
     suggest: (input) => post(EMAIL_ROUTES.suggest, decodeRemoteEmailSuggestResult, input),
     messageLink: (input) => post(EMAIL_LINK_ROUTES.messageLink, decodeRemoteEmailMessageLinkResult, input),
     locate: (input) => post(EMAIL_LINK_ROUTES.locate, decodeRemoteEmailLocateResult, input),
+    listScheduled: () => post(EMAIL_SCHEDULED_ROUTES.list, decodeRemoteEmailScheduledList, {}),
+    scheduleSend: (input) => post(EMAIL_SCHEDULED_ROUTES.schedule, decodeRemoteEmailScheduleResult, input),
+    cancelScheduled: (input) => post(EMAIL_SCHEDULED_ROUTES.cancel, decodeRemoteEmailSaveResult, input),
+    sendScheduledNow: (input) => post(EMAIL_SCHEDULED_ROUTES.sendNow, decodeRemoteEmailSendResult, input),
     async saveAttachment(input) {
       save(await attachment(input));
       return true;

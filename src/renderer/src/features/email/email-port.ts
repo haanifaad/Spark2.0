@@ -27,6 +27,10 @@ import type {
   EmailPictureResult,
   EmailPictureUpload,
   EmailSaveResult,
+  EmailScheduledList,
+  EmailScheduledRef,
+  EmailScheduleInput,
+  EmailScheduleResult,
   EmailSendInput,
   EmailSendResult,
   EmailSettings,
@@ -58,6 +62,7 @@ export interface EmailFeatures {
   domainRules: boolean;
   bcc: boolean;
   links: boolean;
+  scheduled: boolean;
 }
 
 export interface EmailLinkTarget {
@@ -94,6 +99,10 @@ export interface EmailHost {
   suggest(input: EmailSuggestInput): Promise<EmailSuggestResult>;
   messageLink(input: EmailMessageLinkInput): Promise<EmailMessageLinkResult>;
   locate(input: EmailLocateInput): Promise<EmailLocateResult>;
+  listScheduled(): Promise<EmailScheduledList>;
+  scheduleSend(input: EmailScheduleInput): Promise<EmailScheduleResult>;
+  cancelScheduled(input: EmailScheduledRef): Promise<EmailSaveResult>;
+  sendScheduledNow(input: EmailScheduledRef): Promise<EmailSendResult>;
   previewPdf(input: EmailAttachmentInput): Promise<EmailPdfPreview | null>;
   saveAttachment(input: EmailAttachmentInput): Promise<boolean>;
   inlinePicture(input: EmailAttachmentInput): Promise<EmailInlinePicture>;
@@ -134,6 +143,10 @@ export function desktopEmailHost(serverId: string): EmailHost {
     suggest: (input) => api().suggest(input, serverId),
     messageLink: (input) => api().messageLink(input, serverId),
     locate: (input) => api().locate(input, serverId),
+    listScheduled: () => api().listScheduled(serverId),
+    scheduleSend: (input) => api().scheduleSend(input, serverId),
+    cancelScheduled: (input) => api().cancelScheduled(input, serverId),
+    sendScheduledNow: (input) => api().sendScheduledNow(input, serverId),
     async previewPdf(input) {
       const url = await api().previewPdf(input, serverId);
       return url ? { url, release: () => releaseFilePreviewPage(url) } : null;

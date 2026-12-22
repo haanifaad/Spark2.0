@@ -1,6 +1,6 @@
 # Local scripts API
 
-A script on the computer that runs OpenBot can send an agent a message, wait for its answer, run a
+A script on the computer that runs SPARK can send an agent a message, wait for its answer, run a
 routine, read pending questions and approvals, submit responses, change the agent's model,
 provider account, profile and instructions, manage its routines, create a teammate, and start a new
 chat with the agent. Enable **Local scripts** for each agent that the integration needs. Use this API
@@ -13,12 +13,12 @@ long-job; curl -sS -X POST "$(cat "$OPENBOT_AUTOMATION/url")/v1/agents/<agentId>
   -d '{"payload":"long-job ended with code 0"}'
 ```
 
-`$OPENBOT_AUTOMATION` is not set by OpenBot. It stands for the folder below.
+`$OPENBOT_AUTOMATION` is not set by SPARK. It stands for the folder below.
 
 ## Command line
 
 `openbot-cli` uses this API, so you do not write the requests yourself. It needs Node 18 or later.
-OpenBot puts it in its resources folder:
+SPARK puts it in its resources folder:
 
 - macOS: `/Applications/OpenBot.app/Contents/Resources/cli/openbot-cli.mjs`
 - Linux: `resources/cli/openbot-cli.mjs` in the install folder (for an AppImage, copy it out of the image)
@@ -53,14 +53,14 @@ With `--json`, the output is one JSON object, also for a failure (`{ "ok": false
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Done. For `run --wait`, the turn completed. |
-| 1 | The turn failed, was stopped or was cancelled, OpenBot refused the request, or the delivery is unknown. |
+| 1 | The turn failed, was stopped or was cancelled, SPARK refused the request, or the delivery is unknown. |
 | 2 | The command line is wrong, or two agents have the name. |
-| 3 | The agent waits for a person: a question, an approval or a browser takeover, also of an earlier turn that this task waits behind. Answer it in OpenBot or through the routes below, then use `status`. |
+| 3 | The agent waits for a person: a question, an approval or a browser takeover, also of an earlier turn that this task waits behind. Answer it in SPARK or through the routes below, then use `status`. |
 | 4 | The wait timed out. The agent continues. |
-| 5 | OpenBot is not running, no agent has Local scripts on, or the agent was not found. |
+| 5 | SPARK is not running, no agent has Local scripts on, or the agent was not found. |
 
 The command reads the files below each time and sends the token only in a request header. When
-OpenBot restarts during a wait, the command reads the new files and continues the wait.
+SPARK restarts during a wait, the command reads the new files and continues the wait.
 Set `OPENBOT_AUTOMATION_DIR` to use another folder, for example the one of a development profile.
 
 ## Turn it on
@@ -72,10 +72,10 @@ An agent cannot turn it on for itself or for a teammate.
 
 For a headless host, connect as its owner or administrator and turn on the setting there. The
 listener and the files below are on the host. Run the script on that host, as the OS user that
-runs OpenBot. No local screen is necessary. Turn the same setting off to remove access for that agent.
+runs SPARK. No local screen is necessary. Turn the same setting off to remove access for that agent.
 
 The setting also permits scripts to answer questions and accept or decline approvals. Browser
-takeovers and secret questions must be completed in OpenBot.
+takeovers and secret questions must be completed in SPARK.
 Agents that already have Local scripts enabled get these operations after upgrade. No new opt-in
 is needed. Older clients can still change this setting, although their text can describe routines only.
 
@@ -86,7 +86,7 @@ so it can start a long command in the background and ask to be woken when it end
 
 ## Files
 
-While at least one agent allows local scripts, OpenBot listens on `127.0.0.1` on a free port and
+While at least one agent allows local scripts, SPARK listens on `127.0.0.1` on a free port and
 writes three files in `<userData>/automation/`:
 
 | File | Contents |
@@ -95,12 +95,12 @@ writes three files in `<userData>/automation/`:
 | `token` | The bearer token |
 | `headers` | `Authorization: Bearer <token>`, for `curl -H @headers` |
 
-The folder is `0700` and the files are `0600`, so only the same OS user can read them. OpenBot
+The folder is `0700` and the files are `0600`, so only the same OS user can read them. SPARK
 makes a new token and a new port at each start. A command reads the files when it runs, so a
 command that you copied before a restart still works. When the last agent turns the setting off, or
-OpenBot quits, OpenBot stops listening and deletes the files.
+SPARK quits, SPARK stops listening and deletes the files.
 
-`<userData>` is the OpenBot application data folder:
+`<userData>` is the SPARK application data folder:
 
 - macOS: `~/Library/Application Support/OpenBot`
 - Linux: `~/.config/OpenBot`
@@ -206,7 +206,7 @@ answer is `409` with the reason. A
 successful response is `200` with `id`, `name`, `provider`, `model`, `reasoningEffort` and
 `providerAccountId`. Other fields, such as the name, permissions or Local scripts, give `400`. Change
 the name, title and description with the profile route below, and the permissions and Local scripts
-in OpenBot.
+in SPARK.
 
 ### `POST /v1/agents/:agentId/profile`
 
@@ -227,7 +227,7 @@ the file and has at most 32,000 characters. `expected` is the text that you read
 changed after that read, for example in the agent's settings, the answer is `409` and the file does
 not change. Without `expected`, the text replaces the current file. The text that `GET` returns is
 secret-redacted: a save whose text contains a mask such as `[redacted]` in place of a hidden value
-gives `409`, so a script cannot overwrite a secret with its mask. Change such a file in OpenBot. The agent uses the new
+gives `409`, so a script cannot overwrite a secret with its mask. Change such a file in SPARK. The agent uses the new
 instructions from its next turn. The body limit of this route is 256 KiB. The response is the saved
 file, as for `GET`.
 
@@ -240,7 +240,7 @@ The agent's routines, with all fields: `id`, `name`, `instruction`, `active`, `t
 
 Send `{ "name": "Standup", "instruction": "Post the plan", "schedule": { "kind": "daily", "time":
 "09:00" } }` with `Content-Type: application/json`. The optional fields are `active` (default
-`true`), `timezone` (an IANA name; default the timezone of the computer that runs OpenBot),
+`true`), `timezone` (an IANA name; default the timezone of the computer that runs SPARK),
 `limitPolicy`, `missedPolicy` and `runIn`, with the values of the routine settings. A schedule has a
 `kind`: `hourly` (`minute`), `daily` or `weekdays` (`time` as `HH:MM`), `weekly` (`weekday` 0–6 and
 `time`), `monthly` (`day` and `time`), `interval` (`amount`, `unit` and `anchorAt`), `custom`
@@ -271,7 +271,7 @@ It goes into this agent's sidebar section. Other fields, such as `access`, give 
 starts its first turn with `initialMessage`, as a message from you, and answers in its own chat. Unlike
 the agent's `create_agent` tool, the answer does not go back to this agent.
 
-Keep `operationId` (1–128 characters) stable when you retry: OpenBot creates one agent for each key.
+Keep `operationId` (1–128 characters) stable when you retry: SPARK creates one agent for each key.
 `openbot-cli` sends a new key for each command unless you give `--id`. A successful response is `201`
 with `id`, `name`, `title`, `description`, `provider`, `model`, `reasoningEffort`,
 `providerAccountId` and `localScripts`. `localScripts` is `true` when the new agent allows Local
@@ -310,14 +310,14 @@ returned. The response has three arrays:
 An approval has `requestId`, `agentId`, `threadId`, `turnId`, `kind`, `command`, `cwd`, `reason`,
 `grantRoot`, and `permissions`. Show the full details to the person before accepting it. Text is
 secret-redacted. For a `file-change` approval, `grantRoot` is the place that the change writes to,
-when OpenBot knows it: the folder that the provider asks to write in, the one changed file, or the
-folder that holds all changed files. It is `null` when OpenBot does not know the place. It is only a
+when SPARK knows it: the folder that the provider asks to write in, the one changed file, or the
+folder that holds all changed files. It is `null` when SPARK does not know the place. It is only a
 description: accepting the approval allows the same change with or without it. A browser takeover has only `requestId` and `requiresOpenBot: true`.
 A question can also have `detail`, more text to show under the question, and `multiSelect: true`
 when the person can pick more than one option. Without `multiSelect`, the person picks one option.
 A secret question, or a question whose IDs or choice labels need redaction, has
 `requiresOpenBot: true` and an empty `questions` array.
-Direct the person to the agent in OpenBot for these requests.
+Direct the person to the agent in SPARK for these requests.
 
 Request IDs are opaque. Keep them unchanged. They identify one pending request and expire when
 it ends, even if the provider reuses its own ID. They do not survive a host restart.
@@ -350,7 +350,7 @@ requests return `409`; refresh the pending list instead of retrying the old resp
 A script is not the server owner, because an agent can run one. It cannot press a card button that
 only the owner or an admin can press (a danger button or a button with confirm), or accept an
 approval that only the owner can give. These answers return `403`; ask the person to answer in
-OpenBot.
+SPARK.
 
 All request bodies have a 32 KiB limit, except the instructions route (256 KiB). Messages and routine runs share a limit of accepted
 requests per agent per hour, including message retries. The limit is 30 by default; change it in
@@ -372,16 +372,16 @@ Invoke-RestMethod -Method Post `
 
 - The listener binds only `127.0.0.1`. Other computers cannot reach it.
 - A request with an `Origin` header, or with a `Host` other than `127.0.0.1:<port>`, gets 403 before
-  OpenBot reads the token. A web page cannot use it through DNS rebinding.
-- The token is a secret: OpenBot redacts it from logs and never puts it in a prompt. The agent gets
+  SPARK reads the token. A web page cannot use it through DNS rebinding.
+- The token is a secret: SPARK redacts it from logs and never puts it in a prompt. The agent gets
   only the file paths.
 - Do not put the token in a command's arguments, for example with `-H "Authorization: Bearer
   $(cat token)"`. On Linux, other users can read the arguments of a running process. Use
   `-H @headers`.
-- OpenBot logs the agent and the routine of each run, never the payload.
+- SPARK logs the agent and the routine of each run, never the payload.
 - A process that runs as the same OS user can read the token. Turn the setting on only for agents
   that you want such processes to message and control, including approval decisions, the
   agent's model, provider account, profile, instructions and routines, new teammates, and a new chat.
   A script cannot change the agent's permissions or turn Local scripts on. A teammate that a script
   creates gets the agent's limits and the server's default for Local scripts.
-- OpenBot logs the agent and the ID of each change, never the instruction or profile text.
+- SPARK logs the agent and the ID of each change, never the instruction or profile text.

@@ -2,7 +2,7 @@
 
 ## Invite an agent from OpenBot
 
-Use the installed app or an updated OpenBot host. No development flag is necessary.
+Use the installed app or an updated SPARK host. No development flag is necessary.
 To test from a macOS worktree, run these commands from the worktree root.
 Skip the first command if the local speech runtime and model are already in `.openbot-build/voice`.
 
@@ -12,21 +12,21 @@ bun run dev
 ```
 
 1. Open the main chat of an agent. Send `/meet` to check that the app shows the instructions.
-2. Tell participants that OpenBot transcribes speech, reads Meet chat and sends meeting context to the model for replies and a private summary. If you use a cloud speech model, tell participants which provider receives the audio. Use a meeting that permits guests.
+2. Tell participants that SPARK transcribes speech, reads Meet chat and sends meeting context to the model for replies and a private summary. If you use a cloud speech model, tell participants which provider receives the audio. Use a meeting that permits guests.
 3. Send the Google Meet link by itself or put `/meet` before it. You can also put a short request such as `join here`, `please join the call`, or `Dołącz do rozmowy` before or after the link in the same message.
 4. The meeting card shows the agent’s name and each step of the join. Wait for Meet to show a request. Check the guest name before you admit the agent. Other guests can use the same name. Allow up to 3 minutes for admission.
 5. When the card shows “Live”, speak and pause. Select the card to open the transcript in the right panel. You can resize or maximize the panel and copy the transcript. Scroll up to read older lines. Select “Scroll to latest message” to follow the call again.
-6. Ask a question aloud. For example, say “OpenBot, what date did we agree on?” or “Chief, what is the next step?” Use your agent’s actual name. Or start a Meet chat message with `@Chief` or `@OpenBot`. Any participant can do this. The answer appears in Meet chat and in the transcript panel.
+6. Ask a question aloud. For example, say “SPARK, what date did we agree on?” or “Chief, what is the next step?” Use your agent’s actual name. Or start a Meet chat message with `@Chief` or `@OpenBot`. Any participant can do this. The answer appears in Meet chat and in the transcript panel.
 7. Open the card. Select **Cancel** while the agent waits for admission. Select **Leave** during a call. Closing the panel keeps the agent in the meeting. When the call ends, the card shows “Saved” if the transcript has lines.
 8. To join the same meeting again, open its card and select **Reconnect**. The host may need to admit the agent again. Each connection has its own transcript. The refresh button on a live call disconnects the guest and keeps the discussion in memory for the new connection. Reconnecting to an ended or interrupted call starts a new reply history.
 9. You can also send `/meet leave` or `/meet quit` to leave the current call. Send `/meet reconnect` to use the last invitation in this agent chat.
 
-The agent uses a private tab in the OpenBot browser. You can keep the browser panel closed.
+The agent uses a private tab in the SPARK browser. You can keep the browser panel closed.
 It joins as a guest. The guest name and avatar come from the agent profile at the start of the call.
-OpenBot shortens names that exceed the 60-character limit in Meet. A profile change applies to the next call.
+SPARK shortens names that exceed the 60-character limit in Meet. A profile change applies to the next call.
 The avatar stays in place while the eyes move and blink. The ring brightens gradually with speech.
 The thinking dots and turning arc show while the agent prepares a reply. An uploaded picture shows the arc.
-OpenBot uses no physical camera or microphone.
+SPARK uses no physical camera or microphone.
 
 During a call, the agent answers direct spoken requests and messages that start with an @ mention. If you say just the name, start the question within six seconds.
 The agent continues to listen while it answers. It handles new questions in order.
@@ -36,24 +36,24 @@ For a slower question, the agent can post short progress messages in Meet chat b
 The agent keeps the current call’s speech, speaker names, visible Meet chat and its own replies in order.
 It sends the question and up to 64,000 characters of meeting context to the model provider.
 For longer calls it selects recent lines, relevant earlier exchanges and samples from across the meeting.
-The first direct request starts a separate provider session and an OpenBot work thread. Each chat reply is at most 300 characters.
-A live reconnect keeps this thread open. OpenBot resumes queued questions after admission.
+The first direct request starts a separate provider session and a SPARK work thread. Each chat reply is at most 300 characters.
+A live reconnect keeps this thread open. SPARK resumes queued questions after admission.
 For an interrupted request, select **Retry** in the new transcript to continue. Only the local user and server administrators can do this.
 Close the tab at any time. You cannot archive or delete the thread during a call.
 Files stay in the same meeting thread across live reconnects.
-The retry control needs `agent-meet-recovery-v1`. When you leave or the call ends, OpenBot stops the meeting work and archives the thread.
-If you also sent a message in that thread, OpenBot waits for your request to finish or for you to cancel it.
-OpenBot remembers this pending archive action across restarts.
-If OpenBot stops during a call, it archives the thread on the next start with Meet enabled.
-OpenBot keeps shared Meet chat in memory for this call. It saves direct requests to the agent in the thread.
+The retry control needs `agent-meet-recovery-v1`. When you leave or the call ends, SPARK stops the meeting work and archives the thread.
+If you also sent a message in that thread, SPARK waits for your request to finish or for you to cancel it.
+SPARK remembers this pending archive action across restarts.
+If SPARK stops during a call, it archives the thread on the next start with Meet enabled.
+SPARK keeps shared Meet chat in memory for this call. It saves direct requests to the agent in the thread.
 The transcript keeps spoken lines and the agent’s answers. The saved thread can use those lines when you ask follow-up questions.
 Clear the main chat context to exclude older lines from this lookup. The transcript and the meeting thread remain on the host.
-After a call with speech or chat, OpenBot asks the selected model for a private summary.
-If nobody made a request, OpenBot saves the summary directly in an archived thread. This also works when all open thread slots are in use.
-Open the thread to read decisions, tasks, owners, deadlines and open questions. OpenBot does not send the summary to Meet.
+After a call with speech or chat, SPARK asks the selected model for a private summary.
+If nobody made a request, SPARK saves the summary directly in an archived thread. This also works when all open thread slots are in use.
+Open the thread to read decisions, tasks, owners, deadlines and open questions. SPARK does not send the summary to Meet.
 If the model is unavailable, the thread shows labeled excerpts from the transcript when available.
-If Meet shows only the agent for 10 seconds, OpenBot leaves and saves the transcript.
-If the participant count is missing, OpenBot checks for the agent’s own tile after it saw other participants.
+If Meet shows only the agent for 10 seconds, SPARK leaves and saves the transcript.
+If the participant count is missing, SPARK checks for the agent’s own tile after it saw other participants.
 A return to the call cancels the countdown. Silence alone does not start it.
 
 The link command starts no model turn. The chat keeps the sent link, and the call card shows after it. When the host lets anyone join, the guest uses "Join now" and does not wait to be admitted.
@@ -66,7 +66,7 @@ Older hosts without Meet support can send the link to the model as a normal chat
 An updated host rejects commands from clients without the capability.
 If there is no call card, check the host version. Send `/meet` followed by the link in a new message without attachments.
 Do not transfer your call to the signed-in browser. The guest uses a separate session.
-OpenBot does not process calendar invitations.
+SPARK does not process calendar invitations.
 
 ## Choose the speech-to-text model
 
@@ -84,17 +84,17 @@ It does not change dictation, the agent’s reply model or how the agent answers
 - To change the model for one live call, open the transcript and select the speech model control.
   Audio captured before the change stays with the previous model. Later speech uses the new model.
   A live reconnect keeps this choice. After you leave, the next call uses the host default.
-- If the selected model is unavailable or fails, OpenBot tries local Parakeet for this call and shows a notice.
+- If the selected model is unavailable or fails, SPARK tries local Parakeet for this call and shows a notice.
   The saved choice stays the same. If you change the voice server address or model, select it again for Meet.
 
 ### If the agent cannot join
 
-Open the meeting card to read the last status. OpenBot allows 45 seconds for the guest form and the request.
+Open the meeting card to read the last status. SPARK allows 45 seconds for the guest form and the request.
 If Meet does not show the form or confirm the request, check the link and the guest access settings.
 The host can admit the agent only after Meet shows the request. A timeout does not tell you why Meet stopped.
 If Meet refuses guest access, ask the host to check the meeting settings before you try again.
 After a failed request, send `try again`, `try again now`, or `Spróbuj ponownie` in the same agent chat.
-OpenBot uses the last link you sent if it is less than 30 minutes old and you have not changed the subject.
+SPARK uses the last link you sent if it is less than 30 minutes old and you have not changed the subject.
 After you leave a call, use **Reconnect** on its transcript. If the original invitation is unavailable, send the link again.
 
 ## Check the meeting thread
@@ -116,11 +116,11 @@ The test also checks remote access, speech in the queue, local recovery and reco
 
 ## Run the automated test
 
-The automated test uses two private tabs in the OpenBot browser and a temporary agent and database.
+The automated test uses two private tabs in the SPARK browser and a temporary agent and database.
 It does not change your agents.
 
 Install the dependencies with `bun install --frozen-lockfile`.
-Install OpenBot in `/Applications` and install the local Parakeet TDT 0.6B v3 model in OpenBot.
+Install SPARK in `/Applications` and install the local Parakeet TDT 0.6B v3 model in SPARK.
 The organizer uses the macOS Samantha voice for test speech.
 The live test needs the Google test session in `~/.config/openbot/test-google-account.storage.json`.
 
@@ -129,11 +129,11 @@ bun scripts/browser-call-e2e.ts --live
 ```
 
 Omit `--live` for a local WebRTC call. The local test does not need a Google account.
-It checks that a live reconnect keeps the work thread open and that OpenBot archives it when the last person leaves.
+It checks that a live reconnect keeps the work thread open and that SPARK archives it when the last person leaves.
 It also checks an interrupted meeting, a saved file, and access through the Team API after 51 newer threads.
 The test fills all 50 open thread slots and checks that a meeting without a direct request still gets a private summary.
 It also checks older file messages after a reconnect, a final spoken question during the reconnect and access to transcript lines after a context reset.
-The test leaves another call with a request in the queue. It restarts OpenBot, clears the request, and checks that the thread is archived.
+The test leaves another call with a request in the queue. It restarts SPARK, clears the request, and checks that the thread is archived.
 It restores the thread and checks that the thread stays open after another restart.
 
 The organizer creates a private Google Meet. Only the organizer tab gets the Google cookies.
@@ -142,8 +142,8 @@ Google receives the test agent’s name, avatar video, and synthetic speech. The
 
 ## How the transcript works
 
-The guest reads the incoming audio while the call is active. During each speech segment, OpenBot checks the audio indicators on the participant tiles.
-When one tile shows speech at least twice and no other tile shows speech, OpenBot saves its display name with the line.
+The guest reads the incoming audio while the call is active. During each speech segment, SPARK checks the audio indicators on the participant tiles.
+When one tile shows speech at least twice and no other tile shows speech, SPARK saves its display name with the line.
 The panel and copied text show that name. They show “Unknown speaker” for earlier lines, missing names and conflicting indicators.
 This is an estimate. A hidden tile, a shared microphone or a delay in Meet can give the wrong name. The panel and copied text use the agent’s guest name for its replies.
 The local test uses the WebRTC audio track.
@@ -151,13 +151,13 @@ For Meet, the guest reads the Web Audio output before playback.
 A pause of about 0.85 seconds ends a segment. Continuous speech is split after about 9.6 seconds.
 The guest keeps up to eight segments while the model works. It still reads chat and checks who is present.
 If the queue fills, the transcript shows a gap after the last segment in the queue. Speech capture continues.
-When capture stops, OpenBot allows up to five seconds to finish the last segments. If it cannot finish, it marks a gap.
+When capture stops, SPARK allows up to five seconds to finish the last segments. If it cannot finish, it marks a gap.
 A segment that the model cannot understand also leaves a gap.
 
 A search result can show only part of a call. If the end of the call is outside the result, the card shows **Partial**.
 On a computer, select **Load full transcript** to load the chat through the end of the call. You can then copy the transcript.
 
-OpenBot adds each segment to the agent chat as a system message. Ordinary speech does not start a model request.
+SPARK adds each segment to the agent chat as a system message. Ordinary speech does not start a model request.
 The test checks the chat update before the organizer speaks again. It then reads the conversation to check the order and contents.
 The default automated test disables all model providers. The test checks that the guest sent no audio and that the agent has no active or queued turn.
 It limits the test browser to one tab to make the first requests fail before they reach Google.
@@ -186,7 +186,7 @@ You can search the requests and replies, check sources, and open files. The name
 To return to the transcript, select the agent’s main chat tab and open the call card.
 When the call ends, the thread tab closes. You can open it again from the saved transcript.
 Reading messages and opening files keep the thread archived. Send a message or select **Restore** in the tab menu to continue the thread.
-Sending a message in OpenBot does not reconnect to Meet or post the message in Meet chat.
+Sending a message in SPARK does not reconnect to Meet or post the message in Meet chat.
 On a phone, select **Open work thread** in the transcript to read the messages and open files.
 A reconnect from a saved transcript starts a new call. The first request in that call starts a new work thread.
 The meeting session cannot read your other chats, work folders or accounts. It cannot run commands.
@@ -213,17 +213,17 @@ Ask “Chief, what is the weather in Paris tomorrow?” While Chief works, you c
 
 These phrases work in English. Use them within 30 seconds of your request or last change.
 After that, say “Chief” first or type `@Chief` while the request is still open.
-OpenBot checks the speaker or chat name against the requester. It cannot verify a participant’s identity.
+SPARK checks the speaker or chat name against the requester. It cannot verify a participant’s identity.
 If the name is missing or two visible participants have the same name, ask a new question with the agent’s name.
 
 For a change, Chief posts one update in Meet chat. The transcript card shows the next steps.
 A change also works while a request waits in the queue. The original request keeps its place.
-The thread keeps the original words and the change. OpenBot cannot recall a sent message, a saved file or a search already sent to a provider.
+The thread keeps the original words and the change. SPARK cannot recall a sent message, a saved file or a search already sent to a provider.
 
 ### Test changes in a local call
 
 Run `bun scripts/browser-call-e2e.ts --corrections` on macOS with the local speech model.
-The test uses the OpenBot browser, a local meeting page, real audio transcription and a scripted provider.
+The test uses the SPARK browser, a local meeting page, real audio transcription and a scripted provider.
 It does not sign in to Google or send a search to the web.
 With Meet off, it checks that local messages, queued messages and Team API requests reach the model as normal chat.
 After a restart, it checks that only the linked thread reads the saved transcript, even if you rename that thread.

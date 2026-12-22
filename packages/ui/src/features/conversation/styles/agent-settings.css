@@ -430,6 +430,23 @@
   margin-top: 0;
 }
 
+.agent-routine-templates {
+  display: grid;
+  gap: var(--spark-space-1-5);
+}
+
+.agent-routine-templates-label {
+  margin-inline-start: var(--spark-space-2);
+  color: var(--spark-text-secondary);
+  font-size: var(--spark-text-sm);
+}
+
+.agent-routine-templates-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spark-space-1-5);
+}
+
 .agent-routine-field-error {
   margin-block: var(--spark-space-1-5) 0;
   margin-inline: var(--spark-space-2) 0;

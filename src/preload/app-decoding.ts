@@ -56,6 +56,7 @@ import {
   type CentralAuthUser,
   type ChatBackgroundColor,
   type ChatWindowTarget,
+  type ConversationExportResult,
   CUSTOM_AGENT_LIMITS,
   type CustomAgentCheckResult,
   type CustomAgentResult,
@@ -1070,4 +1071,17 @@ export function decodeBitwardenConnectorStatus(value: unknown): BitwardenConnect
   )
     throw new Error("Invalid Bitwarden connector response.");
   return { connected: value.connected, connecting: value.connecting, serverUrl: value.serverUrl, error: value.error };
+}
+
+export function decodeConversationExportResult(value: unknown): ConversationExportResult {
+  if (
+    !isDynamicRecord(value) ||
+    !isBoolean(value.saved) ||
+    (value.path !== undefined && value.path !== null && !isString(value.path))
+  )
+    throw new Error("Invalid conversation export result.");
+  return {
+    saved: value.saved,
+    ...(value.path !== undefined ? { path: value.path } : {}),
+  };
 }

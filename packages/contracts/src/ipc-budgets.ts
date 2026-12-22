@@ -150,7 +150,7 @@ export function parseBudgetResumeInput(value: unknown): BudgetResumeInput {
   return { scopeId: value.scopeId };
 }
 
-export function parseBudgetQueryInput(value: unknown): BudgetQueryInput {
+export function parseBudgetQueryInput(value: unknown): BudgetQueryInput | undefined {
   if (value === undefined) return {};
   if (!isDynamicRecord(value)) throw new Error("Invalid budget query.");
   if (value.timeZone !== undefined && (!isString(value.timeZone) || !value.timeZone.trim()))

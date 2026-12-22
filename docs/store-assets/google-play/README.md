@@ -1,6 +1,6 @@
 # Google Play screenshots
 
-Phone screenshots for the OpenBot listing in Google Play.
+Phone screenshots for the SPARK listing in Google Play.
 
 - Size: 1389 × 2778 px (portrait, 1:2). Google Play does not accept a long side that is more
   than two times the short side, so these files are wider than the App Store files.

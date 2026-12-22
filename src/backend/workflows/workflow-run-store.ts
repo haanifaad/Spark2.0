@@ -252,6 +252,18 @@ export class WorkflowRunStore {
     ).flatMap((row) => readableRun(row) ?? []);
   }
 
+  recentAttentionRuns(since: string, limit = 50): StoredWorkflowRun[] {
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `${RUN_SELECT}
+           WHERE status IN ('approval', 'failed') AND updated_at >= ?
+           ORDER BY updated_at DESC, run_id LIMIT ?`,
+        )
+        .all(since, limit),
+    ).flatMap((row) => readableRun(row) ?? []);
+  }
+
   unreadableOpenRunIds(): Set<string> {
     return new Set(
       databaseRows(

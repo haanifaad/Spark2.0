@@ -283,6 +283,8 @@ export function AgentMemoriesSettings(props: AgentMemoriesSettingsProps) {
           memories={visibleMemories()}
           inclusion={inclusionById()}
           userControlled={userControlled()}
+          usedBytes={selection()?.usedBytes}
+          budgetBytes={selection()?.budgetBytes}
           loading={loading()}
           error={pageError()}
           reachedLimit={reachedLimit()}

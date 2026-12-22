@@ -46,7 +46,7 @@ export class MemoryStore {
     readonly database: OpenBotDatabase,
     protected readonly tables: MemoryTables,
   ) {
-    this.#columns = `memory_id, text, origin, source_turn_id, created_at, updated_at${tables.siteColumn ? ", site" : ""}`;
+    this.#columns = `memory_id, text, origin, source_turn_id, created_at, updated_at${tables.siteColumn ? ", site" : ""}${tables.archiveColumn ? ", last_used_at" : ""}`;
     this.#active = tables.archiveColumn ? " AND archived_at IS NULL" : "";
   }
 
@@ -96,8 +96,13 @@ export class MemoryStore {
     return this.tables.limit();
   }
 
-  createManual(ownerId: string, text: string): MemoryEntry {
-    return this.save(ownerId, { text, origin: "manual", sourceTurnId: null });
+  createManual(ownerId: string, text: string, site?: string | null): MemoryEntry {
+    return this.save(ownerId, {
+      text,
+      origin: "manual",
+      sourceTurnId: null,
+      ...(site !== undefined ? { site: site === null ? null : normalizeMemorySite(site) } : {}),
+    });
   }
 
   duplicate(sourceOwnerId: string, targetOwnerId: string): MemoryEntry[] {
@@ -112,8 +117,14 @@ export class MemoryStore {
     );
   }
 
-  updateManual(ownerId: string, memoryId: string, text: string): MemoryEntry {
-    return this.save(ownerId, { memoryId, text, origin: "manual", sourceTurnId: null });
+  updateManual(ownerId: string, memoryId: string, text: string, site?: string | null): MemoryEntry {
+    return this.save(ownerId, {
+      memoryId,
+      text,
+      origin: "manual",
+      sourceTurnId: null,
+      ...(site !== undefined ? { site: site === null ? null : normalizeMemorySite(site) } : {}),
+    });
   }
 
   protected saveAutomaticEntry(ownerId: string, input: SaveAutomaticMemory): MemoryEntry | null {
@@ -333,6 +344,10 @@ export function memoryFromRow(row: DynamicRecord): MemoryEntry {
   if (sourceTurnId !== null && !isString(sourceTurnId)) throw new Error("Invalid memory source turn.");
   const site = row.site;
   if (site !== undefined && site !== null && !isString(site)) throw new Error("Invalid memory site.");
+  const lastUsedAt = row.last_used_at;
+  if (lastUsedAt !== undefined && lastUsedAt !== null && !isString(lastUsedAt)) {
+    throw new Error("Invalid memory last_used_at.");
+  }
   return {
     id: requiredStringColumn(row, "memory_id"),
     text: requiredStringColumn(row, "text"),
@@ -341,5 +356,6 @@ export function memoryFromRow(row: DynamicRecord): MemoryEntry {
     createdAt: requiredStringColumn(row, "created_at"),
     updatedAt: requiredStringColumn(row, "updated_at"),
     ...(site ? { site } : {}),
+    ...(lastUsedAt ? { lastUsedAt } : {}),
   };
 }

@@ -94,7 +94,7 @@ cut. `env.preview` (`off`) does not have it. Code: `apps/auth-api/src/server/hos
 - **Failure.** A Cache API failure is a miss, and the read asks D1, as without the cut.
 
 Measured cause (2026-12-11, 13:50 to 14:50 UTC): the list query ran about 2,461 times each minute on
-a replica. About 2,253 of these came from 2 desktop clients (OpenBot 0.87 and 0.88) that send
+a replica. About 2,253 of these came from 2 desktop clients (SPARK 0.87 and 0.88) that send
 `GET /v2/hosting/servers/` in a loop. All other users made about 250 each minute. With the cut, a
 client in a loop makes at most 12 list reads each minute in one location. Expected saving at that
 peak: about 2,200 replica queries each minute.

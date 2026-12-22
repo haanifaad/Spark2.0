@@ -27,7 +27,7 @@ export interface ResolvedWorkspaceFile extends ResolvedSharedFile {
 
 const LOCATION_SUFFIX = /(?::\d+(?::\d+)?|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?)$/u;
 
-function withoutSlashBeforeDrive(path: string): string {
+export function withoutSlashBeforeDrive(path: string): string {
   return process.platform === "win32" && /^[/\\][A-Za-z]:[/\\]/u.test(path) ? path.slice(1) : path;
 }
 

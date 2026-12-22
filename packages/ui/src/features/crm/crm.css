@@ -1831,3 +1831,16 @@
   color: var(--spark-text-muted);
   font-size: var(--spark-text-sm);
 }
+
+.crm-pay-sheet-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spark-space-1-5);
+  width: 100%;
+}
+
+.crm-reminder-note {
+  margin: 0 0 var(--spark-space-3);
+  font-size: var(--spark-text-sm);
+}

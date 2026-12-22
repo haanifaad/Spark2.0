@@ -51,6 +51,10 @@
 !macroend
 
 !macro customInstall
+  WriteRegStr SHCTX "Software\Classes\spark" "" "URL:SPARK invitations"
+  WriteRegStr SHCTX "Software\Classes\spark" "URL Protocol" ""
+  WriteRegStr SHCTX "Software\Classes\spark\DefaultIcon" "" "$appExe,0"
+  WriteRegStr SHCTX "Software\Classes\spark\shell\open\command" "" '"$appExe" "%1"'
   WriteRegStr SHCTX "Software\Classes\openbot" "" "URL:OpenBot invitations"
   WriteRegStr SHCTX "Software\Classes\openbot" "URL Protocol" ""
   WriteRegStr SHCTX "Software\Classes\openbot\DefaultIcon" "" "$appExe,0"

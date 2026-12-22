@@ -2590,7 +2590,11 @@ export function setNotificationDefaults(
 ): Effect.Effect<NotificationRules, TeamAdminRequestError> {
   return adminCall(() =>
     request("POST", NOTIFICATION_RULES_ROUTES.defaults, decodeNotificationRules, {
-      defaults: { ...input.defaults, kinds: [...input.defaults.kinds] },
+      defaults: {
+        ...input.defaults,
+        kinds: [...input.defaults.kinds],
+        ...(input.defaults.quietHours ? { quietHours: { ...input.defaults.quietHours } } : {}),
+      },
     }),
   );
 }

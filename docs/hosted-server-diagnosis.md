@@ -7,8 +7,8 @@ resume. The repository is public: do not write customer data, server IDs or addr
 
 ## Rules
 
-- Start OpenBot only through `openbot.service`. A manual start of `/opt/OpenBot/app/openbot` has no
-  D-Bus session and no unlocked keyring, so `safeStorage` fails and OpenBot deletes its account
+- Start SPARK only through `openbot.service`. A manual start of `/opt/OpenBot/app/openbot` has no
+  D-Bus session and no unlocked keyring, so `safeStorage` fails and SPARK deletes its account
   session. The claim is used, so the server stays signed out (see
   [Keyring guard](hosted-servers.md#keyring-guard)). To run a test build, add an `ExecStart` drop-in
   in `/run/systemd/system/openbot.service.d/`, which the next boot removes.
@@ -36,8 +36,8 @@ A VPS of a deleted server row has no Signal connection. That is not a fault.
 
 ## Restart without a machine restart
 
-`: > /run/openbot/update-install` as the service user. The update request stops OpenBot, applies a
-staged release if there is one, and starts OpenBot again. The host registers again in about 10 s.
+`: > /run/openbot/update-install` as the service user. The update request stops SPARK, applies a
+staged release if there is one, and starts SPARK again. The host registers again in about 10 s.
 This works also when the main process does not respond.
 
 ## Logs
@@ -48,7 +48,7 @@ This works also when the main process does not respond.
   `Quitting: <reason>.` (for example a member that asked the server to restart).
 - A Signal outage: `Host Signal socket closed with code 1006` or `1013`, then `Host Signal move failed`.
 - `logs/resources.ndjson` has one sample each minute (`cpuPct`, `mainLoopMs`, `database`). A gap of
-  more than 5 minutes is a stop of OpenBot or of the machine. "Random restarts" are often idle stops.
+  more than 5 minutes is a stop of SPARK or of the machine. "Random restarts" are often idle stops.
 - `logs/providers/` has the state changes of each provider runtime and `Provider runtime update failed.`.
   Compare the states before and after a move or an update. A provider with `sign-in-required` makes
   routine runs fail.

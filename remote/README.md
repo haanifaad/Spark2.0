@@ -1,4 +1,4 @@
-# OpenBot Remote
+# SPARK Remote
 
 The Remote API relays SDP and ICE for WebRTC connections. It can also pass encrypted Team data
 between a client and its host on [separate WebSockets](#team-relay). The account service does

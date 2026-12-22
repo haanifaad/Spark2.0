@@ -14,6 +14,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock3,
+  Dialog,
   DropdownMenu,
   IconButton,
   Input,
@@ -126,6 +128,7 @@ export function Composer(props: {
   fromField?: JSX.Element;
   class?: string;
   onSend: (draft: EmailSentDraft, restore: () => void) => void;
+  onScheduleSend?: ((draft: EmailSentDraft, sendAt: string, restore: () => void) => void) | undefined;
   onDiscard?: () => void;
   onTextChange?: (text: string) => void;
   onCcChange?: ((cc: string[]) => void) | undefined;
@@ -137,8 +140,9 @@ export function Composer(props: {
   suggest?: EmailReplySuggester | undefined;
   sendShortcut?: SendShortcut | undefined;
 }) {
-  const { t } = useText();
+  const { t, format } = useText();
   const [pickedSignature, setPickedSignature] = createSignal<string | null | undefined>(undefined);
+  const [scheduleDialogOpen, setScheduleDialogOpen] = createSignal(false);
   const signatureId = () => {
     const model = props.templateModel;
     const accountId = props.accountId;
@@ -443,6 +447,49 @@ export function Composer(props: {
     />
   );
 
+  const submitDraft = (deliver: (draft: EmailSentDraft, restore: () => void) => void) => {
+    if (!ready()) return;
+    const draft = { ...current(), attachments: files.take(), signature: untrack(signedCardId) };
+    deliver(draft, () => {
+      const newer = current();
+      const cc = restoredDraftList(draft.cc, newer.cc, (address) => address.toLowerCase());
+      const bcc = restoredDraftList(draft.bcc, newer.bcc, (address) => address.toLowerCase());
+      if (newer.to.length === 0) setTo(recipientValue(draft.to));
+      applyBcc(recipientValue(bcc));
+      applyCc(recipientValue(cc));
+      changed({});
+      if (newer.subject === "") setSubject(draft.subject);
+      const blank = isBlank();
+      setText(blank ? draft.text : restoredDraftText(draft.text, newer.text));
+      if (blank) setTemplate(draft.template);
+      files.restore(restoredDraftList(draft.attachments, newer.attachments, (file) => file.id));
+    });
+    if (!props.compose) {
+      clearText();
+      clearCc();
+      clearBcc();
+    }
+    setSuggestionsOpen(false);
+  };
+
+  const tomorrowMorning = () => {
+    const target = new Date();
+    target.setDate(target.getDate() + 1);
+    target.setHours(8, 0, 0, 0);
+    return target;
+  };
+  const mondayMorning = () => {
+    const now = new Date();
+    const day = now.getDay();
+    const daysUntilMonday = (8 - day) % 7 || 7;
+    const target = new Date(now);
+    target.setDate(now.getDate() + daysUntilMonday);
+    target.setHours(9, 0, 0, 0);
+    return target;
+  };
+  const schedulePresetLabel = (date: Date) =>
+    format.date(date, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
   return (
     <>
       <form
@@ -460,28 +507,7 @@ export function Composer(props: {
         }}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!ready()) return;
-          const draft = { ...current(), attachments: files.take(), signature: untrack(signedCardId) };
-          props.onSend(draft, () => {
-            const newer = current();
-            const cc = restoredDraftList(draft.cc, newer.cc, (address) => address.toLowerCase());
-            const bcc = restoredDraftList(draft.bcc, newer.bcc, (address) => address.toLowerCase());
-            if (newer.to.length === 0) setTo(recipientValue(draft.to));
-            applyBcc(recipientValue(bcc));
-            applyCc(recipientValue(cc));
-            changed({});
-            if (newer.subject === "") setSubject(draft.subject);
-            const blank = isBlank();
-            setText(blank ? draft.text : restoredDraftText(draft.text, newer.text));
-            if (blank) setTemplate(draft.template);
-            files.restore(restoredDraftList(draft.attachments, newer.attachments, (file) => file.id));
-          });
-          if (!props.compose) {
-            clearText();
-            clearCc();
-            clearBcc();
-          }
-          setSuggestionsOpen(false);
+          submitDraft(props.onSend);
         }}
       >
         <Show when={props.voice?.cleanup}>{(cleanup) => <ComposerSettings cleanup={cleanup()} />}</Show>
@@ -699,9 +725,65 @@ export function Composer(props: {
               <Send aria-hidden="true" />
               {t("email.compose.send")}
             </Button>
+            <Show when={props.onScheduleSend}>
+              {(onScheduleSend) => (
+                <DropdownMenu.Root placement="top-end" gutter={4}>
+                  <LabelTooltip content={t("email.compose.scheduleSend")}>
+                    <DropdownMenu.Trigger
+                      as={LabelTooltipTrigger}
+                      class={buttonVariants({ variant: "outline", size: "icon-sm" })}
+                      disabled={!ready()}
+                      aria-label={t("email.compose.scheduleSend")}
+                    >
+                      <Clock3 aria-hidden="true" />
+                    </DropdownMenu.Trigger>
+                  </LabelTooltip>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content class="email-schedule-menu">
+                      <DropdownMenu.Item
+                        onSelect={() =>
+                          submitDraft((draft, restore) =>
+                            onScheduleSend()(draft, tomorrowMorning().toISOString(), restore),
+                          )
+                        }
+                      >
+                        <span>{t("email.compose.scheduleTomorrow")}</span>
+                        <span class="ui-menu-trailing">{schedulePresetLabel(tomorrowMorning())}</span>
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        onSelect={() =>
+                          submitDraft((draft, restore) =>
+                            onScheduleSend()(draft, mondayMorning().toISOString(), restore),
+                          )
+                        }
+                      >
+                        <span>{t("email.compose.scheduleMonday")}</span>
+                        <span class="ui-menu-trailing">{schedulePresetLabel(mondayMorning())}</span>
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Separator />
+                      <DropdownMenu.Item onSelectAfterClose={() => setScheduleDialogOpen(true)}>
+                        <Clock3 aria-hidden="true" />
+                        {t("email.compose.scheduleCustom")}
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+              )}
+            </Show>
           </div>
         </div>
       </form>
+      <Show when={scheduleDialogOpen() && props.onScheduleSend}>
+        {(onScheduleSend) => (
+          <ScheduleCustomDialog
+            onClose={() => setScheduleDialogOpen(false)}
+            onConfirm={(sendAt) => {
+              setScheduleDialogOpen(false);
+              submitDraft((draft, restore) => onScheduleSend()(draft, sendAt, restore));
+            }}
+          />
+        )}
+      </Show>
       <Show when={props.templateModel}>
         {(model) => (
           <>
@@ -796,6 +878,7 @@ function CleanupModelMenu(props: { cleanup: EmailDictationCleanup }) {
       props.cleanup.providers.flatMap((provider) => provider.models).find((model) => modelValue(model) === value) ??
         null,
     );
+
   return (
     <DropdownMenu.Sub gutter={4}>
       <DropdownMenu.SubTrigger>
@@ -837,6 +920,7 @@ function CleanupModelMenu(props: { cleanup: EmailDictationCleanup }) {
 
 function ComposerSettings(props: { cleanup: EmailDictationCleanup }) {
   const { t } = useText();
+
   return (
     <DropdownMenu.Root placement="bottom-end" gutter={4}>
       <DropdownMenu.Trigger
@@ -869,6 +953,7 @@ function sameAddress(left: string, right: string): boolean {
 function OtherAddress(props: { domain: string; onDone: (text: string | null) => void }) {
   const { t } = useText();
   const [text, setText] = createSignal("");
+
   return (
     <span class="email-composer-other">
       <Input
@@ -910,6 +995,7 @@ export function FromMenu(props: { account: EmailAccount; value: string; onChange
     const address = trimmed.includes("@") ? trimmed : `${trimmed}@${domain()}`;
     if (canSendFromEmailAddress(props.account, address)) props.onChange(address);
   };
+
   return (
     <Show when={!typing()} fallback={<OtherAddress domain={domain()} onDone={finish} />}>
       <DropdownMenu.Root placement="bottom-start" gutter={4}>
@@ -1037,6 +1123,7 @@ function NewEmailForm(props: { view: EmailViewState; draft: EmailComposeDraft })
     save(last, address);
   };
   onCleanup(() => view.model.closeDraft(slot));
+
   return (
     <div class="email-reading">
       <DictationGlow voice={view.voice} hue={account()?.hue ?? 0} />
@@ -1087,6 +1174,33 @@ function NewEmailForm(props: { view: EmailViewState; draft: EmailComposeDraft })
             );
             view.setComposing(false);
           }}
+          onScheduleSend={
+            view.model.canSchedule
+              ? (draft, sendAt) => {
+                  const accountId = account()?.id ?? "";
+                  const sender = from();
+                  view.model.scheduleSend(
+                    {
+                      accountId,
+                      from: sender,
+                      to: draft.to,
+                      cc: draft.cc,
+                      ...(draft.bcc.length > 0 ? { bcc: draft.bcc } : {}),
+                      subject: draft.subject,
+                      text: draft.text,
+                      replyTo: null,
+                      attachments: draft.attachments.map((file) => file.id),
+                      ...(draft.template ? { template: draft.template.style } : {}),
+                      ...(draft.signature ? { signature: draft.signature } : {}),
+                      sendAt,
+                    },
+                    () => view.openDraft({ accountId, from: sender, ...draft, draft: slot }),
+                    slot,
+                  );
+                  view.setComposing(false);
+                }
+              : undefined
+          }
           onDiscard={() => {
             view.model.discardDraft(slot);
             view.setComposing(false);
@@ -1094,5 +1208,84 @@ function NewEmailForm(props: { view: EmailViewState; draft: EmailComposeDraft })
         />
       </div>
     </div>
+  );
+}
+
+function localDateInputValue(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function ScheduleCustomDialog(props: { onClose: () => void; onConfirm: (sendAt: string) => void }) {
+  const { t } = useText();
+  const initial = new Date(Date.now() + 60 * 60 * 1000);
+  initial.setMinutes(0, 0, 0);
+  if (initial.getTime() <= Date.now()) initial.setHours(initial.getHours() + 1);
+  const [date, setDate] = createSignal(localDateInputValue(initial));
+  const [time, setTime] = createSignal(
+    `${String(initial.getHours()).padStart(2, "0")}:${String(initial.getMinutes()).padStart(2, "0")}`,
+  );
+  const parsed = () => {
+    const d = date().trim();
+    const hhmm = time().trim();
+    if (!d || !hhmm) return null;
+    const candidate = new Date(`${d}T${hhmm}`);
+    return Number.isNaN(candidate.getTime()) ? null : candidate;
+  };
+  const validFuture = () => {
+    const candidate = parsed();
+    return candidate !== null && candidate.getTime() > Date.now() + 15_000;
+  };
+
+  return (
+    <Dialog.Root open onOpenChange={(open: boolean) => !open && props.onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay class="ui-confirm-dialog-overlay">
+          <Dialog.Content as="section" class="ui-confirm-dialog email-schedule-dialog">
+            <form
+              class="email-schedule-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const candidate = parsed();
+                if (!candidate || candidate.getTime() <= Date.now() + 15_000) return;
+                props.onConfirm(candidate.toISOString());
+              }}
+            >
+              <Dialog.Title class="email-schedule-dialog-title">{t("email.compose.scheduleTitle")}</Dialog.Title>
+              <div class="email-schedule-fields">
+                <label class="email-schedule-field">
+                  <span>{t("email.compose.scheduleDate")}</span>
+                  <Input
+                    type="date"
+                    min={localDateInputValue(new Date())}
+                    value={date()}
+                    onValueChange={setDate}
+                  />
+                </label>
+                <label class="email-schedule-field">
+                  <span>{t("email.compose.scheduleTime")}</span>
+                  <Input type="time" value={time()} onValueChange={setTime} />
+                </label>
+              </div>
+              <Show when={parsed() !== null && !validFuture()}>
+                <p class="email-composer-error" role="alert">
+                  {t("email.compose.schedulePast")}
+                </p>
+              </Show>
+              <div class="email-schedule-dialog-actions">
+                <Button type="button" variant="ghost" onClick={props.onClose}>
+                  {t("common.cancel")}
+                </Button>
+                <Button type="submit" disabled={!validFuture()}>
+                  {t("email.compose.scheduleConfirm")}
+                </Button>
+              </div>
+            </form>
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

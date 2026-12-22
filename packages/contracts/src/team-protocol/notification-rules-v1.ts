@@ -20,10 +20,12 @@ import {
   nullable,
   type OptionalRouteCodec,
   oneOf,
+  string,
 } from "./admin-wire";
 
 export const NOTIFICATION_RULES_CAPABILITY = "notification-rules-v1";
 export const NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY = "notification-only-my-agents-v1";
+export const NOTIFICATION_QUIET_HOURS_CAPABILITY = "notification-quiet-hours-v1";
 
 export const NOTIFICATION_RULES_ROUTES = {
   read: "/v1/notification-rules",
@@ -41,11 +43,20 @@ const awaySeconds: AdminDecoder = (value) => {
   if (!NOTIFICATION_AWAY_SECONDS.some((seconds) => seconds === value)) throw new Error("Invalid away time.");
   return count(value);
 };
+const minute: AdminDecoder = (value) => {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value >= 24 * 60)
+    throw new Error("Invalid quiet hours minute.");
+  return value;
+};
+const quietHours = fields(
+  { enabled: boolean, startMinute: minute, endMinute: minute, allowUrgent: boolean },
+  { timeZone: string(128) },
+);
 const devices = fields({ computer: boolean, phone: boolean });
 const mute = nullable(fields({ until: nullable(count) }));
 const defaults = fields(
   { kinds, phoneOnlyWhenAway: boolean, awayAfterSeconds: awaySeconds, updatedAt: count },
-  { onlyMyAgents: boolean },
+  { onlyMyAgents: boolean, quietHours },
 );
 const exception = fields({
   scope: oneOf(...NOTIFICATION_SCOPES),

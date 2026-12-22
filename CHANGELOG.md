@@ -1,10 +1,18 @@
 # Changelog
 
-All notable changes to OpenBot will be documented here. The project follows
-[Semantic Versioning](https://semver.org/). Notes for the next release are in
-[`changelog.d/`](changelog.d/README.md).
+All notable changes to **SPARK** (developed by Haani under Zohin-X on the OpenBot foundation) and its upstream release history are documented here. The project follows
+[Semantic Versioning](https://semver.org/). Notes for upcoming releases are tracked in [`changelog.d/`](changelog.d/README.md).
 
 ## [Unreleased]
+
+## [2.0.0] - 2026-12-22
+
+### Added
+- Implemented SPARK 2.0 capability modules across Plans `020`–`026` (Command Palette fuzzy matching & recents, Agent Memory recall provenance, Workflow Dry-Run, Git/Shadow Workspace Snapshots & Rollback, Streaming Voice Chunker & Barge-In Session Controller, Unified Smart Inbox Triage, and `.sparkbackup` Streaming Encryption & Atomic Restore).
+- Added Windows x64 production packaging (`SPARK-Setup-x64.exe` NSIS installer and `SPARK-Portable-x64.exe`) and `.github/workflows/build-windows.yml`.
+
+### Changed
+- Rebranded documentation, workspace packages (`@spark/*`), and desktop/repository identity to **SPARK 2.0** by **Zohin-X** (developed by **Haani**), preserving upstream PolyForm Noncommercial 1.0.0 notices and third-party attributions (`LICENSE`, `NOTICE`).
 
 ## [0.92.0] - 2026-12-17
 

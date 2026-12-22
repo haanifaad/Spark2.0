@@ -38,7 +38,7 @@ import type { WorkflowCatalogs, WorkflowFeatures } from "./workflow-model";
 
 export type WfnPortType = "text" | "image" | "file";
 export type WfnPortSide = "in" | "out";
-export type WfnRunStatus = "waiting" | "running" | "done" | "failed" | "approval";
+export type WfnRunStatus = "waiting" | "running" | "done" | "failed" | "approval" | "skipped" | "stopped";
 
 export interface WorkflowAgentProgress {
   agentId: string;

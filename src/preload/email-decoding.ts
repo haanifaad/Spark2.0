@@ -12,6 +12,8 @@ import {
   isEmailPictureData,
   isEmailPictureResult,
   isEmailSaveResult,
+  isEmailScheduledList,
+  isEmailScheduleResult,
   isEmailSendResult,
   isEmailSettings,
   isEmailSignatureCardList,
@@ -46,3 +48,5 @@ export const decodeEmailLocateResult = guardedDecoder(isEmailLocateResult, "emai
 export const decodeEmailAttachmentSaved = guardedDecoder(isBoolean, "email attachment save response");
 export const decodeEmailInlinePicture = guardedDecoder(isEmailInlinePicture, "email inline picture response");
 export const decodeEmailDraftResult = guardedDecoder(isEmailDraftResult, "email draft response");
+export const decodeEmailScheduledList = guardedDecoder(isEmailScheduledList, "email scheduled list response");
+export const decodeEmailScheduleResult = guardedDecoder(isEmailScheduleResult, "email schedule response");

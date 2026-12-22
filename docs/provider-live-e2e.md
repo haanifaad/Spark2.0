@@ -22,7 +22,7 @@ The runner is the [e2e](https://e2e.com/docs) framework. The files are in `scrip
 The report is in `scripts/provider-live/.e2e/`: `report.json`, `summary.md`, `junit.xml`, the log of
 each app, and for each test a `trace.md` with its screenshots.
 
-To check one CLI by hand, with no OpenBot app, see [Provider probes](provider-probes.md).
+To check one CLI by hand, with no SPARK app, see [Provider probes](provider-probes.md).
 
 ```sh
 bun run test:provider-live                      # all providers   
@@ -41,7 +41,7 @@ card:
 - the Bitcoin price from CoinGecko;
 - the subject of the newest email in Gmail. This task runs only when
   `~/.config/openbot/test-google-account.storage.json` exists. The test sets that session of the
-  team's test Google account in the OpenBot browser first. On a Mac where the Mail app is set up, an
+  team's test Google account in the SPARK browser first. On a Mac where the Mail app is set up, an
   agent can also read the developer's own mail, and the report then holds it.
 
 Each task writes `.openbot-build/provider-live-bench/<provider>-<task>.json` with the steps of the

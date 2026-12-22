@@ -1,6 +1,8 @@
 {
   "name": "@spark/brand",
   "version": "0.0.0",
+  "description": "SPARK brand tokens, palettes, logos, and app icons",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "exports": {

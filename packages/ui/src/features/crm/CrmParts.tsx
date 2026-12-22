@@ -12,6 +12,7 @@ import {
   IconButton,
   Input,
   Lock,
+  Mail,
   Pencil,
   Plus,
   Popover,
@@ -647,6 +648,12 @@ function PaymentActions(props: { crm: CrmViewModel; payment: CrmPayment; inPanel
               <Pencil aria-hidden="true" />
               {t("crm.payment.edit")}
             </DropdownMenu.Item>
+            <Show when={open() && payState(props.payment, props.crm.today()) === "late"}>
+              <DropdownMenu.Item onSelect={() => void props.crm.draftReminder(props.payment)}>
+                <Mail aria-hidden="true" />
+                {t("crm.payment.draftReminder")}
+              </DropdownMenu.Item>
+            </Show>
             <Show when={open()}>
               <DropdownMenu.Item onSelect={() => props.crm.openForm({ kind: "split", paymentId: props.payment.id })}>
                 <Split aria-hidden="true" />

@@ -2,7 +2,7 @@
 
 The Email page is a generic IMAP and SMTP client. It works with each standard mail server: Private
 Email, Gmail, iCloud, Yahoo and Fastmail with an app password, Zoho, GMX, Proton Mail Bridge and the
-mail server of a company domain. The mail stays on the mail server. OpenBot keeps only the account
+mail server of a company domain. The mail stays on the mail server. SPARK keeps only the account
 settings, the tags and the sender rules.
 
 ## Parts
@@ -66,10 +66,10 @@ and thread routes already take one `accountId`, so they need no change.
   `updateAccount`, so a joined server uses the same Team API route.
 - Each account has `aliases`: up to 50 more addresses that it can send from, as Private Email,
   Fastmail and other providers allow. An entry without `aliases` reads as no aliases. The list does
-  not contain the primary address, and each address is there once (case is ignored). OpenBot does
+  not contain the primary address, and each address is there once (case is ignored). SPARK does
   not verify an alias with the provider: the SMTP server can refuse a From address that it does not
   allow, and the send then fails with the server error.
-- `aliasesFound` records that OpenBot looked for the aliases of the account; an entry without it
+- `aliasesFound` records that SPARK looked for the aliases of the account; an entry without it
   reads as false. It stays in the store and is not in the `EmailAccount` contract. While it is false
   and Email is on, `email-aliases.ts` runs once in the background, after the account is added or
   when the service starts. It reads the newest 200 messages of the Sent folder (the From address)
@@ -297,7 +297,7 @@ before the host answers.
 
 ## Drafts
 
-Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in SQLite.
+Drafts stay in the IMAP Drafts folder of the account. SPARK keeps no copy in SQLite.
 
 - The Drafts folder is the folder with the `\Drafts` role. Else it is a top-level or `INBOX` child
   folder named `Drafts` or `Draft` (`emailDraftsFolder` in `packages/contracts`). When there is none,
@@ -639,7 +639,7 @@ A host advertises `email-templates-v1` when it has email. The template routes
 the desktop with a joined server and the web client show the menu only with the capability, and the
 IPC handler refuses a template for a host without it.
 
-`apps/auth-api/scripts/kamil-emails.ts` keeps the OpenBot marketing emails as static HTML files. They
+`apps/auth-api/scripts/kamil-emails.ts` keeps the SPARK marketing emails as static HTML files. They
 are not composer templates.
 
 ## Workflows

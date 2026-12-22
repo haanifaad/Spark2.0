@@ -190,3 +190,68 @@
     border-color var(--spark-duration-slow) ease,
     box-shadow var(--spark-duration-slow) ease;
 }
+
+.conversation-export-button svg {
+  width: var(--spark-icon-md);
+  height: var(--spark-icon-md);
+}
+
+.conversation-export-dialog {
+  width: min(440px, calc(100vw - 32px));
+}
+
+.conversation-export-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spark-space-3);
+}
+
+.conversation-export-title-wrap {
+  min-width: 0;
+}
+
+.conversation-export-title {
+  margin: 0;
+  color: var(--spark-text-primary);
+  font-size: var(--spark-text-lg);
+  font-weight: var(--spark-weight-semibold);
+}
+
+.conversation-export-subtitle {
+  margin: var(--spark-space-0-5) 0 0;
+  overflow: hidden;
+  color: var(--spark-text-muted);
+  font-size: var(--spark-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-export-description {
+  margin: var(--spark-space-2) 0 var(--spark-space-3);
+  color: var(--spark-text-secondary);
+  font-size: var(--spark-text-sm);
+  line-height: 1.5;
+}
+
+.conversation-export-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spark-space-2);
+  margin-bottom: var(--spark-space-4);
+}
+
+.conversation-export-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spark-space-2);
+  color: var(--spark-text-primary);
+  font-size: var(--spark-text-sm);
+  cursor: pointer;
+}
+
+.conversation-export-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spark-space-2);
+}

@@ -9,7 +9,7 @@ import {
   type CrmPlan,
   type CrmPlanPatch,
 } from "@spark/contracts/ipc";
-import { Button, Checkbox, Dialog, Field, IconButton, Input, Plus, SearchSelect, X } from "@spark/ui";
+import { Button, Checkbox, Copy, Dialog, Field, IconButton, Input, Mail, Plus, SearchSelect, Textarea, toast, X } from "@spark/ui";
 import { useText } from "@spark/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createStore, createUniqueId, For, Show } from "solid-js";
@@ -720,5 +720,113 @@ export function CrmDialog(props: { crm: CrmViewModel; form: CrmForm }) {
     }
     case "source":
       return <CrmSourceDialog crm={crm} kind={form.source} />;
+    case "reminder": {
+      const payment = crm.payment(form.paymentId);
+      return payment && payment.paidAt === null ? <ReminderForm crm={crm} payment={payment} /> : null;
+    }
   }
+}
+
+function ReminderForm(props: { crm: CrmViewModel; payment: CrmPayment }) {
+  const { t } = useText();
+  const crm = props.crm;
+  const initial = crm.reminderDraft(props.payment);
+  const [form, setForm] = createStore({
+    to: initial.to,
+    subject: initial.subject,
+    body: initial.body,
+  });
+  const [openingEmail, setOpeningEmail] = createSignal(false);
+  const copyMessage = async () => {
+    const content = [
+      form.to.trim() ? `${t("crm.reminder.to")}: ${form.to.trim()}` : "",
+      form.subject.trim() ? `${t("crm.reminder.subjectField")}: ${form.subject.trim()}` : "",
+      "",
+      form.body,
+    ]
+      .filter((line, index) => index > 0 || line !== "")
+      .join("\n")
+      .trim();
+    await navigator.clipboard.writeText(content);
+    toast(t("crm.reminder.copied"));
+  };
+  const openEmail = async () => {
+    if (openingEmail()) return;
+    setOpeningEmail(true);
+    try {
+      const opened = await crm.openReminderInEmail({
+        paymentId: props.payment.id,
+        customerName: initial.customerName,
+        to: form.to.trim(),
+        subject: form.subject.trim(),
+        body: form.body,
+      });
+      if (opened) crm.closeForm();
+    } finally {
+      setOpeningEmail(false);
+    }
+  };
+  return (
+    <Dialog.Root open onOpenChange={(open: boolean) => !open && crm.closeForm()}>
+      <Dialog.Portal>
+        <Dialog.Overlay class="ui-confirm-dialog-overlay">
+          <Dialog.Content as="section" class="ui-confirm-dialog crm-form crm-reminder-dialog">
+            <div class="crm-form-body">
+              <Dialog.Title class="crm-form-title">{t("crm.reminder.title")}</Dialog.Title>
+              <p class="crm-muted crm-reminder-note">{t("crm.reminder.note")}</p>
+              <div class="crm-form-grid">
+                <Field label={t("crm.reminder.to")} class="crm-wide">
+                  <Input
+                    type="email"
+                    value={form.to}
+                    onValueChange={(value) =>
+                      setForm((draft) => {
+                        draft.to = value;
+                      })
+                    }
+                  />
+                </Field>
+                <Field label={t("crm.reminder.subjectField")} class="crm-wide">
+                  <Input
+                    value={form.subject}
+                    onValueChange={(value) =>
+                      setForm((draft) => {
+                        draft.subject = value;
+                      })
+                    }
+                  />
+                </Field>
+                <Field label={t("crm.reminder.message")} class="crm-wide">
+                  <Textarea
+                    rows={7}
+                    value={form.body}
+                    onValueChange={(value) =>
+                      setForm((draft) => {
+                        draft.body = value;
+                      })
+                    }
+                  />
+                </Field>
+              </div>
+              <div class="crm-form-actions">
+                <Button type="button" variant="ghost" onClick={() => crm.closeForm()}>
+                  {t("common.close")}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => void copyMessage()}>
+                  <Copy aria-hidden="true" />
+                  {t("crm.reminder.copy")}
+                </Button>
+                <Show when={crm.canOpenReminderInEmail()}>
+                  <Button type="button" disabled={openingEmail()} onClick={() => void openEmail()}>
+                    <Mail aria-hidden="true" />
+                    {t("crm.reminder.openEmail")}
+                  </Button>
+                </Show>
+              </div>
+            </div>
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
 }

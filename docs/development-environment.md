@@ -22,7 +22,7 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
 ## Profile and data
 
 - **Server settings shows a 403 `remote_permission_denied` in a worktree.** `--shared` opens the
-  shared `OpenBot Dev` profile, but the local D1 in `apps/auth-api/.wrangler/state/` belongs to each
+  shared `SPARK Dev` profile, but the local D1 in `apps/auth-api/.wrangler/state/` belongs to each
   checkout, and a new worktree's D1 is empty. The profile's host then has no membership there. Use
   the default profile of the worktree.
 - **localStorage values are lost after a restart.** First compare the renderer port: a new port is a
@@ -33,7 +33,7 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   New records then go to the next block. Stop the app with `bun run dev:stop` so that it writes
   the pending values.
 - **The disk is full.** Each worktree that ran `bun run dev` keeps the profiles
-  `OpenBot Dev wt-<hash>` and `OpenBot Dev Test Client wt-<hash>` in the application data folder,
+  `SPARK Dev wt-<hash>` and `SPARK Dev Test Client wt-<hash>` in the application data folder,
   and nothing removes them. `<hash>` is the SHA-256 of the worktree path
   (`developmentInstanceIdForWorktree` in `src/main/development-profile.ts`). A profile whose hash
   matches no worktree path and that no process has open is an orphan. These profiles free more

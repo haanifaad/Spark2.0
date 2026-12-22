@@ -48,6 +48,7 @@ export const EMAIL_LIMITS = {
   icon: 32,
   port: 65_535,
   uid: 4_294_967_295,
+  scheduled: 200,
 } as const;
 
 export const EMAIL_FOLDER_NAME_WILDCARDS = ["%", "*"] as const;
@@ -519,6 +520,38 @@ export interface EmailSendInput {
 }
 
 export type EmailSendResult = { ok: true } | { ok: false; error: EmailErrorCode };
+
+export interface EmailScheduledMessage {
+  id: string;
+  accountId: string;
+  from: string;
+  to: string[];
+  cc: string[];
+  bcc?: string[];
+  subject: string;
+  text: string;
+  replyTo: EmailMessageRef | null;
+  template?: EmailTemplateStyle;
+  signature?: string;
+  attachments?: string[];
+  sendAt: string;
+  createdAt: string;
+  error?: EmailErrorCode | null;
+}
+
+export interface EmailScheduleInput extends EmailSendInput {
+  sendAt: string;
+}
+
+export interface EmailScheduledRef {
+  id: string;
+}
+
+export interface EmailScheduledList {
+  messages: EmailScheduledMessage[];
+}
+
+export type EmailScheduleResult = { ok: true; message: EmailScheduledMessage } | { ok: false; error: EmailErrorCode };
 
 const EMAIL_DRAFT_FOLDER_NAMES: readonly string[] = ["drafts", "draft"];
 
@@ -1645,6 +1678,69 @@ export function isEmailSuggestResult(value: unknown): value is EmailSuggestResul
 export function isEmailSendResult(value: unknown): value is EmailSendResult {
   if (!isDynamicRecord(value)) return false;
   return value.ok === true || (value.ok === false && isErrorCode(value.error));
+}
+
+function isEmailScheduledMessage(value: unknown): value is EmailScheduledMessage {
+  return (
+    isDynamicRecord(value) &&
+    hasOnly(value, [
+      "id",
+      "accountId",
+      "from",
+      "to",
+      "cc",
+      "bcc",
+      "subject",
+      "text",
+      "replyTo",
+      "template",
+      "signature",
+      "attachments",
+      "sendAt",
+      "createdAt",
+      "error",
+    ]) &&
+    isIdentifier(value.id) &&
+    isIdentifier(value.accountId) &&
+    isEmailAddress(value.from) &&
+    isListOf(value.to, EMAIL_LIMITS.recipients, isEmailAddress) &&
+    value.to.length > 0 &&
+    isListOf(value.cc, EMAIL_LIMITS.recipients, isEmailAddress) &&
+    isOptional(value.bcc, isAddressList) &&
+    isBoundedString(value.subject, EMAIL_LIMITS.subject) &&
+    isBoundedString(value.text, EMAIL_LIMITS.text) &&
+    isNullable(value.replyTo, isEmailMessageRef) &&
+    isOptional(value.template, isEmailTemplateStyle) &&
+    isOptional(value.signature, isIdentifier) &&
+    (value.attachments === undefined || isFileIds(value.attachments)) &&
+    isTimestamp(value.sendAt) &&
+    isTimestamp(value.createdAt) &&
+    isOptional(value.error, (error): error is EmailErrorCode | null => error === null || isErrorCode(error))
+  );
+}
+
+export function isEmailScheduleInput(value: unknown): value is EmailScheduleInput {
+  if (!isDynamicRecord(value) || !isTimestamp(value.sendAt)) return false;
+  const { sendAt: _sendAt, ...rest } = value;
+  return isEmailSendInput(rest);
+}
+
+export function isEmailScheduledRef(value: unknown): value is EmailScheduledRef {
+  return isDynamicRecord(value) && hasOnly(value, ["id"]) && isIdentifier(value.id);
+}
+
+export function isEmailScheduledList(value: unknown): value is EmailScheduledList {
+  return (
+    isDynamicRecord(value) &&
+    hasOnly(value, ["messages"]) &&
+    isListOf(value.messages, EMAIL_LIMITS.scheduled, isEmailScheduledMessage)
+  );
+}
+
+export function isEmailScheduleResult(value: unknown): value is EmailScheduleResult {
+  if (!isDynamicRecord(value)) return false;
+  if (value.ok === false) return hasOnly(value, ["ok", "error"]) && isErrorCode(value.error);
+  return value.ok === true && hasOnly(value, ["ok", "message"]) && isEmailScheduledMessage(value.message);
 }
 
 export function isEmailNoReplyAddress(address: string): boolean {

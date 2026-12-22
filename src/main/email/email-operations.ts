@@ -25,6 +25,10 @@ import type {
   EmailPictureResult,
   EmailPictureUpload,
   EmailSaveResult,
+  EmailScheduledList,
+  EmailScheduledRef,
+  EmailScheduleInput,
+  EmailScheduleResult,
   EmailSendInput,
   EmailSendResult,
   EmailSettings,
@@ -87,6 +91,10 @@ export interface EmailOperations {
   attachment(input: EmailAttachmentInput): Effect.Effect<EmailFile, EmailError>;
   messageLink(input: EmailMessageLinkInput): Effect.Effect<EmailMessageLinkResult, EmailError>;
   locate(input: EmailLocateInput): Effect.Effect<EmailLocateResult, EmailError>;
+  listScheduled(): Effect.Effect<EmailScheduledList, EmailError>;
+  scheduleSend(input: EmailScheduleInput): Effect.Effect<EmailScheduleResult, EmailError>;
+  cancelScheduled(input: EmailScheduledRef): Effect.Effect<EmailSaveResult, EmailError>;
+  sendScheduledNow(input: EmailScheduledRef): Effect.Effect<EmailSendResult, EmailError>;
 }
 
 export interface EmailFile {

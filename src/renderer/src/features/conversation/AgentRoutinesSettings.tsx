@@ -72,6 +72,7 @@ import {
   routineScheduleFromDraft,
   routineScheduleToDraft,
 } from "@spark/ui/features/conversation/routine-schedule-saved";
+import { ROUTINE_TEMPLATES } from "@spark/ui/features/conversation/routine-templates";
 import { useText } from "@spark/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
@@ -1141,6 +1142,39 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                 </div>
               </div>
 
+              <Show when={current().id === null}>
+                <div class="agent-routine-templates" aria-label={t("routine.templates.heading")}>
+                  <span class="agent-routine-templates-label">{t("routine.templates.heading")}</span>
+                  <div class="agent-routine-templates-list">
+                    <For each={ROUTINE_TEMPLATES} keyed={(template) => template.id}>
+                      {(template) => (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant={current().name === t(template().nameKey) ? "secondary" : "outline"}
+                          onClick={() =>
+                            changeDraft((value) =>
+                              reopened(
+                                withSchedule(
+                                  {
+                                    ...value,
+                                    name: t(template().nameKey),
+                                    instruction: t(template().instructionKey),
+                                    triggerKind: "schedule",
+                                  },
+                                  template().schedule,
+                                ),
+                              ),
+                            )
+                          }
+                        >
+                          {t(template().nameKey)}
+                        </Button>
+                      )}
+                    </For>
+                  </div>
+                </div>
+              </Show>
               <label class="settings-field">
                 <span>{t("routine.settings.name")}</span>
                 <Input

@@ -14,6 +14,8 @@ import {
   type EmailMessage,
   type EmailMessageRef,
   type EmailOverview,
+  type EmailScheduledMessage,
+  type EmailScheduleInput,
   type EmailSendInput,
   type EmailSendResult,
   type EmailSignatureCard,
@@ -290,6 +292,7 @@ const INITIAL: EmailData = {
   keptUnread: null,
   thread: null,
   threadLoading: false,
+  scheduled: [],
 };
 
 interface EmailMemory {
@@ -550,6 +553,15 @@ export function createEmailController(
     let mode = requested;
     const overview = data.overview;
     if (overview === null) return;
+    if (data.place.kind === "scheduled" && data.query.trim() === "") {
+      setData((draft) => {
+        draft.loading = false;
+        draft.failed = false;
+        draft.threads = [];
+        draft.more = false;
+      });
+      return;
+    }
     const run = ++listRun;
     const query = data.query.trim();
     const cacheKey = placeKey();
@@ -639,13 +651,19 @@ export function createEmailController(
   async function loadOverview(): Promise<boolean> {
     const run = ++overviewRun;
     try {
-      const overview = await host.overview();
+      const [overview, scheduled] = await Promise.all([
+        host.overview(),
+        features().scheduled
+          ? host.listScheduled().catch(() => ({ messages: [] as EmailScheduledMessage[] }))
+          : Promise.resolve({ messages: [] as EmailScheduledMessage[] }),
+      ]);
       if (disposed || run !== overviewRun) return false;
       overlayOverview(overview, run);
       let placeChanged = false;
       if (overview.sync) syncStatus = overview.sync;
       setData((draft) => {
         draft.overview = overview;
+        draft.scheduled = scheduled.messages;
         draft.failed = false;
         const shown = shownMailboxId(overview, draft.accountScope);
         if (shown !== draft.accountScope) {
@@ -1924,6 +1942,96 @@ export function createEmailController(
     },
     send(input, restore, draft) {
       queueSend(input, restore, draft);
+    },
+    get canSchedule() {
+      return features().scheduled;
+    },
+    scheduleSend(input, restore, slot) {
+      const draft = slot === undefined ? Promise.resolve(null) : draftSlots.detach(slot);
+      const restoreWithDraft = () => {
+        if (slot !== undefined) draftSlots.reattach(slot, draft);
+        restore();
+      };
+      void (async () => {
+        const saved = await draft.catch(() => null);
+        const payload: EmailScheduleInput = {
+          ...plainSendInput(input),
+          ...(saved ? { draft: { folderPath: saved.ref.folderPath, uid: saved.ref.uid } } : {}),
+          sendAt: input.sendAt,
+        };
+        try {
+          const result = await host.scheduleSend(payload);
+          if (disposed) return;
+          if (!result.ok) {
+            if (slot !== undefined) draftSlots.reattach(slot, draft);
+            refused(result.error);
+            restoreWithDraft();
+            return;
+          }
+          const detached = await draft;
+          if (detached) draftSlots.remove(detached);
+          if (disposed) return;
+          setData((current) => {
+            current.scheduled = [...current.scheduled.filter((entry) => entry.id !== result.message.id), result.message].sort(
+              (left, right) => Date.parse(left.sendAt) - Date.parse(right.sendAt),
+            );
+          });
+          toast.success(
+            t("email.compose.scheduled", {
+              when: format.date(new Date(result.message.sendAt), {
+                month: "short",
+                day: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              }),
+            }),
+          );
+          void loadOverview();
+        } catch (error) {
+          if (slot !== undefined) draftSlots.reattach(slot, draft);
+          if (disposed) return;
+          failed(error);
+          restoreWithDraft();
+        }
+      })();
+    },
+    async cancelScheduled(id) {
+      try {
+        const result = await host.cancelScheduled({ id });
+        if (disposed) return result.ok;
+        if (!result.ok) {
+          refused(result.error);
+          return false;
+        }
+        setData((current) => {
+          current.scheduled = current.scheduled.filter((entry) => entry.id !== id);
+        });
+        toast(t("email.scheduled.canceled"));
+        return true;
+      } catch (error) {
+        if (!disposed) failed(error);
+        return false;
+      }
+    },
+    async sendScheduledNow(id) {
+      try {
+        const result = await host.sendScheduledNow({ id });
+        if (disposed) return result.ok;
+        if (!result.ok) {
+          refused(result.error);
+          void loadOverview();
+          return false;
+        }
+        setData((current) => {
+          current.scheduled = current.scheduled.filter((entry) => entry.id !== id);
+        });
+        toast(t("email.compose.sent"));
+        void refresh();
+        return true;
+      } catch (error) {
+        if (!disposed) failed(error);
+        return false;
+      }
     },
     async suggestReplies(input, fresh) {
       const key = suggestionKey(input);

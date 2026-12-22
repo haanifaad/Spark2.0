@@ -1,6 +1,6 @@
 # Chrome Web Store screenshots
 
-Screenshots for the OpenBot extension listing in the Chrome Web Store.
+Screenshots for the SPARK extension listing in the Chrome Web Store.
 
 - Size: 1280 × 800 px. This is the size that the store requires.
 - Format: 24-bit PNG without an alpha channel.

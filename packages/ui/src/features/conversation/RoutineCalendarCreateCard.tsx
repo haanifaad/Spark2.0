@@ -24,7 +24,7 @@ import {
   toast,
   X,
 } from "@spark/ui";
-import { createEffect, createStore, createUniqueId, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createStore, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AgentSearchSelect, type AgentSearchSelectAgent, agentOf } from "../agents/AgentSearchSelect";
 import { RoutineSchedulePicker } from "./RoutineSchedulePicker";
@@ -35,6 +35,7 @@ import {
   routineDraftProblem,
   routineScheduleFromDraft,
 } from "./routine-schedule-saved";
+import { ROUTINE_TEMPLATES, type RoutineTemplate } from "./routine-templates";
 
 export interface RoutineCreateFields {
   onceSchedule: boolean;
@@ -64,6 +65,8 @@ export interface RoutineCalendarSlot {
   time: string;
   x: number;
   y: number;
+  agentId?: string | undefined;
+  template?: RoutineTemplate | undefined;
 }
 
 interface CardDraft {
@@ -144,12 +147,13 @@ export function RoutineCalendarCreateCard(props: {
       if (!slot) return;
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && focused !== document.body && !card?.contains(focused)) opener = focused;
-      const agentId = agentOf(agents, lastAgentId ?? "")?.id ?? agents[0]?.id ?? "";
-      const schedule = slotSchedule(slot, once);
+      const agentId = agentOf(agents, slot.agentId ?? lastAgentId ?? "")?.id ?? agents[0]?.id ?? "";
+      const template = slot.template;
+      const schedule = template ? template.schedule : slotSchedule(slot, once);
       setDraft((value) => {
         value.agentId = agentId;
-        value.name = "";
-        value.instruction = "";
+        value.name = template ? t(template.nameKey) : "";
+        value.instruction = template ? t(template.instructionKey) : "";
         value.schedule = schedule;
         value.limitPolicy = "wait";
         value.missedPolicy = schedule.kind === "once" ? "run-once" : "skip";
@@ -265,6 +269,26 @@ export function RoutineCalendarCreateCard(props: {
               <X aria-hidden="true" />
             </IconButton>
           </header>
+          <div class="routine-planner-create-templates" aria-label={t("routine.templates.heading")}>
+            <For each={ROUTINE_TEMPLATES} keyed={(template) => template.id}>
+              {(template) => (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={draft.name === t(template().nameKey) ? "secondary" : "outline"}
+                  onClick={() =>
+                    setDraft((value) => {
+                      value.name = t(template().nameKey);
+                      value.instruction = t(template().instructionKey);
+                      value.schedule = template().schedule;
+                    })
+                  }
+                >
+                  {t(template().nameKey)}
+                </Button>
+              )}
+            </For>
+          </div>
           <div class="settings-field">
             <span id={`${id}-agent`}>{t("routine.calendar.agent")}</span>
             <AgentSearchSelect

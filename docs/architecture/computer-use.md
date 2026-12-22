@@ -6,7 +6,7 @@ Turn on Read selected text aloud in Settings > Keyboard. Select text in an app a
 the speaker. The pop-up expands to show a waveform and a Stop reading button.
 The waveform follows the speech volume. The pop-up contracts and closes when reading
 stops. If you use Reduce Motion, the size changes without an animation.
-You can scroll, move a window, select other text or switch apps or workspaces while OpenBot reads
+You can scroll, move a window, select other text or switch apps or workspaces while SPARK reads
 the original text. The player stays in place. Drag the waveform to move it. Close
 hides the player for the rest of the reading. The shortcut can still stop it.
 
@@ -16,11 +16,11 @@ set the speed from 0.75× to 2×. A speed change takes effect immediately. A voi
 starts the current part again. A part can contain several short sentences.
 
 The reader starts with the speed and local voice in Voice settings. When you change
-either value, OpenBot saves both choices on this computer for selected text only.
-The controls do not change how OpenBot reads chat replies.
+either value, SPARK saves both choices on this computer for selected text only.
+The controls do not change how SPARK reads chat replies.
 
 You can also press Option+Shift+R on Mac or Alt+Shift+R on Windows
-and Linux to start or stop reading. OpenBot saves this setting on the computer. It works
+and Linux to start or stop reading. SPARK saves this setting on the computer. It works
 with a local or joined workspace. The active server has no role in the request.
 
 The main process checks selection ranges and bounds with macOS Accessibility or Windows
@@ -38,19 +38,19 @@ from the speech meter. It never receives the selected text or audio.
 The main window stops sending levels when the pop-up closes.
 
 Only a click on Read aloud or the global shortcut starts a text request. For a click,
-the main process checks that the selection still matches the pop-up. OpenBot does not
+the main process checks that the selection still matches the pop-up. SPARK does not
 simulate Copy or read the regular clipboard. You can select up to 100,000 characters
 (measured in UTF-16 code units). For a longer selection, OpenBot asks you to select less text.
-OpenBot masks secrets and detects the language. If the language is unsupported, the
+SPARK masks secrets and detects the language. If the language is unsupported, the
 reader stops and shows a message.
-If the model is missing, OpenBot downloads and verifies Supertonic 3 before it sends the
+If the model is missing, SPARK downloads and verifies Supertonic 3 before it sends the
 text to the main window.
 
-OpenBot starts playback as soon as the first part is ready. It groups short sentences
+SPARK starts playback as soon as the first part is ready. It groups short sentences
 and divides long ones at punctuation or spaces where possible. It prepares one part at
 a time until it has about 12 seconds of playback in the queue at the selected speed.
-OpenBot shortens the silence at the start and end of each part. At 2× speed, the model
-uses the same five denoising steps as the start of a voice reply. OpenBot discards the
+SPARK shortens the silence at the start and end of each part. At 2× speed, the model
+uses the same five denoising steps as the start of a voice reply. SPARK discards the
 audio for each part after playback.
 
 Each `selectionSpeech.speak` request must have the active reading ID. The main process uses
@@ -105,7 +105,7 @@ When the Agent Dock can show the main chat on that display, it opens the chat. T
 the attachment preview of the current server, including when you open the chat again.
 An agent can appear in the dock for this chat without a change to the saved agents. A different
 open chat, a side thread, a search result, or an unavailable dock keeps the reply in a floating
-window. **Open main chat** shows the main thread in OpenBot.
+window. **Open main chat** shows the main thread in SPARK.
 
 The main renderer sends messages to the floating window from the first question onward. It uses
 the delivery ID that the chat stores. If the main chat shows older messages, the renderer reads
@@ -133,11 +133,11 @@ only supported keys and modifiers. It builds the Electron accelerator itself. Th
 saves a new shortcut after successful registration. Turning it off keeps the selected keys.
 If the default screen shortcut is in use, **Reset all** keeps the current screen shortcut
 and resets the other shortcuts.
-The OpenBot icon in the Mac menu bar shows the active shortcut beside **Ask about the screen**.
+The SPARK icon in the Mac menu bar shows the active shortcut beside **Ask about the screen**.
 The action also works with the shortcut off. It leaves the foreground app in place for capture.
 When a remote user or an agent controls the computer, the stop actions stay at the top.
 
-On macOS, Electron can register the same shortcut in several processes. Each OpenBot instance
+On macOS, Electron can register the same shortcut in several processes. Each SPARK instance
 therefore holds a nonblocking exclusive lock for its shortcut in the user’s temporary directory.
 The empty file name contains a hash of the accelerator. The system releases the lock when the
 file closes or the process exits. Other apps can still use the same shortcut on macOS.
@@ -161,20 +161,20 @@ It does not capture the desktop. The reports go to `.openbot-build/screen-ask-e2
 
 ## Computer Use
 
-Computer Use is `cua-driver`, a third-party MIT binary, and OpenBot owns how it runs.
+Computer Use is `cua-driver`, a third-party MIT binary, and SPARK owns how it runs.
 `cua-driver-runtime.ts` in the main process starts one long-lived `serve` daemon and holds it; each
 provider CLI spawns its own short-lived `cua-driver mcp --socket` proxy against that daemon. All
 screen capture, accessibility reads, and input posting happen inside the daemon, so the proxy's own
 identity does not matter.
 
 The daemon is spawned directly, and never through `open(1)` or `NSWorkspace`. macOS finds the
-responsible process by walking up the launch chain, so a direct spawn puts OpenBot at the top of it
-and the user grants Screen Recording and Accessibility to OpenBot rather than to somebody else's
+responsible process by walking up the launch chain, so a direct spawn puts SPARK at the top of it
+and the user grants Screen Recording and Accessibility to SPARK rather than to somebody else's
 helper. `CUA_DRIVER_EMBEDDED=1` tells the driver to stay on that path instead of relaunching itself
 as its own application. Anything that launches the daemon another way breaks the attribution, which
 is the reason the earlier Codex helper was replaced.
 
-The daemon gets `CUA_DRIVER_RS_HOME` set to `cua-driver-home` in the OpenBot profile, also when the
+The daemon gets `CUA_DRIVER_RS_HOME` set to `cua-driver-home` in the SPARK profile, also when the
 user set it for a driver of their own. Without it, the daemon shares its history, skills, extensions
 and release channel with a Cua Driver that the user installed. A Computer History preview turned on
 there (`computer-history/admission.json`) makes the bundled daemon check that it is that install's
@@ -209,11 +209,11 @@ with no error. Codex staleness needs no separate signal, because
 `toolFingerprint` already folds the MCP entries and a changed fingerprint forces a replacement
 session. `onMcpServerChanged` is what refreshes the agent runtimes, which deactivates every
 stored provider session: the next turn starts a new one, which keeps the public thread and loses
-what the provider held privately. OpenBot sends the event when the user starts or restarts the driver or
+what the provider held privately. SPARK sends the event when the user starts or restarts the driver or
 when the daemon stops unexpectedly. If the driver is available, the refresh waits for background
 work to finish. If the driver is gone, the refresh takes effect at once. A permission change that
 keeps the driver running does not change the tool set. Startup and shutdown do not send the event,
-so OpenBot can resume stored sessions on the next start.
+so SPARK can resume stored sessions on the next start.
 
 `capabilities.computerUse` is pushed by main from the daemon's own permission answer. It is no
 longer probed from Codex `plugin/list`, which is why the capability now reports the same state for
@@ -224,27 +224,27 @@ the other native runtimes rather than managed like a provider CLI. The pinned fi
 allowlist: `scripts/install-cua-driver.ts` copies only the named paths and checks each digest, so an
 upstream layout change fails the build instead of shipping a surprise file. Each installer carries
 only its own target. On macOS `mac.signIgnore` keeps the vendor's Developer ID signature, because
-re-signing under OpenBot's inherited entitlements would drop the Automation entitlement the driver
+re-signing under SPARK's inherited entitlements would drop the Automation entitlement the driver
 needs. A packaged build reads the copy under `resources/cua-driver` and nothing else, because the release
 is pinned and signed against that build and an environment variable must not decide which program
 drives the user's desktop; a release without the binary reports no driver. In a checkout
 `resolveCuaDriver` also reads an override, an install directory and `PATH`, so a developer can point
 `OPENBOT_CUA_DRIVER_PATH` at another build.
 
-OpenBot draws the agent cursor in its own per-display overlays for every display layout. The
+SPARK draws the agent cursor in its own per-display overlays for every display layout. The
 runtime starts `serve` with `--no-overlay`. The driver's overlay covers only the main display and
-cannot follow a display connected after startup. Keeping cursor ownership in OpenBot lets the
+cannot follow a display connected after startup. Keeping cursor ownership in SPARK lets the
 highlight controller add, resize, and remove display overlays without restarting the daemon or
 changing provider sessions. The tap removes the driver's own cursor tools (`move_cursor`,
 `set_agent_cursor_*` and `get_agent_cursor_state`) from the tool list: with `--no-overlay` they
 change nothing on the screen, and on macOS they refuse. `move_cursor` also offers several driver
-cursors (`cursor_id`), which OpenBot does not draw, and a desktop scope that moves the user's real
+cursors (`cursor_id`), which SPARK does not draw, and a desktop scope that moves the user's real
 pointer. An agent that the user asked to show more cursors used both and took the user's pointer
-(#19198). OpenBot draws its one cursor at each `click` and `scroll`. A `click` or a `scroll` aimed at a window names a pixel of that window's last
+(#19198). SPARK draws its one cursor at each `click` and `scroll`. A `click` or a `scroll` aimed at a window names a pixel of that window's last
 `get_window_state` screenshot, not a desktop point. The tap keeps the `screenshot_width` of each
 window from that answer and saves it with the point when the click passes. The cursor goes to the
 window's top-left corner plus the point times the window width divided by that screenshot width,
-as the driver computes it. A click that OpenBot cannot place (no `window_id`, a point in a `zoom`
+as the driver computes it. A click that SPARK cannot place (no `window_id`, a point in a `zoom`
 image, or no screenshot width yet) removes the cursor. A window that is not in `list_windows` gets
 no cursor.
 The driver tells agents to act through `run_steps`, which runs its steps inside the daemon, so the
@@ -254,10 +254,10 @@ window only by `app` or `window` title removes the cursor, because only the driv
 The driver skips the reads between the steps of a batch and does one read at the end. The tap keeps
 the `screenshot_width` of that end read (`observation.state` in the answer) as of a direct read.
 
-OpenBot draws no overlay when it runs as a native Wayland app (`--ozone-platform=wayland`), because
+SPARK draws no overlay when it runs as a native Wayland app (`--ozone-platform=wayland`), because
 Wayland does not let an app keep a window above other apps or out of the dock (#9655), or on niri
 (`x11OverlaysShow`). Then, when agents share the user's display and the driver uses its native
-Wayland routes, OpenBot asks the compositor for `zwlr_layer_shell_v1` at startup. When the
+Wayland routes, SPARK asks the compositor for `zwlr_layer_shell_v1` at startup. When the
 compositor has it (Hyprland, Sway, labwc, KWin), the runtime starts `serve` without `--no-overlay`
 and the driver draws the cursor on a layer-shell surface on each output (#20933). The driver never
 starts its X11 overlay while `WAYLAND_DISPLAY` is set. This cursor has the driver's look, and no rim
@@ -273,18 +273,18 @@ named in the past 60 s: the `window_id` of its last call, or the top window unde
 point (a desktop-scope click), which is the window that the driver clicks. When
 that window is too small to mark, such as a menu, or the call named only a `pid`, the rim marks the
 only window of that app, or the window that it marked before when the app has more windows. A
-desktop point over no window, or over an OpenBot window, takes the rim down, as does a call that
+desktop point over no window, or over a SPARK window, takes the rim down, as does a call that
 names its window only by `app` or `window` title, because only the driver resolves it. When the agent names
 nothing, as with the driver's `browser_*`
 tools, which name only a tab, the rim stays on the window that it marked before, while the driver
-session is live. When the agent has named no window yet, no rim shows. OpenBot never marks the
+session is live. When the agent has named no window yet, no rim shows. SPARK never marks the
 front window as a guess: on a shared desktop that is often the user's own window, also on another
 display (#17288).
 
 ### Signed-in Chrome profiles
 
 Open the Chrome window for the account and tell the agent which window or account to use.
-The OpenBot browser stays the default for other sites. The Chrome extension keeps its own
+The SPARK browser stays the default for other sites. The Chrome extension keeps its own
 tab sharing and approval rules.
 
 **Use signed-in browser profiles** in Settings > Computer Use is on by default. Only the main
@@ -423,7 +423,7 @@ On a Linux desktop where the driver uses its X11 routes (an X11 session, or XWay
 `CUA_DRIVER_RS_ENABLE_WAYLAND`) and no separate agent display is set, the tap sends every input
 call in the foreground. Background input on X11 adds an XInput2 master pointer and keyboard that
 drivers 0.52.9 to 0.73.7 keep until the X server exits, and while it exists Chromium and Electron windows,
-OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/cua#7930). The tap
+SPARK included, get no keys from the user's keyboard (#15359, upstream trycua/cua#7930). The tap
 reads which tools take `delivery_mode` from the tool list, sets `delivery_mode: "foreground"` on
 calls to those tools and on each `run_steps` step that names a mode, and leaves a request line that
 it cannot parse, or that is too long, unchanged. It also removes `parallel_mouse_drag` from the
@@ -468,8 +468,8 @@ shows a black root as if no video came. `xsetroot` gives it an arrow pointer, be
 
 `scripts/hosting/openbot-desktop` starts Openbox on the agent display, with the configuration and
 the flat light theme in `scripts/hosting/desktop/`. Before Openbox starts, `hsetroot` draws the
-background: the dark color of the app (`#1a1a1a`) with the OpenBot logo (`desktop/openbot-logo.png`,
-the lilac logo with a light name from `@openbot/brand`) in the center, at each display size. Without
+background: the dark color of the app (`#1a1a1a`) with the SPARK logo (`desktop/openbot-logo.png`,
+the lilac logo with a light name from `@spark/brand`) in the center, at each display size. Without
 `hsetroot`, the white root stays, because a dark screen with no logo looks like no video.
 
 Windows get title bars, and a click focuses and raises a window. A right-click on the empty screen or
@@ -488,26 +488,26 @@ Openbox and the menu programs get the OOM value (500) and the nice value (10) of
 a build in that terminal does not take memory or CPU from main. The menu labels are in the Openbox
 configuration and are not translated.
 
-A boat hosted server names its desktop `:0`, and OpenBot
+A boat hosted server names its desktop `:0`, and SPARK
 runs on an Xvfb display. Electron keeps its own `DISPLAY`: the built-in browser draws its tabs in
-the OpenBot window, and under Xvfb a hidden view gives no capture and no clicks, so OpenBot cannot
+the SPARK window, and under Xvfb a hidden view gives no capture and no clicks, so SPARK cannot
 only hide its window. On Linux, `agent-display.ts` sets `DISPLAY` to the agent display for the
 driver daemon, for Sunshine, and in `agentEnvironment` for every agent process. The driver and
 Sunshine open the display that `DISPLAY` names, so a screenshot, an input event and the remote
 desktop stream all use the agent display, and a program that an agent starts opens there. The
-per-display overlays are OpenBot windows, so with an agent display they are not started: nothing
+per-display overlays are SPARK windows, so with an agent display they are not started: nothing
 draws the agent cursor or the rim there. `capture_screen` and `list_capture_sources` use Electron's
-`desktopCapturer`, which sees only the OpenBot display, so with an agent display they are not
+`desktopCapturer`, which sees only the SPARK display, so with an agent display they are not
 available, and agents take screenshots with the driver.
 
 `openbot.service` holds the Xvfb displays too, and a stop signals each process of the unit at the
-same time. An Xvfb that stops first ends OpenBot before it closes its database. So the unit's
-`ExecStop` runs `openbot-hosted-server --stop`: it sends `SIGTERM` to OpenBot only, whose PID the
+same time. An Xvfb that stops first ends SPARK before it closes its database. So the unit's
+`ExecStop` runs `openbot-hosted-server --stop`: it sends `SIGTERM` to SPARK only, whose PID the
 script writes to `$XDG_RUNTIME_DIR/openbot.pid`, and waits for it. Then it waits at most 10 s for
 the main process of the unit, so that `xvfb-run` completes its `xauth remove`. An `xauth` that the
 stop signal ended left the `~/.Xauthority-c` lock, and each later start failed after 20 to 40 s.
 The start also removes these lock files when no `xauth` of the user runs. The container does not
-need this: tini signals only OpenBot.
+need this: tini signals only SPARK.
 
 Because the driver draws no cursor, its motion styles do not apply. The renderer plays the driver's
 `adaptive` style itself (`agent-cursor-motion.ts`, a port of the driver's `trajectory.rs`): a Fitts
@@ -515,33 +515,33 @@ min-jerk glide with a gentle bow, as "Cursor motion" above says. The tap delays 
 one, so the cursor shows where an action went, from 160 ms to about 950 ms after the driver acts. The workflow builder
 cursor uses the same planner.
 
-On macOS the daemon gets `CUA_DRIVER_KEEP_DISPLAY_AWAKE=0`, and OpenBot keeps the display awake
+On macOS the daemon gets `CUA_DRIVER_KEEP_DISPLAY_AWAKE=0`, and SPARK keeps the display awake
 itself. The tap starts before the daemon, and the daemon gets the variable only when the tap listens:
-without the tap, provider calls go to the daemon directly and OpenBot cannot see them, so the
+without the tap, provider calls go to the daemon directly and SPARK cannot see them, so the
 driver's guard stays on. The driver's own guard holds `PreventUserIdleDisplaySleep` until 600 s after the last tool
 call, and `end_session` counts as a call, so the display stayed on for up to 10 minutes after the
 agent stopped, against the user's display sleep setting. The tap reports each provider tool call.
 `ComputerUseDisplayAwake` (`computer-use-display-awake.ts`) then runs `/usr/bin/caffeinate -d -w
-<OpenBot pid>`, the same assertion, from each call. It does not use Electron's `powerSaveBlocker`:
+<SPARK pid>`, the same assertion, from each call. It does not use Electron's `powerSaveBlocker`:
 Electron keeps one blocker type for the app, and `prevent-display-sleep` replaces the
 `prevent-app-suspension` blocker of Keep this computer awake. With only the display assertion and
 the display already off, macOS can idle-sleep and drop remote connections (#20518). `-w` ends the
-child when OpenBot exits. When the child ends early, the next call starts a new one. A `turn-completed` event
+child when SPARK exits. When the child ends early, the next call starts a new one. A `turn-completed` event
 without `continues` releases it when no turn runs, so the hold stays between the turns of one task, and it is always released 600 s after the last call, as the driver's
 guard was. A call outside a turn, such as background provider work, thus keeps the driver's hold
 time, and the display never stays on longer than before. The guard exists because display sleep locks the
-session, and a locked session gives Computer Use no windows and no input. OpenBot's own
+session, and a locked session gives Computer Use no windows and no input. SPARK's own
 `list_windows` reads for the highlight go to the daemon socket, not to the tap, so they take no hold.
 
-Every copy OpenBot starts gets `CUA_DRIVER_RS_TELEMETRY_ENABLED=0` and
-`CUA_DRIVER_RS_UPDATE_CHECK=0`. OpenBot ships the driver, so its vendor analytics are not something
-a user chose, and OpenBot pins the version, so a release check could only offer an update OpenBot
+Every copy SPARK starts gets `CUA_DRIVER_RS_TELEMETRY_ENABLED=0` and
+`CUA_DRIVER_RS_UPDATE_CHECK=0`. SPARK ships the driver, so its vendor analytics are not something
+a user chose, and SPARK pins the version, so a release check could only offer an update SPARK
 would refuse.
 
 The tap also hides `install_extension` and `parse_visual_regions` from the tool list (#22739). The
 driver offers them in every build, but the perception extension installs only from a catalog that
-Cua signs, and Cua publishes none. OpenBot ships no catalog, so both tools always fail, and an agent
-that saw them used a step on them. When OpenBot ships a signed catalog with the pinned driver, the
+Cua signs, and Cua publishes none. SPARK ships no catalog, so both tools always fail, and an agent
+that saw them used a step on them. When SPARK ships a signed catalog with the pinned driver, the
 two tools can show again.
 
 ## Remote desktop permission checks and live tests
@@ -679,7 +679,7 @@ only its loopback address, and cannot call the app. The app calls the page with 
   so the page gets no other way to reach the app. Moonlight's WebRTC values named "…Ms" are running
   totals in seconds, so the sheet shows the time per frame from the change between two samples. Copy
   in the sheet's header copies the shown values and Moonlight's raw values.
-  OpenBot's patch hides Moonlight's sidebar, so the app adds a key bar above the phone keyboard.
+  SPARK's patch hides Moonlight's sidebar, so the app adds a key bar above the phone keyboard.
 - Typing sends `keydown` and `keyup` of a US keyboard to the document, as the paste script does.
   Sunshine on macOS does not type text ("Unicode input not yet implemented for MacOS"), so only a
   character with no key goes through Moonlight's `sendText`, which Windows and Linux hosts type.
@@ -704,16 +704,16 @@ only its loopback address, and cannot call the app. The app calls the page with 
 
 Codex saves an “Always allow” tool decision only when the MCP server is in a file-backed
 configuration layer. A thread configuration alone does not satisfy this check. Before starting or
-resuming a thread with Computer Use, OpenBot registers `computer_use` in the Codex user
+resuming a thread with Computer Use, SPARK registers `computer_use` in the Codex user
 configuration through `config/batchWrite`. The new entry contains only a placeholder command
 (`openbot-mcp`) and `enabled = false`. The write uses the user layer's version, and an existing entry is left unchanged.
-OpenBot does not save the driver socket, environment, or credentials in that entry.
+SPARK does not save the driver socket, environment, or credentials in that entry.
 
 The thread configuration enables the running driver and supplies its current command, arguments,
 and environment. It also carries the saved per-tool settings, including `set_value.approval_mode`.
 Saved tool settings are also in the session fingerprint. When an approval changes, the next turn
 replaces a loaded provider session that holds the old policy.
-An agent with Full access does not ask: OpenBot accepts each Computer Use tool consent once and
+An agent with Full access does not ask: SPARK accepts each Computer Use tool consent once and
 saves nothing, as it does for other MCP tools. A Workspace only or Ask first agent shows the card,
 and Codex keeps "Always allow" per tool and per provider account.
 When Computer Use is off for the agent or the driver is unavailable, the thread keeps the saved
@@ -730,13 +730,13 @@ and `browser@openai-curated-remote` (the Browser connector `connector_openai_bro
 
 Every Codex session sets `plugins.<id>.enabled = false` for all of them in the thread configuration,
 also for an agent with Computer Use on. The browser part of these plugins needs a browser access host
-that only the ChatGPT desktop app gives to the sessions that it starts. In an OpenBot session, each
+that only the ChatGPT desktop app gives to the sessions that it starts. In a SPARK session, each
 browser call fails with "The browser access host is unavailable" (openai/codex#57641), also through
 `cua_repl`. Their skills can also tell the model to write a `::browser-complete{title="…"}` line, which
-only the Codex apps read. Agents use the OpenBot browser, the user's Chrome through the OpenBot
-extension, and OpenBot Computer Use (`computer_use`), which stays for an agent with the setting on.
+only the Codex apps read. Agents use the SPARK browser, the user's Chrome through the SPARK
+extension, and SPARK Computer Use (`computer_use`), which stays for an agent with the setting on.
 The thread value wins over the user's own Codex file. Codex (0.160 to 0.170) does not read
-`features.computer_use`, so OpenBot does not use it.
+`features.computer_use`, so SPARK does not use it.
 
 A loaded session keeps the plugins of its start, so the session fingerprint has the value
 `codex-computer-use-off`. A session that started with Codex's own Computer Use on is replaced once at

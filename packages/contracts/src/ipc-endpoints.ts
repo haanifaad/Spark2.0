@@ -341,6 +341,7 @@ import type {
 } from "./ipc-chat-channels";
 import type { ClaudeUserSetupSetting } from "./ipc-claude-user-setup";
 import type { ContextCompactionSizes, ContextCompactionSizeUpdate } from "./ipc-context-compaction-sizes";
+import type { ConversationExportInput, ConversationExportResult } from "./ipc-conversation-export";
 import type {
   CancelMessageLinkInput,
   ConversationFileSearchPage,
@@ -438,6 +439,10 @@ import type {
   EmailPictureResult,
   EmailPictureUpload,
   EmailSaveResult,
+  EmailScheduledList,
+  EmailScheduledRef,
+  EmailScheduleInput,
+  EmailScheduleResult,
   EmailSendInput,
   EmailSendResult,
   EmailSettings,
@@ -1041,6 +1046,7 @@ export const IPC_ENDPOINTS = {
     chatWindows: event<ChatWindowTarget[]>()("app:chat-windows"),
     openEmailWindow: request<EmailWindowTarget, void>()("app:open-email-window"),
     openDashboardWindow: request<DashboardWindowTarget, void>()("app:open-dashboard-window"),
+    exportConversation: request<ConversationExportInput, ConversationExportResult>()("app:export-conversation"),
     quitShortcutHint: event<ClientAgentSummary[] | null>()("app:quit-shortcut-hint"),
   },
   maintenance: {
@@ -2190,6 +2196,10 @@ export const IPC_ENDPOINTS = {
     suggest: scopedRequest<EmailSuggestInput, EmailSuggestResult>()("email:suggest"),
     messageLink: scopedRequest<EmailMessageLinkInput, EmailMessageLinkResult>()("email:message-link"),
     locate: scopedRequest<EmailLocateInput, EmailLocateResult>()("email:locate"),
+    listScheduled: scopedQuery<EmailScheduledList>()("email:list-scheduled"),
+    scheduleSend: scopedRequest<EmailScheduleInput, EmailScheduleResult>()("email:schedule-send"),
+    cancelScheduled: scopedRequest<EmailScheduledRef, EmailSaveResult>()("email:cancel-scheduled"),
+    sendScheduledNow: scopedRequest<EmailScheduledRef, EmailSendResult>()("email:send-scheduled-now"),
   },
   routineResults: {
     options: scopedQuery<RoutineResultConnectionOption[], "required">()("routine-results:options"),

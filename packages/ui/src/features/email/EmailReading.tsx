@@ -893,6 +893,53 @@ function ReplyBox(props: { view: EmailViewState; item: EmailListItem; messages: 
         );
         view.clearReply(key);
       }}
+      onScheduleSend={
+        view.model.canSchedule
+          ? (draft, sendAt, restore) => {
+              const savedText = lastText;
+              const savedCc = lastCc;
+              const savedBcc = lastBcc;
+              lastText = "";
+              const reply = untrack(target);
+              view.model.scheduleSend(
+                {
+                  accountId,
+                  from: untrack(from),
+                  to: [reply.to.address],
+                  cc: draft.cc,
+                  ...(draft.bcc.length > 0 ? { bcc: draft.bcc } : {}),
+                  subject: reply.subject,
+                  text: draft.text,
+                  replyTo: reply.replyTo,
+                  attachments: draft.attachments.map((file) => file.id),
+                  ...(draft.template ? { template: draft.template.style } : {}),
+                  ...(draft.signature ? { signature: draft.signature } : {}),
+                  sendAt,
+                },
+                () => {
+                  restore();
+                  const text = draft.text || savedText;
+                  const cc = draft.cc.length > 0 ? draft.cc : savedCc;
+                  const bcc = draft.bcc.length > 0 ? draft.bcc : savedBcc;
+                  const newerFiles = view.state.replyFiles[key] ?? [];
+                  lastText = text;
+                  lastCc = cc;
+                  lastBcc = bcc;
+                  view.setReply(key, text);
+                  view.setReplyFiles(
+                    key,
+                    restoredDraftList(draft.attachments, newerFiles, (file) => file.id),
+                  );
+                  view.setReplyCc(key, cc);
+                  view.setReplyBcc(key, bcc);
+                  if (view.data.selectedKey !== key) view.select(key);
+                },
+                key,
+              );
+              view.clearReply(key);
+            }
+          : undefined
+      }
     />
   );
 }
@@ -998,6 +1045,32 @@ function DraftEditor(props: { view: EmailViewState; item: EmailListItem; message
         );
         view.select(null);
       }}
+      onScheduleSend={
+        view.model.canSchedule
+          ? (draft, sendAt) => {
+              const sender = untrack(from);
+              view.model.scheduleSend(
+                {
+                  accountId,
+                  from: sender,
+                  to: draft.to,
+                  cc: draft.cc,
+                  ...(draft.bcc.length > 0 ? { bcc: draft.bcc } : {}),
+                  subject: draft.subject,
+                  text: draft.text,
+                  replyTo: null,
+                  attachments: draft.attachments.map((file) => file.id),
+                  ...(draft.template ? { template: draft.template.style } : {}),
+                  ...(draft.signature ? { signature: draft.signature } : {}),
+                  sendAt,
+                },
+                () => view.openDraft({ accountId, from: sender, ...draft, draft: key }),
+                key,
+              );
+              view.select(null);
+            }
+          : undefined
+      }
       onDiscard={() => {
         view.model.discardDraft(key);
         view.select(null);

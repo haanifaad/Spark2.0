@@ -2639,3 +2639,120 @@
   color: var(--spark-text-muted);
   text-align: center;
 }
+
+.ui-action-menu.email-schedule-menu {
+  min-width: 240px;
+}
+
+.email-schedule-dialog {
+  width: min(380px, calc(100vw - 32px));
+}
+
+.email-schedule-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spark-space-3);
+}
+
+.email-schedule-dialog-title {
+  margin: 0;
+  font-size: var(--spark-text-base);
+  font-weight: var(--spark-weight-semibold);
+  color: var(--spark-text-primary);
+}
+
+.email-schedule-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spark-space-2);
+}
+
+.email-schedule-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spark-space-1);
+  font-size: var(--spark-text-xs);
+  color: var(--spark-text-secondary);
+}
+
+.email-schedule-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spark-space-2);
+  margin-top: var(--spark-space-1);
+}
+
+.email-scheduled-failed {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--spark-radius-xs);
+  background: oklch(0.62 0.2 25 / 0.16);
+  color: var(--spark-danger-text, oklch(0.76 0.15 25));
+  font-size: var(--email-text-tiny);
+  font-weight: var(--spark-weight-medium);
+  line-height: 16px;
+}
+
+.email-scheduled-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spark-space-3);
+  padding-bottom: var(--spark-space-4);
+  border-bottom: 1px solid var(--spark-border);
+}
+
+.email-scheduled-meta {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: var(--spark-space-1-5);
+}
+
+.email-scheduled-subject {
+  margin: 0;
+  font-size: var(--spark-text-lg);
+  font-weight: var(--spark-weight-semibold);
+  color: var(--spark-text-primary);
+}
+
+.email-scheduled-time {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spark-space-1-5);
+  margin: 0;
+  font-size: var(--spark-text-sm);
+  color: var(--spark-text-secondary);
+}
+
+.email-scheduled-time > svg {
+  width: var(--spark-icon-sm);
+  height: var(--spark-icon-sm);
+}
+
+.email-scheduled-people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spark-space-0-5);
+  margin: var(--spark-space-1) 0 0;
+  font-size: var(--spark-text-xs);
+  color: var(--spark-text-muted);
+}
+
+.email-scheduled-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spark-space-2);
+}
+
+.email-scheduled-body {
+  margin-top: var(--spark-space-4);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: var(--spark-text-md);
+  line-height: 1.6;
+  color: var(--spark-text-primary);
+}

@@ -1,6 +1,8 @@
 {
   "name": "@spark/site-router",
   "version": "0.0.0",
+  "description": "SPARK Cloudflare Worker serving read-only hosted agent pages",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "dependencies": {

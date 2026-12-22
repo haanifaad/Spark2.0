@@ -6,6 +6,7 @@ import {
   Button,
   CheckCheck,
   ChevronRight,
+  Clock3,
   ConfirmDialog,
   DropdownMenu,
   FilePen,
@@ -566,10 +567,11 @@ const PLACE_ICONS: Record<EmailSystemPlace, () => JSX.Element> = {
   starred: () => <Star aria-hidden="true" />,
   drafts: () => <FilePen aria-hidden="true" />,
   sent: () => <Send aria-hidden="true" />,
+  scheduled: () => <Clock3 aria-hidden="true" />,
   archive: () => <Archive aria-hidden="true" />,
 };
 
-const SIDE_PLACES: EmailSystemPlace[] = ["inbox", "unread", "starred", "drafts", "sent", "archive"];
+const SIDE_PLACES: EmailSystemPlace[] = ["inbox", "unread", "starred", "drafts", "sent", "scheduled", "archive"];
 
 const READABLE_PLACES: ReadonlySet<EmailSystemPlace> = new Set(["inbox", "unread"]);
 
@@ -611,9 +613,13 @@ export function EmailSide(props: {
   const view = props.view;
   const countOf = (place: EmailSystemPlace) => {
     if (place === "drafts") return view.draftCount();
+    if (place === "scheduled") return view.scheduledCount();
     return place === "inbox" || place === "unread" ? view.inboxUnread() : undefined;
   };
-  const sidePlaces = () => SIDE_PLACES.filter((place) => place !== "drafts" || view.model.drafts);
+  const sidePlaces = () =>
+    SIDE_PLACES.filter(
+      (place) => (place !== "drafts" || view.model.drafts) && (place !== "scheduled" || view.model.canSchedule),
+    );
   const [rulesOpen, setRulesOpen] = createSignal(false);
   return (
     <nav id="email-side" class="email-side" aria-label={t("email.side.label")}>

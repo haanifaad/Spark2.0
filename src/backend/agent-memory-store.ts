@@ -2,11 +2,15 @@ import { randomUUID } from "node:crypto";
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@spark/contracts/agent-memory-context";
 import {
   type AgentMemory,
+  type AgentMemoryExportFormat,
+  type AgentMemoryRecallReason,
   type AgentMemorySelection,
   type AgentMemorySelectionChange,
   type AgentMemorySelectionState,
+  type AgentMemoryTurnRecall,
   type ArchivedAgentMemory,
   DEFAULT_AGENT_MEMORY_LIMIT,
+  MEMORY_RECALL_REASONS,
   type MemoryEntry,
 } from "@spark/contracts/ipc";
 import type { DynamicRecord } from "@spark/contracts/runtime-values";
@@ -123,8 +127,8 @@ export class AgentMemoryStore extends MemoryStore {
     return memory && { ...memory, agentId };
   }
 
-  override createManual(agentId: string, text: string): AgentMemory {
-    return { ...super.createManual(agentId, text), agentId };
+  override createManual(agentId: string, text: string, site?: string | null): AgentMemory {
+    return { ...super.createManual(agentId, text, site), agentId };
   }
 
   override duplicate(sourceAgentId: string, targetAgentId: string): AgentMemory[] {
@@ -307,8 +311,8 @@ export class AgentMemoryStore extends MemoryStore {
       ).run(memoryId);
   }
 
-  override updateManual(agentId: string, memoryId: string, text: string): AgentMemory {
-    return { ...super.updateManual(agentId, memoryId, text), agentId };
+  override updateManual(agentId: string, memoryId: string, text: string, site?: string | null): AgentMemory {
+    return { ...super.updateManual(agentId, memoryId, text, site), agentId };
   }
 
   saveAutomatic(input: SaveAutomaticMemoryInput): AgentMemory | null {
@@ -642,4 +646,74 @@ export class AgentMemoryStore extends MemoryStore {
       });
     }
   }
+
+  recordTurnRecalls(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    entries: readonly { memoryId: string; reason: AgentMemoryRecallReason; bytes: number }[],
+  ): void {
+    if (entries.length === 0) return;
+    const now = new Date().toISOString();
+    const stmt = cachedStatement(
+      this.database.connection,
+      `INSERT INTO agent_memory_turn_recalls (turn_id, thread_id, agent_id, memory_id, reason, bytes, recorded_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(turn_id, memory_id) DO UPDATE SET
+         reason = excluded.reason,
+         bytes = excluded.bytes,
+         recorded_at = excluded.recorded_at`,
+    );
+    this.withMemoryTransaction(() => {
+      for (const entry of entries) {
+        stmt.run(turnId, threadId, agentId, entry.memoryId, entry.reason, Math.max(0, entry.bytes), now);
+      }
+    });
+  }
+
+  listTurnRecalls(agentId: string, threadId: string, turnId: string): AgentMemoryTurnRecall[] {
+    const owner = databaseRow(
+      cachedStatement(this.database.connection, "SELECT agent_id FROM projection_threads WHERE thread_id = ?").get(
+        threadId,
+      ),
+    );
+    if (!owner || requiredStringColumn(owner, "agent_id") !== agentId) return [];
+    return databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT r.turn_id, r.thread_id, r.agent_id, r.memory_id, r.reason, r.bytes, r.recorded_at, m.text
+           FROM agent_memory_turn_recalls r
+           LEFT JOIN projection_agent_memories m ON m.memory_id = r.memory_id AND m.agent_id = r.agent_id
+          WHERE r.agent_id = ? AND r.thread_id = ? AND r.turn_id = ?
+          ORDER BY r.reason, r.recorded_at, r.memory_id`,
+      ).all(agentId, threadId, turnId),
+    ).map((row) => {
+      const reason = requiredStringColumn(row, "reason");
+      const validReason: AgentMemoryRecallReason = MEMORY_RECALL_REASONS.includes(reason as AgentMemoryRecallReason)
+        ? (reason as AgentMemoryRecallReason)
+        : "search-match";
+      return {
+        turnId: requiredStringColumn(row, "turn_id"),
+        threadId: requiredStringColumn(row, "thread_id"),
+        agentId: requiredStringColumn(row, "agent_id"),
+        memoryId: requiredStringColumn(row, "memory_id"),
+        reason: validReason,
+        bytes: requiredNumberColumn(row, "bytes"),
+        recordedAt: requiredStringColumn(row, "recorded_at"),
+        text: typeof row.text === "string" ? row.text : null,
+      };
+    });
+  }
+}
+
+export function formatMemoriesExport(memories: readonly MemoryEntry[], format: AgentMemoryExportFormat): string {
+  if (format === "markdown") {
+    return memories
+      .map((memory) => {
+        const meta = [memory.origin, memory.site, memory.updatedAt].filter(Boolean).join(" · ");
+        return `- ${memory.text}\n  _${meta}_`;
+      })
+      .join("\n");
+  }
+  return JSON.stringify(memories, null, 2);
 }

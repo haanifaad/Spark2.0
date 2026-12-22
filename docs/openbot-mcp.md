@@ -1,4 +1,4 @@
-# Connect an app or another OpenBot host
+# Connect an app or another SPARK host
 
 The MCP server is off by default. The host that owns the data runs the tools. Update both
 the app and the host to manage incoming access on a joined server.
@@ -8,7 +8,7 @@ A connection can use each agent that is not hidden, also an agent with **Full ac
 **Computer Use** or extra folders. For less risk, give the client a dedicated agent with
 **Workspace only** selected, no extra folders and **Computer Use** off. Workspace access limits writes. The provider can still read files,
 run commands and use the network. Keep private data away from the agent. Use a separate
-OS account or host when you need isolation. An app that can already read your OpenBot
+OS account or host when you need isolation. An app that can already read your SPARK
 profile can also read local credentials.
 
 ## Use Server Settings
@@ -75,7 +75,7 @@ grant, select **Delegate work to one more server**, one enabled `peer-…` conne
 specialist's exact `agent-…` ID under resource IDs. Get that ID from the peer's `list_agents`.
 Give the outgoing connection its own limits on the specialist's host.
 
-For an incoming task the OpenBot tool router normally refuses calls to other tools. This
+For an incoming task the SPARK tool router normally refuses calls to other tools. This
 option lets the agent list the selected specialist and send one text assignment per task
 message. A retry uses the same ID. The router waits up to 20 seconds for the reply. A
 delegated task cannot use this route to delegate again.
@@ -98,7 +98,7 @@ When one account owns two or more servers, the owner or an admin of those server
 
 1. Open the agent's workspace. The folder name under `~/OpenBot/Agents/` is the agent ID.
    Use the ID, including `agent-`, even if you have renamed the agent.
-2. Run the following command as the user who runs OpenBot. Use Node 18 or later. Replace
+2. Run the following command as the user who runs SPARK. Use Node 18 or later. Replace
    `agent-EXAMPLE` with that ID. You can give more IDs after the first.
 
    ```sh
@@ -113,13 +113,13 @@ When one account owns two or more servers, the owner or an admin of those server
    `/Applications/OpenBot.app/Contents/Resources/cli/openbot-mcp.mjs`.
    On Linux and Windows use `resources/cli/openbot-mcp.mjs` in the installation.
    Give each client a different name. Use up to 48 letters, digits or hyphens.
-3. Restart the receiving OpenBot after the first grant. Copy the printed stdio configuration
+3. Restart the receiving SPARK after the first grant. Copy the printed stdio configuration
    into the client. If the client has separate command and argument fields, use the values
    from the configuration. The command keeps the token out of the configuration.
 4. Ask the client to call `list_agents`. Check the returned names before you start work.
    If the list is empty, check the IDs, profile and visibility.
 
-The helper uses the `mcp` directory in the OpenBot profile. This is
+The helper uses the `mcp` directory in the SPARK profile. This is
 `~/Library/Application Support/OpenBot/mcp` on macOS, `%APPDATA%\OpenBot\mcp` on Windows
 and `$XDG_CONFIG_HOME/OpenBot/mcp` (usually `~/.config/OpenBot/mcp`) on Linux. For a custom
 profile, set `OPENBOT_MCP_DIR` to its absolute `mcp` directory when you run the helper.
@@ -128,12 +128,12 @@ profile, set `OPENBOT_MCP_DIR` to its absolute `mcp` directory when you run the 
 
 On the receiving host B, create a grant named `peer-a` for the agent you want to share.
 On the sending host A, add a custom MCP server named `review-team` and restrict it to the
-agents that need it. OpenBot reserves the name `openbot` for its built-in tools.
+agents that need it. SPARK reserves the name `openbot` for its built-in tools.
 
 - **Same computer.** Use the stdio command and arguments from B's grant.
 - **Two computers.** If the hosts already have a trusted SSH connection, use a dedicated
   SSH key on A. Restrict its use on B to the fixed command
-  `node /absolute/path/to/openbot-mcp.mjs serve peer-a` as B's OpenBot user. Disable
+  `node /absolute/path/to/openbot-mcp.mjs serve peer-a` as B's SPARK user. Disable
   forwarding and interactive access for this key. Verify B's host key. On A use the stdio
   command `ssh` and arguments `-T`, `-o`, `BatchMode=yes`, and the configured SSH host alias.
   The remote command must write only MCP messages to stdout. B keeps its token.
@@ -171,7 +171,7 @@ Named tools use `ask_<name>_<hash>` and accept the same message fields as `start
 
 Keep each `taskRef` and `receipt`. Call `wait_for_task` with an MCP progress token to receive a
 progress notification and the result. Repeat the wait if the state is still `queued`,
-`starting` or `running`. For `waiting_for_person`, open the task in OpenBot. The final states
+`starting` or `running`. For `waiting_for_person`, open the task in SPARK. The final states
 are `completed`, `interrupted`, `cancelled` and `failed`. Closing the client leaves work running.
 
 Use a new request ID for each message. On a lost reply, retry with the same ID, target and
@@ -180,7 +180,7 @@ a request ID. The host saves request fingerprints and task receipts across resta
 returns `outcome_unknown`, check the history before starting new work. A completed change
 can return `alreadyApplied` on retry.
 A different grant cannot recover your receipts. Do not retry control actions after new work
-starts. They act on the whole task, including messages a person added in OpenBot.
+starts. They act on the whole task, including messages a person added in SPARK.
 
 ## Revoke access
 
@@ -188,7 +188,7 @@ starts. They act on the whole task, including messages a person added in OpenBot
 node resources/cli/openbot-mcp.mjs revoke editor
 ```
 
-Revocation blocks subsequent calls and queued starts. Stop active work in OpenBot.
+Revocation blocks subsequent calls and queued starts. Stop active work in SPARK.
 Keys created in Settings or with the CLI do not expire. Revoke before reusing a name.
 The default limit is 30 new task messages per rolling hour. The host counts retained deliveries
 after a restart.
@@ -196,6 +196,6 @@ A USD limit checks estimated task cost before the next submission. With this lim
 task message runs at a time. An unknown cost blocks another start. A running turn can exceed
 the estimate. Task limits do not cap separate workflows, routines, channel actions or charges
 on a peer. Check these costs before giving the client access. To disable the listener completely, revoke the grants, move `mcp/port` out of the
-profile and restart OpenBot.
+profile and restart SPARK.
 
 See the [design proposal](architecture/openbot-mcp.md) for future work.

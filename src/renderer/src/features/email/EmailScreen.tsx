@@ -5,7 +5,12 @@ import { createEffect, untrack } from "solid-js";
 import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { createEmailController } from "./email-controller";
-import { emailThreadRequest, takeEmailThreadRequest } from "./email-link-requests";
+import {
+  emailComposeRequest,
+  emailThreadRequest,
+  takeEmailComposeRequest,
+  takeEmailThreadRequest,
+} from "./email-link-requests";
 import type { EmailFeatures, EmailHost, EmailLinkTarget } from "./email-port";
 import { createEmailVoice } from "./email-voice";
 import { senderPictures } from "./sender-pictures";
@@ -65,6 +70,7 @@ export function EmailScreen(props: {
       });
     },
   );
+  const pendingCompose = () => (model.data.overview === null ? null : emailComposeRequest(props.serverId));
   return (
     <div class="email-window-page">
       <EmailView
@@ -73,6 +79,11 @@ export function EmailScreen(props: {
         sendShortcut={props.sendShortcut}
         senderPictures={pictures}
         onOpenWindow={props.onOpenWindow}
+        composePrefill={pendingCompose()}
+        onComposePrefillHandled={() => {
+          const request = pendingCompose();
+          if (request) takeEmailComposeRequest(request);
+        }}
       />
     </div>
   );

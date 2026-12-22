@@ -21,6 +21,7 @@ import {
 import { sourceText } from "@spark/i18n/source";
 import { createOpenBotLogger } from "@spark/logging";
 import { Effect, Exit, Scope, Semaphore } from "effect";
+import type { SpeechModelFile } from "@spark/contracts/speech-models";
 import type { SpeechPreferenceStore } from "./speech-preference-store";
 import { savedKeyError, type VoiceApiKeyStore } from "./voice-api-key-store";
 import { type SpeechFetch, speakInCloud } from "./voice-cloud-speech";
@@ -67,6 +68,7 @@ interface VoiceSpeechServiceOptions {
   apiKeys: { elevenlabs: VoiceApiKeyStore; xai: VoiceApiKeyStore };
   fetch?: SpeechFetch;
   modelFetch?: SpeechFetch;
+  modelFiles?: readonly SpeechModelFile[];
 }
 
 class HostFailure extends Error {
@@ -111,6 +113,7 @@ export class VoiceSpeechService extends EventEmitter<VoiceSpeechEvents> {
     this.#model = new VoiceModelService({
       modelId: SPEECH_MODEL_ID,
       directory: options.modelDirectory,
+      ...(options.modelFiles === undefined ? {} : { files: options.modelFiles }),
       ...(modelFetch === undefined ? {} : { fetch: modelFetch }),
     });
     this.#model.on("status", (status) => {

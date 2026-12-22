@@ -5,6 +5,7 @@ import type {
   NotificationDevice,
   NotificationException,
   NotificationKind,
+  NotificationQuietHours,
   NotificationRuleLevel,
   NotificationRules,
   NotificationScope,
@@ -117,7 +118,68 @@ export function otherMembersAgentMuted(rules: NotificationRules, agentId: string
   );
 }
 
-export function notificationAllowed(
+const DAY_MINUTES = 24 * 60;
+
+export const DEFAULT_NOTIFICATION_QUIET_HOURS: NotificationQuietHours = {
+  enabled: false,
+  startMinute: 22 * 60,
+  endMinute: 7 * 60,
+  allowUrgent: true,
+};
+
+function minutesInTimeZone(now: number, timeZone?: string): number {
+  const date = new Date(now);
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        hourCycle: "h23",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone,
+      }).formatToParts(date);
+      const hour = Number(parts.find((part) => part.type === "hour")?.value);
+      const minute = Number(parts.find((part) => part.type === "minute")?.value);
+      if (Number.isInteger(hour) && Number.isInteger(minute) && hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
+        return hour * 60 + minute;
+    } catch {}
+  }
+  return date.getHours() * 60 + date.getMinutes();
+}
+
+export function isWithinQuietHours(quietHours: NotificationQuietHours | undefined, now = Date.now()): boolean {
+  if (!quietHours?.enabled) return false;
+  const { startMinute, endMinute, timeZone } = quietHours;
+  if (startMinute === endMinute) return false;
+  const current = minutesInTimeZone(now, timeZone);
+  return startMinute < endMinute
+    ? current >= startMinute && current < endMinute
+    : current >= startMinute || current < endMinute;
+}
+
+export function quietHoursEndDelayMs(quietHours: NotificationQuietHours | undefined, now = Date.now()): number | null {
+  if (!quietHours?.enabled || !isWithinQuietHours(quietHours, now)) return null;
+  const current = minutesInTimeZone(now, quietHours.timeZone);
+  const diffMinutes = (quietHours.endMinute - current + DAY_MINUTES) % DAY_MINUTES || DAY_MINUTES;
+  const secondsOffsetMs = new Date(now).getSeconds() * 1_000 + new Date(now).getMilliseconds();
+  return Math.max(1_000, diffMinutes * 60_000 - secondsOffsetMs + 1_000);
+}
+
+export function isUrgentNotificationKind(kind: NotificationKind): boolean {
+  return NEEDS_ME_NOTIFICATION_KINDS.includes(kind);
+}
+
+export function notificationQuietHoursSuppresses(
+  rules: Pick<NotificationRules, "defaults">,
+  kind: NotificationKind,
+  now = Date.now(),
+): boolean {
+  const quiet = rules.defaults.quietHours;
+  if (!isWithinQuietHours(quiet, now)) return false;
+  if (quiet?.allowUrgent && isUrgentNotificationKind(kind)) return false;
+  return true;
+}
+
+function notificationAllowedWithoutQuietHours(
   rules: NotificationRules,
   target: NotificationTarget,
   device: NotificationDevice,
@@ -132,6 +194,16 @@ export function notificationAllowed(
   )
     return false;
   return effectiveNotificationKinds(rules, target).includes(target.kind);
+}
+
+export function notificationAllowed(
+  rules: NotificationRules,
+  target: NotificationTarget,
+  device: NotificationDevice,
+  now: number,
+): boolean {
+  if (!notificationAllowedWithoutQuietHours(rules, target, device, now)) return false;
+  return !notificationQuietHoursSuppresses(rules, target.kind, now);
 }
 
 export function notificationRulesAllowMutableKind(
@@ -158,6 +230,37 @@ export function notificationRulesAllow(
   if (!hiddenAgent || target.agentId === null) return true;
   const own = findNotificationException(rules, "agent", target.agentId);
   return (own !== undefined && own.level !== "default") || NEEDS_ME_NOTIFICATION_KINDS.includes(target.kind);
+}
+
+export function notificationSuppressedByQuietHours(
+  rules: NotificationRules,
+  target: NotificationTarget,
+  device: NotificationDevice,
+  now: number,
+  hiddenAgent = false,
+): boolean {
+  if (!notificationQuietHoursSuppresses(rules, target.kind, now)) return false;
+  if (notificationRulesAllow(rules, target, device, now, hiddenAgent)) return false;
+  const withoutQuiet: NotificationRules = {
+    ...rules,
+    defaults: { ...rules.defaults, quietHours: undefined },
+  };
+  return notificationRulesAllow(withoutQuiet, target, device, now, hiddenAgent);
+}
+
+export function notificationMutableKindSuppressedByQuietHours(
+  rules: NotificationRules,
+  agentId: string | null,
+  device: NotificationDevice,
+  now: number,
+): boolean {
+  if (!isWithinQuietHours(rules.defaults.quietHours, now)) return false;
+  if (notificationRulesAllowMutableKind(rules, agentId, device, now)) return false;
+  const withoutQuiet: NotificationRules = {
+    ...rules,
+    defaults: { ...rules.defaults, quietHours: undefined },
+  };
+  return notificationRulesAllowMutableKind(withoutQuiet, agentId, device, now);
 }
 
 function legacyLevelOf(exception: NotificationException): ServerNotificationLevel | null {
@@ -228,6 +331,7 @@ export function newestNotificationDefaults(
 export interface NotificationDefaultsSource {
   defaults: NotificationDefaults | null | undefined;
   keepsOnlyMyAgents: boolean;
+  keepsQuietHours?: boolean;
 }
 
 export function newestNotificationDefaultsOf(
@@ -235,11 +339,33 @@ export function newestNotificationDefaultsOf(
 ): NotificationDefaults | null {
   const newest = newestNotificationDefaults(sources.map((source) => source.defaults));
   if (!newest) return null;
-  const { onlyMyAgents: _newestOnlyMyAgents, ...shared } = newest;
+  const { onlyMyAgents: _newestOnlyMyAgents, quietHours: _newestQuietHours, ...shared } = newest;
   const keeping = newestNotificationDefaults(
     sources.filter((source) => source.keepsOnlyMyAgents).map((source) => source.defaults),
   );
-  return keeping?.onlyMyAgents ? { ...shared, onlyMyAgents: true } : shared;
+  const keepingQuiet = newestNotificationDefaults(
+    sources.filter((source) => source.keepsQuietHours === true).map((source) => source.defaults),
+  );
+  return {
+    ...shared,
+    ...(keeping?.onlyMyAgents ? { onlyMyAgents: true } : {}),
+    ...(keepingQuiet?.quietHours ? { quietHours: keepingQuiet.quietHours } : {}),
+  };
+}
+
+export function sameNotificationQuietHours(
+  left: NotificationQuietHours | undefined,
+  right: NotificationQuietHours | undefined,
+): boolean {
+  if (!left && !right) return true;
+  if (!left || !right) return left?.enabled !== true && right?.enabled !== true;
+  return (
+    left.enabled === right.enabled &&
+    left.startMinute === right.startMinute &&
+    left.endMinute === right.endMinute &&
+    left.allowUrgent === right.allowUrgent &&
+    (left.timeZone ?? "") === (right.timeZone ?? "")
+  );
 }
 
 export function showsOnlyMyAgents(rules: NotificationRules | null | undefined): boolean {

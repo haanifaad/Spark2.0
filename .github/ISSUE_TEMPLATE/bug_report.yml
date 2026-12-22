@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem that you can reproduce in OpenBot.
+description: Report a problem that you can reproduce in SPARK.
 title: "[Bug]: "
 labels: [bug, needs-triage]
 body:

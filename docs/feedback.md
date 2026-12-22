@@ -2,10 +2,10 @@
 
 An agent can offer a report in a user chat. Each public issue or comment needs approval.
 A tool failure, delayed delivery or sign-in request alone does not establish a bug.
-The agent checks for a fault in OpenBot or its recovery. It must not repeat a payment,
+The agent checks for a fault in SPARK or its recovery. It must not repeat a payment,
 write or send to reproduce a fault. A single crash or risk of lost work can be sufficient.
 
-OpenBot checks recent chat activity. It can identify repeated tool errors, a later successful
+SPARK checks recent chat activity. It can identify repeated tool errors, a later successful
 call, delivery failures, messages in the queue for at least 10 minutes and repeated reply
 failures. These observations cannot detect every missing recording, lost message or provider
 fault. They do not start a background model session.
@@ -45,7 +45,7 @@ problem twice, record two occurrences. Only give an attempt total when the user 
 direct observation establishes it.
 
 For a false positive estimate, review a random sample from each week. Classify each report
-as a confirmed OpenBot fault, a confirmed external or expected result, or unresolved.
+as a confirmed SPARK fault, a confirmed external or expected result, or unresolved.
 Record duplicates separately. A duplicate can describe a real fault. A timeout is inconclusive.
 Report the sample size and unresolved count with the estimate. To check for missed faults,
 also replay known failures and compare with reports that users filed themselves.

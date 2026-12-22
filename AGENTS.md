@@ -39,7 +39,7 @@ and state which default you set aside. Do not argue by citing this file.
   Exception: an agent's chat-app post (`redactPostText`) masks known key formats and a saved secret
   only as a whole token, not inside a word, an email address or a domain, and not labeled passwords
   that are not saved. Decided by the developer on 2026-11-22. The agent's instruction file, when
-  OpenBot sends it to the model, uses the same rule. Decided by the developer on 2026-11-26. The reply
+  SPARK sends it to the model, uses the same rule. Decided by the developer on 2026-11-26. The reply
   and thinking text of a Pi agent in the chat also uses it. Decided by the developer on 2026-11-26. The
   reply and thinking text of every other agent in the chat also uses it. Decided by the developer on
   2026-12-05. The reply and thinking text of an agent in the chat does not mask a saved app server
@@ -59,7 +59,7 @@ adding a module or moving ownership between workspaces.
 ## Product constraints
 
 - Workspaces, conversations, attachments, browser data, and team data stay on the computer that
-  runs OpenBot. Providers, visited pages, and plugins can use the network. Exception: a signed-in
+  runs SPARK. Providers, visited pages, and plugins can use the network. Exception: a signed-in
   phone keeps an encrypted, read-only copy of the agents, sections, recent chats, channels and drawer
   values of its servers (`apps/mobile/src/features/workspace/model/workspace-cache.ts`). The copy stays
   on that phone, the host stays the source of truth, and sign-out, session expiry and server removal delete it.
@@ -118,7 +118,7 @@ adding a module or moving ownership between workspaces.
 - Cloudflare holds accounts, avatars, host configuration, memberships, invitations, and logical
   sessions; it does not hold chats, files, or commands. It also holds the signed JavaScript bundles
   of mobile over-the-air updates (`apps/mobile-updates`), which are public code and have no user data.
-  Exception: a workflow step with an OpenBot credits model sends its prompt and input pictures through
+  Exception: a workflow step with a SPARK credits model sends its prompt and input pictures through
   the account service (`/v1/media/*`) and the private media gateway Worker (`openbot-media-gateway`,
   service binding `MEDIA_GATEWAY`) to the media generation processor, and the result file comes back
   the same way. Both pass them through in transit only: they do not store or log them, and the
@@ -142,7 +142,7 @@ adding a module or moving ownership between workspaces.
 
 ## Joined servers
 
-Many users run OpenBot only on a joined server: a VPS, a hosted server, or another member's computer.
+Many users run SPARK only on a joined server: a VPS, a hosted server, or another member's computer.
 A feature for agents, chats, channels, routines or server settings must work there as it does on
 this computer. Make it local only when it needs this computer itself: its files and folders, its
 windows, its OS dialogs or its native notifications.
@@ -316,7 +316,7 @@ State which surfaces a change touches. Check all affected consumers and reverse 
   `DOTENV_PRIVATE_KEY_DEV`. Every encrypted env file, `remote/.env.production` included, uses one of
   them. Never make a new key pair. Pass `-fk` with the root `.env.keys` so Dotenvx does not make one.
 - For direct Cloudflare changes, `apps/auth-api/.env.production` holds `CLOUDFLARE_API_TOKEN`
-  (write access to all resources in the OpenBot account) and `CLOUDFLARE_ACCOUNT_ID`. Load them
+  (write access to all resources in the SPARK account) and `CLOUDFLARE_ACCOUNT_ID`. Load them
   with `bunx dotenvx run -f apps/auth-api/.env.production -fk <root>/.env.keys -- <command>`. A worktree
   has no `.env.keys`; use the one in the main checkout. Never print the token: do not use
   `dotenvx get` or `echo`. Ask before a change that deletes data or affects production users.
@@ -330,8 +330,8 @@ State which surfaces a change touches. Check all affected consumers and reverse 
   (an `agent-api` partner key for the production Agent API, `https://api.agentsonintents.com`; the
   demo API refuses it) and `NEAR_TEST_WALLET_OWNER_KEY` (the P-256 key of the passkey that owns the
   test wallets). Load them the same way as `INCEPTION_API_KEY`, and never print them. The partner key
-  holds no funds; each wallet holds its own. The test funds stay in the wallet "OpenBot mainnet test
-  wallet" (`NEAR_TEST_WALLET_ACCOUNT`). Send test payments to "OpenBot mainnet test recipient"
+  holds no funds; each wallet holds its own. The test funds stay in the wallet "SPARK mainnet test
+  wallet" (`NEAR_TEST_WALLET_ACCOUNT`). Send test payments to "SPARK mainnet test recipient"
   (`NEAR_TEST_RECIPIENT_ACCOUNT`); move them back after the test. Both wallets have the test key as
   owner and need its vote for each payment. It is a shared test wallet: each person or agent with the
   dev key controls its funds. Keep only a few dollars in it.
@@ -347,7 +347,7 @@ State which surfaces a change touches. Check all affected consumers and reverse 
   Its X account uses the same email and password. A Google sign-in from a new browser gets a phone
   check that only the developer can do. To skip it, load the saved session into a new browser
   context (Playwright `storageState`) from `~/.config/openbot/test-google-account.storage.json` on
-  the developer's Mac. For the OpenBot browser, open a tab over CDP and set the same cookies with
+  the developer's Mac. For the SPARK browser, open a tab over CDP and set the same cookies with
   `Network.setCookies` on that tab: agents share that session. If that session has expired, ask the
   developer to do the phone check, then save the session again.
 

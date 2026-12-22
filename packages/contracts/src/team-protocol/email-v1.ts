@@ -23,6 +23,10 @@ import {
   isEmailPictureResult,
   isEmailPictureUpload,
   isEmailSaveResult,
+  isEmailScheduledList,
+  isEmailScheduledRef,
+  isEmailScheduleInput,
+  isEmailScheduleResult,
   isEmailSendInput,
   isEmailSendResult,
   isEmailSettings,
@@ -62,6 +66,7 @@ export const EMAIL_MULTI_ACCOUNT_CAPABILITY = "email-multi-account-v1";
 
 export const EMAIL_BCC_CAPABILITY = "email-bcc-v1";
 export const EMAIL_LINKS_CAPABILITY = "email-links-v1";
+export const EMAIL_SCHEDULED_CAPABILITY = "email-scheduled-v1";
 
 export const EMAIL_ROUTES = {
   settings: "/v1/email/settings",
@@ -99,6 +104,13 @@ export const EMAIL_SIGNATURE_CARD_ROUTES = {
 export const EMAIL_LINK_ROUTES = {
   messageLink: "/v1/email/message-link",
   locate: "/v1/email/locate",
+} as const;
+
+export const EMAIL_SCHEDULED_ROUTES = {
+  list: "/v1/email/scheduled",
+  schedule: "/v1/email/schedule-send",
+  cancel: "/v1/email/cancel-scheduled",
+  sendNow: "/v1/email/send-scheduled-now",
 } as const;
 
 export const EMAIL_ADMIN_ROUTES: ReadonlySet<string> = new Set([
@@ -215,5 +227,18 @@ export const EMAIL_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [
     EMAIL_LINK_ROUTES.locate,
     adminRoute(guarded(isEmailLocateInput, "link"), guarded(isEmailLocateResult, "locate result")),
+  ],
+  [EMAIL_SCHEDULED_ROUTES.list, adminRoute(empty, guarded(isEmailScheduledList, "scheduled list"))],
+  [
+    EMAIL_SCHEDULED_ROUTES.schedule,
+    adminRoute(guarded(isEmailScheduleInput, "scheduled message"), guarded(isEmailScheduleResult, "schedule result")),
+  ],
+  [
+    EMAIL_SCHEDULED_ROUTES.cancel,
+    adminRoute(guarded(isEmailScheduledRef, "scheduled message"), guarded(isEmailSaveResult, "cancel scheduled result")),
+  ],
+  [
+    EMAIL_SCHEDULED_ROUTES.sendNow,
+    adminRoute(guarded(isEmailScheduledRef, "scheduled message"), guarded(isEmailSendResult, "send scheduled result")),
   ],
 ]);

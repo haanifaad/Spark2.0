@@ -44,8 +44,11 @@ import {
 } from "@spark/team-client/live-activity-seal";
 import {
   notificationKindForAgentEvent,
+  notificationMutableKindSuppressedByQuietHours,
   notificationRulesAllow,
   notificationRulesAllowMutableKind,
+  notificationSuppressedByQuietHours,
+  quietHoursEndDelayMs,
 } from "@spark/team-client/notification-rules";
 import {
   type PushNotificationContent,
@@ -173,6 +176,8 @@ interface Registration {
   connected: boolean;
   held: HeldEvent[];
   flushTimer: ReturnType<typeof setTimeout> | null;
+  quietDigestCount: number;
+  quietDigestTimer: ReturnType<typeof setTimeout> | null;
 }
 
 export class PushNotificationService {
@@ -323,7 +328,8 @@ export class PushNotificationService {
     this.#voiceCalls.delete(sessionId);
     const registration = this.#registrations.get(sessionId);
     if (!this.#running || !registration) return;
-    this.#dropHeld(registration);
+    this.#clearFlush(registration);
+    this.#clearQuietDigest(registration);
     this.#registrations.delete(sessionId);
     this.#save();
   }
@@ -340,7 +346,10 @@ export class PushNotificationService {
       this.#options.taskReports?.off("taskReportShown", this.#taskReportListener);
     }
     this.#listening = false;
-    for (const registration of this.#registrations.values()) this.#dropHeld(registration);
+    for (const registration of this.#registrations.values()) {
+      this.#dropHeld(registration);
+      this.#clearQuietDigest(registration);
+    }
     this.#registrations.clear();
     this.#computerInput.clear();
     yield* Fiber.awaitAll([...this.#saves]);
@@ -351,7 +360,10 @@ export class PushNotificationService {
   #add(stored: StoredPushRegistration, connected: boolean, previous?: Registration): boolean {
     const secret = decodeLiveActivityBytes(stored.value.secret);
     if (secret?.length !== LIVE_ACTIVITY_SECRET_BYTES) return false;
-    if (previous) this.#clearFlush(previous);
+    if (previous) {
+      this.#clearFlush(previous);
+      this.#clearQuietDigest(previous);
+    }
     this.#registrations.set(stored.sessionId, {
       stored,
       capabilities: new Set(stored.capabilities),
@@ -359,6 +371,8 @@ export class PushNotificationService {
       connected,
       held: previous?.held ?? [],
       flushTimer: null,
+      quietDigestCount: previous?.quietDigestCount ?? 0,
+      quietDigestTimer: null,
     });
     return true;
   }
@@ -419,7 +433,11 @@ export class PushNotificationService {
       const rules = this.#options.memberRules?.(memberId) ?? null;
       const kind = notificationKindForAgentEvent(event, { sideThread: thread !== null && !thread.routine });
       const target = { agentId: subject.agentId, channelId: channel?.id ?? null };
-      if (rules && (!kind || !notificationRulesAllow(rules, { kind, ...target }, "phone", now, userHidden))) continue;
+      if (rules && (!kind || !notificationRulesAllow(rules, { kind, ...target }, "phone", now, userHidden))) {
+        if (rules && kind && notificationSuppressedByQuietHours(rules, { kind, ...target }, "phone", now, userHidden))
+          this.#recordQuietDigest(registration, rules, now);
+        continue;
+      }
       const chosen = this.#options.memberLevels?.(memberId);
       const level = rules
         ? "all"
@@ -493,7 +511,11 @@ export class PushNotificationService {
       if (stored.platform !== "android" && stored.value.token === null) continue;
       const rules = this.#options.memberRules?.(memberId) ?? null;
       const target = { kind: "sign-in" as const, agentId: notice.agentId, channelId: null };
-      if (rules && !notificationRulesAllow(rules, target, "phone", now, userHidden)) continue;
+      if (rules && !notificationRulesAllow(rules, target, "phone", now, userHidden)) {
+        if (rules && notificationSuppressedByQuietHours(rules, target, "phone", now, userHidden))
+          this.#recordQuietDigest(registration, rules, now);
+        continue;
+      }
       const chosen = this.#options.memberLevels?.(memberId);
       const level = rules
         ? "all"
@@ -532,7 +554,11 @@ export class PushNotificationService {
       const { value, memberId } = stored;
       if (stored.platform !== "android" && value.token === null) continue;
       const rules = this.#options.memberRules?.(memberId) ?? null;
-      if (rules && !notificationRulesAllowMutableKind(rules, null, "phone", now)) continue;
+      if (rules && !notificationRulesAllowMutableKind(rules, null, "phone", now)) {
+        if (rules && notificationMutableKindSuppressedByQuietHours(rules, null, "phone", now))
+          this.#recordQuietDigest(registration, rules, now);
+        continue;
+      }
       const level = rules ? "all" : (this.#options.memberLevels?.(memberId).server ?? value.level);
       const locale = resolveLocale("system", value.locale);
       const notice = notificationForUsageLimit(
@@ -604,8 +630,14 @@ export class PushNotificationService {
         rules
           ? !notificationRulesAllow(rules, { kind: "workflow", agentId: null, channelId: null }, "phone", now)
           : level !== "all"
-      )
+      ) {
+        if (
+          rules &&
+          notificationSuppressedByQuietHours(rules, { kind: "workflow", agentId: null, channelId: null }, "phone", now)
+        )
+          this.#recordQuietDigest(registration, rules, now);
         continue;
+      }
       const translate = translateFor(resolveLocale("system", value.locale));
       const body = translate("followUps.alert");
       const content: PushNotificationContent = {
@@ -661,7 +693,11 @@ export class PushNotificationService {
           agentId: null,
           channelId: null,
         };
-        if (!notificationRulesAllow(rules, target, "phone", now)) continue;
+        if (!notificationRulesAllow(rules, target, "phone", now)) {
+          if (notificationSuppressedByQuietHours(rules, target, "phone", now))
+            this.#recordQuietDigest(registration, rules, now);
+          continue;
+        }
       } else if (approval ? level === "nothing" : level !== "all") continue;
       const translate = translateFor(resolveLocale("system", value.locale));
       const fallback = approval ? translate("notification.workflowApproval") : translate("notification.workflowOutput");
@@ -800,6 +836,60 @@ export class PushNotificationService {
     if (registration.flushTimer) clearTimeout(registration.flushTimer);
     registration.flushTimer = null;
   }
+
+  #clearQuietDigest(registration: Registration): void {
+    if (registration.quietDigestTimer) clearTimeout(registration.quietDigestTimer);
+    registration.quietDigestTimer = null;
+  }
+
+  #recordQuietDigest(registration: Registration, rules: NotificationRules, now: number): void {
+    const delayMs = quietHoursEndDelayMs(rules.defaults.quietHours, now);
+    if (delayMs === null) return;
+    registration.quietDigestCount += 1;
+    if (registration.quietDigestTimer) return;
+    registration.quietDigestTimer = setTimeout(() => {
+      registration.quietDigestTimer = null;
+      if (this.#registrations.get(registration.stored.sessionId) !== registration) return;
+      Effect.runFork(this.#deliverQuietDigest(registration).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+    }, Math.min(delayMs, 24 * 60 * 60 * 1_000));
+  }
+
+  #deliverQuietDigest = Effect.fn("PushNotifications.deliverQuietDigest")(function* (
+    this: PushNotificationService,
+    registration: Registration,
+  ) {
+    if (this.#registrations.get(registration.stored.sessionId) !== registration) return;
+    const { stored } = registration;
+    const { value, memberId } = stored;
+    const now = this.#now();
+    const rules = this.#options.memberRules?.(memberId) ?? null;
+    const nextDelayMs = rules ? quietHoursEndDelayMs(rules.defaults.quietHours, now) : null;
+    if (nextDelayMs !== null) {
+      registration.quietDigestTimer = setTimeout(() => {
+        registration.quietDigestTimer = null;
+        if (this.#registrations.get(stored.sessionId) !== registration) return;
+        Effect.runFork(
+          this.#deliverQuietDigest(registration).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
+        );
+      }, Math.min(nextDelayMs, 24 * 60 * 60 * 1_000));
+      return;
+    }
+    const count = registration.quietDigestCount;
+    registration.quietDigestCount = 0;
+    if (count <= 0) return;
+    if (stored.platform !== "android" && value.token === null) return;
+    const translate = translateFor(resolveLocale("system", value.locale));
+    const body = translate("notification.quietHours.summaryBody", { count });
+    const content: PushNotificationContent = {
+      serverId: value.serverId,
+      agentId: "",
+      threadId: null,
+      kind: "workflow",
+      title: translate("notification.quietHours.summaryTitle"),
+      body,
+    };
+    yield* this.#send(registration, content, body).pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
+  });
 
   #releaseAnswered(event: AgentEvent): void {
     const answered =

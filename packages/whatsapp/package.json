@@ -1,6 +1,8 @@
 {
   "name": "@spark/whatsapp",
   "version": "0.0.0",
+  "description": "SPARK clean-room Signal-protocol WhatsApp integration library",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "exports": {

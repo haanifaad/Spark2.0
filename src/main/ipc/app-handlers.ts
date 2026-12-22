@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { CHROME_EXTENSION_URL } from "@spark/contracts/browser-extension";
 import { bugReportFormUrl } from "@spark/contracts/feedback";
 import { HOSTED_SERVER_CONTACT_URL } from "@spark/contracts/hosted-servers";
@@ -16,9 +17,18 @@ import {
   GROK_BOT_EXPORT_URL,
 } from "@spark/contracts/ipc";
 import type { AppTranslate } from "@spark/i18n";
+import { redactSecrets } from "@spark/logging";
 import { analyticsOnByDefault } from "@spark/telemetry";
 import { Effect } from "effect";
-import { app, type BrowserWindow, dialog, type OpenDialogOptions, type WebContents } from "electron";
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  type OpenDialogOptions,
+  type SaveDialogOptions,
+  type WebContents,
+} from "electron";
 import { version as developmentVersion } from "../../../package.json";
 import type { AgentService } from "../../backend/agent-service";
 import type { BrowserHost } from "../../backend/browser-host";
@@ -55,6 +65,7 @@ import {
   parseAppLanguagePreference,
   parseAppLogoColorPreference,
   parseChatWindowTarget,
+  parseConversationExportInput,
   parseDashboardWindowTarget,
   parseEmailWindowTarget,
   parseExternalDestination,
@@ -329,6 +340,60 @@ export function appIpcHandlers({
       getChatWindows: handler(chatWindowTargets),
       openEmailWindow: payloadHandler(parseEmailWindowTarget, openEmailWindow),
       openDashboardWindow: payloadHandler(parseDashboardWindowTarget, openDashboardWindow),
+      exportConversation: payloadHandler(parseConversationExportInput, async (parsed) => {
+        const safeTitle = redactSecrets(parsed.title).trim() || "conversation";
+        const safeMarkdown = redactSecrets(parsed.markdown);
+        if (parsed.format === "clipboard") {
+          clipboard.writeText(safeMarkdown);
+          return { saved: true, path: null };
+        }
+        const extension = parsed.format === "markdown" ? "md" : parsed.format;
+        const filterName =
+          parsed.format === "markdown"
+            ? language.translate("chat.export.filterMarkdown")
+            : parsed.format === "html"
+              ? language.translate("chat.export.filterHtml")
+              : language.translate("chat.export.filterPdf");
+        const slug =
+          safeTitle
+            .toLowerCase()
+            .replace(/[^a-z0-9-_]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 64) || "conversation";
+        const mainWindow = getMainWindow();
+        const saveOptions: SaveDialogOptions = {
+          title: language.translate("chat.export.saveTitle"),
+          defaultPath: `${slug}.${extension}`,
+          filters: [{ name: filterName, extensions: [extension] }],
+        };
+        const chosen = mainWindow
+          ? await dialog.showSaveDialog(mainWindow, saveOptions)
+          : await dialog.showSaveDialog(saveOptions);
+        if (chosen.canceled || !chosen.filePath) return { saved: false, path: null };
+        if (parsed.format === "pdf") {
+          const safeHtml = redactSecrets(parsed.html ?? "");
+          const pdfWindow = new BrowserWindow({
+            show: false,
+            webPreferences: {
+              sandbox: true,
+              contextIsolation: true,
+              nodeIntegration: false,
+              javascript: false,
+            },
+          });
+          try {
+            await pdfWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(safeHtml)}`);
+            const data = await pdfWindow.webContents.printToPDF({ printBackground: true });
+            await writeFile(chosen.filePath, data);
+          } finally {
+            if (!pdfWindow.isDestroyed()) pdfWindow.destroy();
+          }
+          return { saved: true, path: chosen.filePath };
+        }
+        const content = parsed.format === "html" ? redactSecrets(parsed.html ?? "") : safeMarkdown;
+        await writeFile(chosen.filePath, content, "utf8");
+        return { saved: true, path: chosen.filePath };
+      }),
     },
     maintenance: {
       exportData: handler(() =>

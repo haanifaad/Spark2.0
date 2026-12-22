@@ -2109,7 +2109,7 @@ function CompactWindowSection(props: {
                   {t(
                     props.claudeCode
                       ? "provider.settings.compactWindowDescription"
-                      : "provider.settings.compactWindowOpenBotDescription",
+                      : "provider.settings.compactWindowSPARKDescription",
                   )}
                 </ItemDescription>
               }

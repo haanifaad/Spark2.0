@@ -1,0 +1,127 @@
+name: Build Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build Windows x64 (${{ github.ref_name }})
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+
+      - name: Run TypeScript checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($script in @("typecheck:brand", "typecheck:contracts", "typecheck:node", "typecheck:renderer", "typecheck:storybook")) {
+            Write-Host "Running $script..."
+            bun run $script
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Run Windows unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          bunx vitest run `
+            src/renderer/src/features/speech/voice-session-controller.test.ts `
+            src/backend/workflows/workflow-dry-run.test.ts `
+            src/backend/smart-inbox/inbox-service.test.ts `
+            src/backend/agent-memory-inspector.test.ts `
+            src/backend/agent/tool-permissions.test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun test `
+            src/main/voice-speech-service.test.ts `
+            src/backend/backup/backup.test.ts `
+            src/backend/workspace-snapshots/workspace-snapshots.test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Prepare Windows native runtimes
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          bun run voice:prepare-runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun scripts/prepare-remote-desktop-runtime.ts win32 x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun run verify:remote-desktop-runtime --windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun scripts/install-cua-driver.ts win32 x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Windows NSIS installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          bun run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun run verify:preload
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bunx electron-builder --win nsis --x64 --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify packaged application metadata and startup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          bun run verify:package:win --require-update-metadata
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun run verify:update-artifacts windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Windows portable executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          bun run dist:win:portable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $targets = @(
+            "dist/SPARK-Setup-x64.exe",
+            "dist/SPARK-Portable-x64.exe"
+          )
+          $lines = foreach ($file in $targets) {
+            if (-not (Test-Path $file)) { throw "Missing artifact: $file" }
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path -Leaf $file)"
+          }
+          $lines | Set-Content -Encoding ascii dist/SHA256SUMS-windows.txt
+
+      - name: Upload Windows distribution artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: spark-windows-x64-${{ github.ref_name }}
+          path: |
+            dist/SPARK-Setup-x64.exe
+            dist/SPARK-Setup-x64.exe.blockmap
+            dist/SPARK-Portable-x64.exe
+            dist/latest.yml
+            dist/SHA256SUMS-windows.txt
+          if-no-files-found: error
+          retention-days: 30

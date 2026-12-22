@@ -41,6 +41,7 @@ import {
 } from "./RoutineCalendarCreateCard";
 import { RoutineCalendarEmpty } from "./RoutineCalendarEmpty";
 import { routineScheduleSummary } from "./routine-schedule-ui";
+import type { RoutineTemplate } from "./routine-templates";
 
 export type RoutineCalendarStatus = "active" | "paused" | "failed" | "completed";
 export type RoutineCalendarView = "month" | "week" | "day";
@@ -418,6 +419,12 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
             today={today()}
             agents={props.agents}
             onCreateRoutine={props.onCreateRoutine}
+            onCreateFromTemplate={
+              creates()
+                ? (agentId: string, template: RoutineTemplate, anchor: { x: number; y: number }) =>
+                    setSlot({ day: today(), time: slotTime(today()), x: anchor.x, y: anchor.y, agentId, template })
+                : undefined
+            }
           />
         </Match>
         <Match when={true}>

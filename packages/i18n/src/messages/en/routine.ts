@@ -256,6 +256,23 @@ export const messages = defineMessages("routine", {
   "routine.settings.routines": "Routines",
   "routine.settings.closeDetails": "Close details",
   "routine.settings.create": "Create Routine",
+  "routine.templates.heading": "Start from a template",
+  "routine.templates.morningBriefing.name": "Morning briefing",
+  "routine.templates.morningBriefing.summary": "Daily · 8:00 AM",
+  "routine.templates.morningBriefing.instruction":
+    "Summarize today's priorities, upcoming schedule items, and anything important waiting for my attention. Keep it concise and actionable.",
+  "routine.templates.inboxTidy.name": "Inbox tidy",
+  "routine.templates.inboxTidy.summary": "Weekdays · 9:00 AM",
+  "routine.templates.inboxTidy.instruction":
+    "Review recent unread emails and messages, highlight urgent items that need a reply, and summarize low-priority updates.",
+  "routine.templates.endOfDayWrap.name": "End-of-day wrap-up",
+  "routine.templates.endOfDayWrap.summary": "Weekdays · 5:30 PM",
+  "routine.templates.endOfDayWrap.instruction":
+    "Recap what was completed today, list open follow-ups or pending approvals, and suggest top priorities for tomorrow.",
+  "routine.templates.weeklyReview.name": "Weekly review",
+  "routine.templates.weeklyReview.summary": "Mondays · 9:00 AM",
+  "routine.templates.weeklyReview.instruction":
+    "Review progress from the past week, surface unfinished tasks or stalled threads, and outline key goals for the week ahead.",
   "routine.settings.loading": "Loading routines…",
   "routine.settings.empty": "No routines yet.",
   "routine.settings.paused": "Paused",

@@ -1,6 +1,6 @@
 # App Store screenshots
 
-Screenshots for the OpenBot listing in the App Store.
+Screenshots for the SPARK listing in the App Store.
 
 - Format: 24-bit PNG without an alpha channel.
 - Source: Figma file "OpenBOT-AI", page "Sandbox", frames named `App_Store` and `iPad_Store`.

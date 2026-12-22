@@ -1,6 +1,8 @@
 {
   "name": "@spark/contracts",
   "version": "0.0.0",
+  "description": "SPARK typed IPC, Team API protocol, and validation contracts",
+  "author": "Haani (Zohin-X)",
   "private": true,
   "type": "module",
   "exports": {
@@ -416,6 +418,8 @@
     "./team-protocol/host-turn-limits-v1": "./src/team-protocol/host-turn-limits-v1.ts",
     "./team-protocol/host-agent-limit-v1": "./src/team-protocol/host-agent-limit-v1.ts",
     "./team-protocol/proactive-assistance-v1": "./src/team-protocol/proactive-assistance-v1.ts",
+    "./team-protocol/smart-inbox-v1": "./src/team-protocol/smart-inbox-v1.ts",
+    "./team-protocol/workspace-diff-v1": "./src/team-protocol/workspace-diff-v1.ts",
     "./team-protocol/follow-ups-v1": "./src/team-protocol/follow-ups-v1.ts",
     "./team-protocol/attention-queue-v1": "./src/team-protocol/attention-queue-v1.ts",
     "./team-protocol/agent-thread-reads-events-v1": "./src/team-protocol/agent-thread-reads-events-v1.ts",
