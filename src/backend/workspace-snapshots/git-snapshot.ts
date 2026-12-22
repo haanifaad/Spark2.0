@@ -1,4 +1,5 @@
-import { copyFile, mkdtemp, rm, stat } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { copyFile, mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import type { SnapshotFileEntry, SnapshotFileStatus } from "@spark/contracts/team-protocol/workspace-diff-v1";
@@ -36,6 +37,14 @@ export interface CapturedSnapshotFile extends SnapshotFileEntry {
   preBlobPathPresent?: boolean;
 }
 
+function canonicalPathSync(path: string): string {
+  try {
+    return withoutSlashBeforeDrive(realpathSync.native(path));
+  } catch {
+    return withoutSlashBeforeDrive(resolve(path));
+  }
+}
+
 function normalizeForCompare(path: string): string {
   const cleaned = withoutSlashBeforeDrive(resolve(path));
   return process.platform === "win32" ? cleaned.toLowerCase() : cleaned;
@@ -56,9 +65,10 @@ export async function detectGitWorktree(workspaceRoot: string): Promise<GitWorkt
     const first = lines[0];
     const second = lines[1];
     if (!first || !second) return null;
-    const topLevel = withoutSlashBeforeDrive(resolve(first));
+    const canonicalWorkspace = withoutSlashBeforeDrive(await realpath(workspaceRoot).catch(() => resolve(workspaceRoot)));
+    const topLevel = withoutSlashBeforeDrive(await realpath(first).catch(() => resolve(first)));
     const gitDir = resolve(topLevel, withoutSlashBeforeDrive(second));
-    const rel = relative(normalizeForCompare(topLevel), normalizeForCompare(workspaceRoot));
+    const rel = relative(normalizeForCompare(topLevel), normalizeForCompare(canonicalWorkspace));
     if (rel.startsWith("..")) return null;
     return { topLevel, gitDir };
   } catch {
@@ -186,8 +196,10 @@ function workspaceRelativeFromTopLevel(
   topLevel: string,
   repoRelPath: string,
 ): string | null {
-  const abs = resolve(topLevel, repoRelPath);
-  const rel = normalizeRelPath(relative(resolve(workspaceRoot), abs));
+  const canonicalWorkspace = canonicalPathSync(workspaceRoot);
+  const canonicalTopLevel = canonicalPathSync(topLevel);
+  const abs = resolve(canonicalTopLevel, repoRelPath);
+  const rel = normalizeRelPath(relative(canonicalWorkspace, abs));
   if (!rel || rel.startsWith("..") || rel.startsWith("/")) return null;
   return rel;
 }

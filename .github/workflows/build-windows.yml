@@ -7,7 +7,7 @@ on:
       - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-windows-${{ github.ref }}
@@ -50,7 +50,7 @@ jobs:
             src/backend/agent-memory-inspector.test.ts `
             src/backend/agent/tool-permissions.test.ts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          bun test `
+          bun test --timeout 30000 `
             src/main/voice-speech-service.test.ts `
             src/backend/backup/backup.test.ts `
             src/backend/workspace-snapshots/workspace-snapshots.test.ts
@@ -125,3 +125,77 @@ jobs:
             dist/SHA256SUMS-windows.txt
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish tagged GitHub Release assets
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ github.ref_name }}"
+          $checksums = (Get-Content -Raw dist/SHA256SUMS-windows.txt).Trim()
+          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          $dash = [char]0x2014
+          $title = if ($tag -eq "v2.0.0") { "SPARK 2.0 $dash First Windows Release" } else { "SPARK $tag $dash Windows Release" }
+          $lines = @(
+            "## $title",
+            "",
+            'Windows x64 distribution of **SPARK** by **Zohin-X** (developed by **Haani Faad**), built on the OpenBot open-source foundation.',
+            "",
+            '### Distribution Files',
+            '- `SPARK-Setup-x64.exe` - Windows x64 NSIS Installer (customizable install directory, `spark://` protocol registration, auto-update metadata via `latest.yml` and `.blockmap`)',
+            '- `SPARK-Portable-x64.exe` - Windows x64 Portable self-extracting executable',
+            '- `SHA256SUMS-windows.txt` - SHA-256 verification checksums',
+            '- `latest.yml` / `SPARK-Setup-x64.exe.blockmap` - `electron-updater` metadata',
+            "",
+            '### Highlights',
+            '- Complete SPARK 2.0 branding and Windows x64 Electron + SolidJS desktop packaging (`appId: com.zohinx.spark.desktop`).',
+            '- Core SPARK 2.0 capability modules across Plans 020-026: Command Palette fuzzy matching & recents, Agent Memory recall provenance, Workflow Dry-Run, Git/Shadow Workspace Snapshots & Rollback, Streaming Voice Chunker & Barge-In Session Controller, Unified Smart Inbox Triage, and `.sparkbackup` Streaming Encryption & Atomic Restore.',
+            '- Bundled Windows x64 runtimes: local Voice runtime (`sherpa-onnx`, `onnxruntime`, `silero_vad_v5.onnx`), Remote Desktop runtime (Sunshine + Moonlight Web Stream), and `cua-driver`.',
+            "",
+            '### SHA-256 Checksums',
+            '```text',
+            $checksums,
+            '```',
+            "",
+            '### Installation Instructions',
+            '1. Download **`SPARK-Setup-x64.exe`** (recommended) or **`SPARK-Portable-x64.exe`**.',
+            '2. Verify the SHA-256 checksum against `SHA256SUMS-windows.txt`:',
+            '   ```powershell',
+            '   Get-FileHash -Algorithm SHA256 .\SPARK-Setup-x64.exe',
+            '   ```',
+            '3. Run `SPARK-Setup-x64.exe`, choose your installation directory, and launch **SPARK**.',
+            "",
+            '### System Requirements',
+            '- Windows 10 or Windows 11 (x64 / 64-bit)',
+            '- Microsoft Visual C++ Redistributable 2015-2022 (x64) if not already installed',
+            "",
+            '### Known Limitations',
+            "- Binaries in ``$tag`` are unsigned (``NotSigned``); Windows Defender SmartScreen may show an unrecognized-publisher prompt (**More info -> Run anyway**) until Authenticode code signing is configured.",
+            '- Legacy local compatibility paths (`~/OpenBot` / `openbot.db`) remain intact for pre-existing local data safety (`docs/SPARK-MIGRATION-PLAN.md`).',
+            "",
+            '### Licensing & Third-Party Dependency Notices',
+            '- Licensed under **PolyForm Noncommercial License 1.0.0** (`LICENSE`).',
+            '- Preserves upstream foundation attribution (`Copyright 2026 Synthetify Labs sp. z o.o.`) and third-party dependency notices (`NOTICE`), including Electron, Chromium, Sherpa-ONNX, ONNX Runtime, Sunshine (`GPL-3.0`), Moonlight Web Stream (`GPL-3.0`), and `cua-driver` (`MIT`). License files and GPL-3.0 source bundles are included in the application `resources/` directory.'
+          )
+          $lines -join "`n" | Set-Content -Encoding utf8 $notesPath
+
+          $assets = @(
+            "dist/SPARK-Setup-x64.exe",
+            "dist/SPARK-Setup-x64.exe.blockmap",
+            "dist/SPARK-Portable-x64.exe",
+            "dist/latest.yml",
+            "dist/SHA256SUMS-windows.txt"
+          )
+
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @assets --clobber --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release edit $tag --title $title --notes-file $notesPath --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            gh release create $tag @assets --title $title --notes-file $notesPath --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

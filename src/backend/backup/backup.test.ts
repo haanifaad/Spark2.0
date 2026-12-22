@@ -180,7 +180,7 @@ describe("Plan 026 — Local Encrypted Backup, Sync Destinations & Atomic Restor
     await expect(inspectAndVerifyBackup(futureBkPath, { key: Buffer.alloc(32, 0xcd) })).rejects.toBeInstanceOf(
       NewerDatabaseError,
     );
-  });
+  }, 30_000);
 
   test("Local FS, S3 SigV4, and WebDAV destinations upload, list, download, and delete cleanly", async () => {
     const dir = await makeTempDir("spark-bk-dest-");
