@@ -82,19 +82,26 @@ jobs:
         working-directory: apps/mobile/android
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleRelease :app:bundleRelease :wear:assembleRelease :wear:bundleRelease --no-daemon
+          for attempt in 1 2; do
+            if ./gradlew :app:assembleRelease :app:bundleRelease :wear:assembleRelease :wear:bundleRelease --no-daemon; then
+              break
+            fi
+            if [ "$attempt" -eq 2 ]; then exit 1; fi
+            echo "::warning::Gradle build attempt $attempt failed; retrying..."
+            sleep 5
+          done
 
       - name: Verify APK/AAB outputs and package identity
         run: |
           set -euo pipefail
           mkdir -p dist/android-out
-          APP_APK=$(find apps/mobile/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          APP_AAB=$(find apps/mobile/android/app/build/outputs/bundle/release -name "*.aab" | head -n 1)
-          WEAR_APK=$(find apps/mobile/wear/build/outputs/apk/release -name "*.apk" | head -n 1)
-          WEAR_AAB=$(find apps/mobile/wear/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          APP_APK=$(find apps/mobile/android/app/build/outputs/apk/release -name "*.apk" | sort | awk 'NR==1{print; exit}')
+          APP_AAB=$(find apps/mobile/android/app/build/outputs/bundle/release -name "*.aab" | sort | awk 'NR==1{print; exit}')
+          WEAR_APK=$(find apps/mobile/wear/build/outputs/apk/release -name "*.apk" | sort | awk 'NR==1{print; exit}')
+          WEAR_AAB=$(find apps/mobile/wear/build/outputs/bundle/release -name "*.aab" | sort | awk 'NR==1{print; exit}')
           test -f "$APP_APK" && test -f "$APP_AAB" && test -f "$WEAR_APK" && test -f "$WEAR_AAB"
 
-          AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n 1)
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | awk 'END{print}')
           if [ -n "$AAPT2" ]; then
             "$AAPT2" dump badging "$APP_APK" | grep -F "package: name='com.zohinx.spark.mobile'"
             "$AAPT2" dump badging "$WEAR_APK" | grep -F "package: name='com.zohinx.spark.mobile'"

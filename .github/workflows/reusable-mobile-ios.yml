@@ -49,7 +49,7 @@ jobs:
           set -euo pipefail
           mkdir -p ../../../dist/ios-out
           WORKSPACE=$(find . -maxdepth 1 -name "*.xcworkspace" | head -n 1)
-          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.workspace.schemes.find(s => !s.includes("Tests") && !s.includes("Pods")) || d.workspace.schemes[0]);')
+          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.workspace.schemes.find(s => s === "SPARK" || s === "OpenBot") || d.workspace.schemes.find(s => !s.includes("Tests") && !s.includes("Pods")) || d.workspace.schemes[0]);')
           echo "Detected workspace=$WORKSPACE scheme=$SCHEME"
 
           xcodebuild -workspace "$WORKSPACE" \

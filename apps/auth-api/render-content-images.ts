@@ -74,7 +74,14 @@ async function renderInElectron(jobs: ContentImageJob[]): Promise<void> {
 
     const electronArgs = [path.join(appRoot, "content-image-electron.mjs"), controlPath];
     if (process.env.ELECTRON_DISABLE_SANDBOX === "1") {
-      electronArgs.push("--no-sandbox");
+      electronArgs.push(
+        "--no-sandbox",
+        "--use-gl=angle",
+        "--use-angle=swiftshader",
+        "--enable-webgl",
+        "--enable-unsafe-swiftshader",
+        "--ignore-gpu-blocklist",
+      );
     }
     await runElectron(electronBinary, electronArgs);
   } finally {
