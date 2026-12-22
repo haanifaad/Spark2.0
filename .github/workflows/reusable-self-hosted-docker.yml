@@ -1,0 +1,76 @@
+name: Reusable - Self-Hosted Docker Image
+
+on:
+  workflow_call:
+    inputs:
+      linux_artifact_name:
+        type: string
+        required: false
+        default: spark-linux
+      ref:
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Build & Verify Linux x64 Docker Image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      - name: Download Linux x64 AppImage artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ inputs.linux_artifact_name }}
+          path: release-assets
+
+      - name: Build Docker image
+        run: |
+          set -euo pipefail
+          mkdir -p image dist/docker-out
+          cp release-assets/SPARK-Linux-x64.AppImage image/OpenBot.AppImage
+          VERSION=$(node -p "require('./package.json').version")
+          docker build --file docker/Dockerfile --platform linux/amd64 \
+            --build-arg "VERSION=$VERSION" --build-arg "REVISION=$GITHUB_SHA" \
+            --tag spark:release image
+
+      - name: Verify container startup and clean stop
+        run: |
+          set -euo pipefail
+          trap 'docker logs spark-verify || true' ERR
+          docker run --detach --name spark-verify --shm-size 1g \
+            --security-opt seccomp=docker/seccomp.json --security-opt no-new-privileges:true spark:release
+          for _ in $(seq 1 90); do
+            if docker exec spark-verify test -S /run/openbot/control.sock; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec spark-verify test -S /run/openbot/control.sock
+          docker stop --time 60 spark-verify
+          test "$(docker inspect spark-verify --format '{{.State.ExitCode}}')" = 0
+
+      - name: Export Docker image tarball and checksum
+        run: |
+          set -euo pipefail
+          docker save spark:release | gzip --fast > dist/docker-out/SPARK-Docker-linux-x64.tar.gz
+          cp docker/compose.yaml dist/docker-out/SPARK-docker-compose.yaml
+          (cd dist/docker-out && sha256sum SPARK-Docker-linux-x64.tar.gz SPARK-docker-compose.yaml > SHA256SUMS-docker.txt)
+          ls -lh dist/docker-out
+
+      - name: Upload Docker artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: spark-docker-linux-x64
+          path: dist/docker-out/*
+          if-no-files-found: error
+          retention-days: 30

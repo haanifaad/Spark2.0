@@ -1,0 +1,7 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+profile spark "/{home/*/{Applications,Desktop,Downloads,.local/bin},opt/SPARK}/SPARK*.AppImage" flags=(unconfined) {
+  userns,
+  include if exists <local/spark>
+}

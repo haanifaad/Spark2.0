@@ -70,6 +70,7 @@ import { renderProfileShareImage } from "./profile-share-image";
 import { type AgentDockSettingsModel, SettingsAgentDockTab } from "./SettingsAgentDockTab";
 import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab, type TelemetrySwitchValue } from "./SettingsGeneralTab";
+import { SettingsIntegrationsTab } from "./SettingsIntegrationsTab";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
 import { SettingsVoiceTab } from "./SettingsVoiceTab";
@@ -520,6 +521,10 @@ export function SettingsModal(props: SettingsModalProps) {
             value={props.value}
             onUpdateSetting={updateSetting}
           />
+        </Tabs.Content>
+
+        <Tabs.Content value="integrations" class="settings-modal-tab-panel" data-tab="integrations">
+          <SettingsIntegrationsTab selectMount={modalElement} />
         </Tabs.Content>
       </SettingsDialogShell>
     </Tabs.Root>

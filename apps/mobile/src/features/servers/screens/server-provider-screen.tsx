@@ -838,7 +838,7 @@ function CompactWindowSection({
   return (
     <ProviderSettingSection
       footer={
-        claude ? t("mobile.server.providers.compactWindowHint") : t("mobile.server.providers.compactWindowOpenBotHint")
+        claude ? t("mobile.server.providers.compactWindowHint") : t("mobile.server.providers.compactWindowSPARKHint")
       }
       loadFailed={
         current.isError ? errorMessage(current.error, t("mobile.server.providers.compactWindowLoadFailed")) : null

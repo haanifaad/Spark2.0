@@ -1,0 +1,72 @@
+name: Reusable - Extensions & Web Bundles
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  bundles:
+    name: Build Chrome Extension, Obsidian Plugin & Web Bundles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+
+      - name: Build and verify Chrome Extension
+        run: |
+          set -euo pipefail
+          bun run typecheck:extension
+          bun run --cwd apps/browser-extension build
+          test -f apps/browser-extension/dist/manifest.json
+          test -f apps/browser-extension/dist/background.js
+          mkdir -p dist/web-ext-out
+          (cd apps/browser-extension/dist && zip -r ../../../dist/web-ext-out/SPARK-Chrome-Extension.zip .)
+
+      - name: Build and verify Obsidian Plugin
+        run: |
+          set -euo pipefail
+          bun run typecheck:obsidian
+          bun run --cwd apps/obsidian-plugin build
+          test -f apps/obsidian-plugin/dist/openbot/main.js
+          test -f apps/obsidian-plugin/dist/openbot/manifest.json
+          test -f apps/obsidian-plugin/dist/openbot/styles.css
+          (cd apps/obsidian-plugin/dist/openbot && zip -r ../../../../dist/web-ext-out/SPARK-Obsidian-Plugin.zip .)
+
+      - name: Build Web, Landing, and Status bundles
+        run: |
+          set -euo pipefail
+          bun run --cwd apps/auth-api build:web
+          tar -czf dist/web-ext-out/SPARK-Web-Bundle.tar.gz -C apps/web dist
+          xvfb-run -a bun run api:images
+          bun run --cwd apps/auth-api build:landing
+          tar -czf dist/web-ext-out/SPARK-Landing-Bundle.tar.gz -C apps/auth-api dist
+          bun run status:build
+          tar -czf dist/web-ext-out/SPARK-Status-Bundle.tar.gz -C apps/status dist
+
+      - name: Generate SHA-256 checksums
+        run: |
+          set -euo pipefail
+          (cd dist/web-ext-out && sha256sum * > SHA256SUMS-web-ext.txt)
+          ls -lh dist/web-ext-out
+
+      - name: Upload Extensions & Web artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: spark-web-and-extensions
+          path: dist/web-ext-out/*
+          if-no-files-found: error
+          retention-days: 30

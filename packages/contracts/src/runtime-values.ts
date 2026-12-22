@@ -34,6 +34,10 @@ export function isValueArray(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
 
+export function isArrayOf<T>(value: unknown, guard: (item: unknown) => item is T): value is T[] {
+  return Array.isArray(value) && value.every(guard);
+}
+
 export function isDynamicRecord(value: unknown): value is DynamicRecord {
   return value !== null && isObjectValue(value) && !Array.isArray(value);
 }

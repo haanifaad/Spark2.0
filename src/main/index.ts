@@ -33,6 +33,7 @@ import {
   net,
   powerMonitor,
   powerSaveBlocker,
+  safeStorage,
   protocol,
   screen,
   session,
@@ -124,6 +125,7 @@ import { messagingIpcHandlers } from "./ipc/messaging-handlers";
 import { nearWalletIpcHandlers } from "./ipc/near-wallet-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
 import { onePasswordConnectorIpcHandlers } from "./ipc/onepassword-connector-handlers";
+import { openbotIntegrationIpcHandlers } from "./ipc/openbot-integration-handlers";
 import { passwordManagersIpcHandlers } from "./ipc/password-managers-handlers";
 import { pluginIpcHandlers } from "./ipc/plugin-handlers";
 import { providerAdminIpcHandlers } from "./ipc/provider-admin-handlers";
@@ -146,6 +148,7 @@ import { updateIpcHandlers } from "./ipc/update-handlers";
 import { vaultIpcHandlers } from "./ipc/vault-handlers";
 import { voiceIpcHandlers } from "./ipc/voice-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
+import { OpenBotIntegrationStore } from "./openbot-integration-store";
 import { KeepAwake } from "./keep-awake";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
@@ -360,7 +363,7 @@ if (commandLineUserDataDirectory) {
     ),
   );
 }
-app.setName("OpenBot");
+app.setName("SPARK");
 const systemTimezone =
   serverMode || hostedServer || localServerChild
     ? applyServerTimezone(join(app.getPath("userData"), SERVER_TIMEZONE_PREFERENCE_FILE), process.env)
@@ -542,7 +545,7 @@ type RendererDeepLink = Exclude<
 let pendingDeepLink: RendererDeepLink | null = takeRendererDeepLink(findDeepLink(process.argv, inviteLinkOptions));
 let deepLinkReceiverReady = false;
 
-const MAIN_WINDOW_STATE_FILE = "openbot-main-window-state-v1.json";
+const MAIN_WINDOW_STATE_FILE = "spark-main-window-state-v1.json";
 const WM_ENDSESSION = 0x0016;
 
 {
@@ -1138,6 +1141,16 @@ function registerIpcHandlers({
         : resolve(__dirname, "../../resources/agent-import"),
     }),
     ...t3CodeIpcHandlers({ remoteServers }),
+    ...openbotIntegrationIpcHandlers({
+      openbotIntegration: new OpenBotIntegrationStore({
+        userDataPath: app.getPath("userData"),
+        vault: {
+          isAvailable: () => safeStorage.isEncryptionAvailable(),
+          encrypt: (plainText) => safeStorage.encryptString(plainText).toString("base64"),
+          decrypt: (cipherText) => safeStorage.decryptString(Buffer.from(cipherText, "base64")),
+        },
+      }),
+    }),
     ...instanceTransferIpcHandlers({
       instanceTransfer,
       remoteServers,

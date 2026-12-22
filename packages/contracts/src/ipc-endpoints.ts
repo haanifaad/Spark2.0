@@ -23,6 +23,15 @@ import type {
   CreditTransferRequest,
 } from "./credits";
 import type { CustomServerCheckoutRequest, CustomServerCheckoutResult } from "./custom-server-plans";
+import type {
+  OpenBotConnectInput,
+  OpenBotImportAgentsInput,
+  OpenBotIntegrationState,
+  OpenBotRemoteAgent,
+  OpenBotSendMessageInput,
+  OpenBotSendMessageResult,
+  OpenBotUpdateAgentPermissionsInput,
+} from "./external-integrations";
 import type { EmailLink } from "./email-links";
 import type {
   ExtensionSignInAnswer,
@@ -2581,6 +2590,18 @@ export const IPC_ENDPOINTS = {
     disconnect: request<string, void>()("remote-desktop:disconnect"),
     event: event<RemoteDesktopSession[]>()("remote-desktop:event"),
   },
+  openbotIntegration: {
+    getState: request<undefined, OpenBotIntegrationState>()("openbot-integration:get-state"),
+    connect: request<OpenBotConnectInput, OpenBotIntegrationState>()("openbot-integration:connect"),
+    disconnect: request<undefined, OpenBotIntegrationState>()("openbot-integration:disconnect"),
+    listRemoteAgents: request<undefined, OpenBotRemoteAgent[]>()("openbot-integration:list-remote-agents"),
+    importAgents: request<OpenBotImportAgentsInput, OpenBotIntegrationState>()("openbot-integration:import-agents"),
+    removeImportedAgent: request<string, OpenBotIntegrationState>()("openbot-integration:remove-imported-agent"),
+    updateAgentPermissions: request<OpenBotUpdateAgentPermissionsInput, OpenBotIntegrationState>()(
+      "openbot-integration:update-agent-permissions",
+    ),
+    sendMessage: request<OpenBotSendMessageInput, OpenBotSendMessageResult>()("openbot-integration:send-message"),
+  },
 } as const;
 
 export type IpcEndpoints = typeof IPC_ENDPOINTS;
@@ -2658,6 +2679,7 @@ export const IPC_GROUP_PATHS = {
   host: "host",
   events: "events",
   remoteDesktop: "remoteDesktop",
+  openbotIntegration: "openbotIntegration",
 } as const satisfies { readonly [Group in keyof IpcEndpoints]: string | null };
 
 export type IpcGroupName = keyof IpcEndpoints;

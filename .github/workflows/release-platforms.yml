@@ -1,0 +1,110 @@
+name: Release All Platforms
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: GitHub release tag to attach verified multi-platform assets to (e.g. v2.0.0)
+        type: string
+        required: false
+        default: "v2.0.0"
+      attach_to_release:
+        description: Attach built artifacts to the GitHub Release
+        type: boolean
+        default: true
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-platforms-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    uses: ./.github/workflows/reusable-desktop-macos.yml
+
+  linux:
+    uses: ./.github/workflows/reusable-desktop-linux.yml
+
+  android:
+    uses: ./.github/workflows/reusable-mobile-android.yml
+
+  ios:
+    uses: ./.github/workflows/reusable-mobile-ios.yml
+
+  extensions_and_web:
+    uses: ./.github/workflows/reusable-extensions-and-web.yml
+
+  docker:
+    needs: [linux]
+    uses: ./.github/workflows/reusable-self-hosted-docker.yml
+    with:
+      linux_artifact_name: spark-linux
+
+  publish:
+    name: Collect Checksums & Attach Release Assets
+    needs: [macos, linux, android, ios, extensions_and_web, docker]
+    if: ${{ github.event_name == 'push' || inputs.attach_to_release == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: collected
+
+      - name: Stage non-checksum assets and build combined SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p upload
+          find collected -type f ! -name "SHA256SUMS*.txt" -exec cp {} upload/ \;
+
+          # Preserve existing Windows SHA256SUMS entries if already released on TARGET_TAG
+          if gh release download "$TARGET_TAG" -R "$GITHUB_REPOSITORY" -p "SHA256SUMS-windows.txt" -D upload 2>/dev/null; then
+            echo "Fetched existing SHA256SUMS-windows.txt from $TARGET_TAG"
+          fi
+
+          (
+            cd upload
+            rm -f SHA256SUMS.txt
+            if [ -f SHA256SUMS-windows.txt ]; then
+              cat SHA256SUMS-windows.txt >> SHA256SUMS.txt
+              rm -f SHA256SUMS-windows.txt
+            fi
+            for f in SPARK-* latest-*.yml; do
+              [ -f "$f" ] && sha256sum "$f" >> SHA256SUMS.txt
+            done
+          )
+          cat upload/SHA256SUMS.txt
+
+      - name: Attach assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(upload/*)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No release assets staged." >&2
+            exit 1
+          fi
+          if gh release view "$TARGET_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TARGET_TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TARGET_TAG" "${files[@]}" --title "SPARK $TARGET_TAG" --notes "Automated multi-platform distribution release." --repo "$GITHUB_REPOSITORY"
+          fi

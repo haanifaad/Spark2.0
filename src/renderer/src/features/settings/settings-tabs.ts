@@ -37,7 +37,8 @@ export type SettingsTab =
   | "referral"
   | "mobile-connect"
   | "updates"
-  | "hosted-servers";
+  | "hosted-servers"
+  | "integrations";
 
 type SettingsRow = {
   titleKey: AppTextKey;
@@ -350,6 +351,18 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     descriptionKey: "settings.tab.hostedServers.description",
     icon: Server,
     rows: [],
+  },
+  {
+    value: "integrations",
+    titleKey: "settings.tab.integrations.title",
+    descriptionKey: "settings.tab.integrations.description",
+    icon: Sparkles,
+    rows: [
+      {
+        titleKey: "settings.integrations.openbot.title",
+        descriptionKey: "settings.integrations.openbot.description",
+      },
+    ],
   },
 ];
 

@@ -11,6 +11,7 @@
     "./live-activity-relay": "./src/live-activity-relay.ts",
     "./notification-relay": "./src/notification-relay.ts",
     "./agent-mention-rank": "./src/agent-mention-rank.ts",
+    "./external-integrations": "./src/external-integrations.ts",
     "./agent-providers": "./src/agent-providers.ts",
     "./follow-up-preferences": "./src/follow-up-preferences.ts",
     "./feedback": "./src/feedback.ts",

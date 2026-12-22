@@ -1,0 +1,91 @@
+name: Reusable - Desktop macOS Build
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: Build macOS ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            label: ARM64
+            os: macos-15
+            app_dir: mac-arm64
+            suffix: macos-arm64
+          - arch: x64
+            label: Intel x64
+            os: macos-15-intel
+            app_dir: mac
+            suffix: macos-x64
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+
+      - name: Prepare native macOS runtimes
+        run: |
+          set -euo pipefail
+          bun run voice:prepare-runtime
+          bun scripts/install-remote-desktop-runtime.ts darwin ${{ matrix.arch }}
+          bun run verify:remote-desktop-runtime --darwin
+          bun scripts/install-cua-driver.ts darwin ${{ matrix.arch }}
+
+      - name: Build macOS DMG and ZIP
+        run: |
+          set -euo pipefail
+          bun run build
+          bun run verify:preload
+          for attempt in 1 2 3; do
+            if bunx electron-builder --mac --${{ matrix.arch }} --publish never \
+              --config.mac.identity=null --config.mac.notarize=false; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "::warning::electron-builder macOS attempt $attempt failed; retrying..."
+            hdiutil info || true
+            sleep 5
+          done
+
+      - name: Verify packaged application and updater metadata
+        run: |
+          set -euo pipefail
+          bun run verify:package "dist/${{ matrix.app_dir }}/SPARK.app"
+          bun run verify:update-artifacts macos
+
+      - name: Generate SHA-256 checksums
+        run: |
+          set -euo pipefail
+          mkdir -p dist/out
+          cp dist/SPARK-macOS-${{ matrix.arch }}.dmg dist/out/
+          cp dist/SPARK-macOS-${{ matrix.arch }}.zip dist/out/
+          [ -f dist/latest-mac.yml ] && cp dist/latest-mac.yml "dist/out/latest-mac-${{ matrix.arch }}.yml" || true
+          (cd dist/out && shasum -a 256 SPARK-macOS-${{ matrix.arch }}.dmg SPARK-macOS-${{ matrix.arch }}.zip > "SHA256SUMS-${{ matrix.suffix }}.txt")
+
+      - name: Upload macOS distribution artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: spark-${{ matrix.suffix }}
+          path: dist/out/*
+          if-no-files-found: error
+          retention-days: 30

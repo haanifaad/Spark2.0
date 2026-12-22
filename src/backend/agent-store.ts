@@ -225,14 +225,14 @@ export class AgentStore {
     homePath: string,
     database: OpenBotDatabase,
     agentDefaults: () => AgentDefaults = () => DEFAULT_AGENT_DEFAULTS,
-    openbotRoot = join(homePath, "OpenBot"),
+    sparkRoot = join(homePath, "SPARK"),
     agentLimit: () => number = () => HOST_AGENT_LIMIT_DEFAULT,
   ) {
     this.#statePath = join(userDataPath, LEGACY_AGENTS_STATE_FILE);
-    this.#agentsRoot = join(openbotRoot, "Agents");
-    this.#legacyAgentsRoot = join(openbotRoot, "Bots");
-    this.#sharedRoot = join(openbotRoot, "Shared");
-    this.#downloadsRoot = join(openbotRoot, "Downloads");
+    this.#agentsRoot = join(sparkRoot, "Agents");
+    this.#legacyAgentsRoot = join(sparkRoot, "Bots");
+    this.#sharedRoot = join(sparkRoot, "Shared");
+    this.#downloadsRoot = join(sparkRoot, "Downloads");
     this.#avatarsRoot = join(userDataPath, "avatars", "agents");
     this.channelImagesRoot = join(userDataPath, "avatars", "channels");
     this.#duplicationsRoot = join(userDataPath, "agent-duplications");

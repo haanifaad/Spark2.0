@@ -55,10 +55,6 @@
   WriteRegStr SHCTX "Software\Classes\spark" "URL Protocol" ""
   WriteRegStr SHCTX "Software\Classes\spark\DefaultIcon" "" "$appExe,0"
   WriteRegStr SHCTX "Software\Classes\spark\shell\open\command" "" '"$appExe" "%1"'
-  WriteRegStr SHCTX "Software\Classes\openbot" "" "URL:OpenBot invitations"
-  WriteRegStr SHCTX "Software\Classes\openbot" "URL Protocol" ""
-  WriteRegStr SHCTX "Software\Classes\openbot\DefaultIcon" "" "$appExe,0"
-  WriteRegStr SHCTX "Software\Classes\openbot\shell\open\command" "" '"$appExe" "%1"'
   !insertmacro openBotRemoveAppFromDataFolder
   !insertmacro openBotRemoveAppAboveInstallDirectory
 !macroend
@@ -78,6 +74,8 @@
     StrCpy ${PATH} ${PATH} -1
   ${endIf}
   ${if} ${PATH} != ""
+    !insertmacro openBotHolds ${PATH} "$PROFILE\SPARK" ${OUT}
+    !insertmacro openBotHolds ${PATH} "$APPDATA\SPARK" ${OUT}
     !insertmacro openBotHolds ${PATH} "$PROFILE\OpenBot" ${OUT}
     !insertmacro openBotHolds ${PATH} "$APPDATA\OpenBot" ${OUT}
   ${endIf}
@@ -225,9 +223,9 @@
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     Push $0
-    ReadRegStr $0 SHCTX "Software\Classes\openbot\shell\open\command" ""
+    ReadRegStr $0 SHCTX "Software\Classes\spark\shell\open\command" ""
     ${if} $0 == '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
-      DeleteRegKey SHCTX "Software\Classes\openbot"
+      DeleteRegKey SHCTX "Software\Classes\spark"
     ${endIf}
     Pop $0
   ${endIf}

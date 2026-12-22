@@ -11,7 +11,7 @@ class DatabaseSchemaReadFailure extends Schema.TaggedError<DatabaseSchemaReadFai
 }) {}
 
 export function readDatabaseSchemaVersion(userDataPath: string): number | null {
-  const path = join(userDataPath, "openbot.db");
+  const path = join(userDataPath, "spark.db");
   return Effect.runSync(
     Effect.try({
       try: () => {

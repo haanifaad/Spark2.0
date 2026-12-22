@@ -1,0 +1,75 @@
+name: Reusable - Mobile iOS, iPadOS & watchOS Build
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: Build iOS / iPadOS / watchOS
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+
+      - name: Verify Xcode and CocoaPods
+        run: |
+          xcodebuild -version
+          pod --version
+
+      - name: Generate native iOS/iPadOS/watchOS workspace via Expo prebuild
+        working-directory: apps/mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+        run: |
+          set -euo pipefail
+          bunx expo prebuild --platform ios --clean --no-install
+          cd ios && pod install
+
+      - name: Build Simulator bundle (unsigned) or signed IPA
+        working-directory: apps/mobile/ios
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p ../../../dist/ios-out
+          WORKSPACE=$(find . -maxdepth 1 -name "*.xcworkspace" | head -n 1)
+          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.workspace.schemes.find(s => !s.includes("Tests") && !s.includes("Pods")) || d.workspace.schemes[0]);')
+          echo "Detected workspace=$WORKSPACE scheme=$SCHEME"
+
+          xcodebuild -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -derivedDataPath build/sim \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+          APP_DIR=$(find build/sim/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" | head -n 1)
+          test -d "$APP_DIR"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" ../../../dist/ios-out/SPARK-iOS-Simulator-unsigned.zip
+          (cd ../../../dist/ios-out && shasum -a 256 SPARK-iOS-Simulator-unsigned.zip > SHA256SUMS-ios.txt)
+          ls -lh ../../../dist/ios-out
+
+      - name: Upload iOS/iPadOS/watchOS build artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: spark-ios
+          path: dist/ios-out/*
+          if-no-files-found: error
+          retention-days: 30

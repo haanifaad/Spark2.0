@@ -1,4 +1,10 @@
 import {
+  isOpenBotIntegrationState,
+  isOpenBotRemoteAgent,
+  isOpenBotSendMessageResult,
+} from "@spark/contracts/external-integrations";
+import { isArrayOf } from "@spark/contracts/runtime-values";
+import {
   decodeExtensionSignInAnswer,
   decodeExtensionSignInDenial,
   decodeExtensionSignInRequests,
@@ -2091,6 +2097,40 @@ const openbotApi: OpenBotDesktopApi = {
     selectDisplay: decodeVoid,
     disconnect: decodeVoid,
     event: decodeRemoteDesktopSessions,
+  }),
+  openbotIntegration: bridgeGroup(IPC_ENDPOINTS.openbotIntegration, {
+    getState: (value: unknown) => {
+      if (!isOpenBotIntegrationState(value)) throw new Error("Invalid OpenBot integration state.");
+      return value;
+    },
+    connect: (value: unknown) => {
+      if (!isOpenBotIntegrationState(value)) throw new Error("Invalid OpenBot integration state.");
+      return value;
+    },
+    disconnect: (value: unknown) => {
+      if (!isOpenBotIntegrationState(value)) throw new Error("Invalid OpenBot integration state.");
+      return value;
+    },
+    listRemoteAgents: (value: unknown) => {
+      if (!isArrayOf(value, isOpenBotRemoteAgent)) throw new Error("Invalid OpenBot remote agents.");
+      return value;
+    },
+    importAgents: (value: unknown) => {
+      if (!isOpenBotIntegrationState(value)) throw new Error("Invalid OpenBot integration state.");
+      return value;
+    },
+    removeImportedAgent: (value: unknown) => {
+      if (!isOpenBotIntegrationState(value)) throw new Error("Invalid OpenBot integration state.");
+      return value;
+    },
+    updateAgentPermissions: (value: unknown) => {
+      if (!isOpenBotIntegrationState(value)) throw new Error("Invalid OpenBot integration state.");
+      return value;
+    },
+    sendMessage: (value: unknown) => {
+      if (!isOpenBotSendMessageResult(value)) throw new Error("Invalid OpenBot message result.");
+      return value;
+    },
   }),
 };
 

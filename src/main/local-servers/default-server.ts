@@ -9,7 +9,7 @@ import { parseStoredJson, writeJsonFileAtomically } from "../../backend/atomic-j
 import { RemoteWorkflowError, remoteCall, remoteDecode, toRemoteWorkflowError } from "../remote-service-effects";
 import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, type TeamStore } from "../team-store";
 
-const deletedFile = "openbot-default-server-deleted-v1.json";
+const deletedFile = "spark-default-server-deleted-v1.json";
 const agentId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,63}$/u));
 const retentionMs = 30 * 24 * 60 * 60 * 1000;
 const recoverySchema = Schema.Struct({
@@ -67,12 +67,12 @@ function conflict(): Error {
 }
 
 function recoveryPath(path: string, recovery: Recovery): string {
-  return join(dirname(path), `.openbot-recovery-${recovery.id}`, basename(path));
+  return join(dirname(path), `.spark-recovery-${recovery.id}`, basename(path));
 }
 
 function requiredFile(key: string): boolean {
   return (
-    key === "openbot.db" ||
+    key === "spark.db" ||
     key === TEAM_STORE_FILE ||
     key === LEGACY_TEAM_STORE_FILE ||
     key.startsWith("Agents/") ||
@@ -133,10 +133,10 @@ export class DefaultServer {
     const { userData, home, serverFiles } = this.#options;
     const files = new Map<string, string>();
     for (const name of [
-      "openbot.db",
-      "openbot.db-wal",
-      "openbot.db-shm",
-      "openbot.db-journal",
+      "spark.db",
+      "spark.db-wal",
+      "spark.db-shm",
+      "spark.db-journal",
       "bots.json",
       "mailbox.json",
       "legacy-backup-v1",
@@ -157,7 +157,7 @@ export class DefaultServer {
     if (await fileIdentity(join(userData, "avatars"))) {
       for (const name of ["agents", "channels"]) files.set(`avatars/${name}`, join(userData, "avatars", name));
     }
-    const root = join(home, "OpenBot");
+    const root = join(home, "SPARK");
     if (await fileIdentity(root)) {
       for (const folder of ["Agents", "Bots"]) {
         if (!(await fileIdentity(join(root, folder)))) continue;
@@ -195,7 +195,7 @@ export class DefaultServer {
       }
       yield* remoteDecode(authorize);
       const host = serverId ? { accountId: owner.id, serverId } : null;
-      if (!identities["openbot.db"]) return yield* new RemoteWorkflowError({ cause: conflict() });
+      if (!identities["spark.db"]) return yield* new RemoteWorkflowError({ cause: conflict() });
       yield* this.#save({
         version: 1,
         host,
@@ -324,7 +324,7 @@ export class DefaultServer {
       }
       for (const [key, path] of files)
         if (
-          (key.startsWith("openbot.db") || key === TEAM_STORE_FILE || key === LEGACY_TEAM_STORE_FILE) &&
+          (key.startsWith("spark.db") || key === TEAM_STORE_FILE || key === LEGACY_TEAM_STORE_FILE) &&
           !recovery.identities[key] &&
           (await fileIdentity(path, true))
         )

@@ -1,0 +1,123 @@
+name: Reusable - Mobile Android & Wear OS Build
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Build Android & Wear OS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+
+      - name: Set up Java 17
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configure Gradle memory and swap
+        run: |
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' >> ~/.gradle/gradle.properties
+          echo 'org.gradle.workers.max=2' >> ~/.gradle/gradle.properties
+          sudo fallocate -l 6G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
+
+      - name: Generate native Android project via Expo prebuild
+        working-directory: apps/mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+        run: |
+          set -euo pipefail
+          bunx expo prebuild --platform android --clean --no-install
+
+      - name: Configure release keystore when available
+        working-directory: apps/mobile/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            {
+              echo "MYAPP_UPLOAD_STORE_FILE=release.keystore"
+              echo "MYAPP_UPLOAD_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+              echo "MYAPP_UPLOAD_STORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+              echo "MYAPP_UPLOAD_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            } >> gradle.properties
+            echo "SIGNING_MODE=signed" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set; Gradle release outputs will use debug/unsigned testing config."
+            echo "SIGNING_MODE=unsigned" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Android APK, Android AAB, Wear OS APK, and Wear OS AAB
+        working-directory: apps/mobile/android
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease :app:bundleRelease :wear:assembleRelease :wear:bundleRelease --no-daemon
+
+      - name: Verify APK/AAB outputs and package identity
+        run: |
+          set -euo pipefail
+          mkdir -p dist/android-out
+          APP_APK=$(find apps/mobile/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          APP_AAB=$(find apps/mobile/android/app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          WEAR_APK=$(find apps/mobile/wear/build/outputs/apk/release -name "*.apk" | head -n 1)
+          WEAR_AAB=$(find apps/mobile/wear/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          test -f "$APP_APK" && test -f "$APP_AAB" && test -f "$WEAR_APK" && test -f "$WEAR_AAB"
+
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n 1)
+          if [ -n "$AAPT2" ]; then
+            "$AAPT2" dump badging "$APP_APK" | grep -F "package: name='com.zohinx.spark.mobile'"
+            "$AAPT2" dump badging "$WEAR_APK" | grep -F "package: name='com.zohinx.spark.mobile'"
+          fi
+
+          if [ "$SIGNING_MODE" = "signed" ]; then
+            cp "$APP_APK" dist/android-out/SPARK-Android.apk
+            cp "$APP_AAB" dist/android-out/SPARK-Android.aab
+            cp "$WEAR_APK" dist/android-out/SPARK-WearOS.apk
+            cp "$WEAR_AAB" dist/android-out/SPARK-WearOS.aab
+          else
+            cp "$APP_APK" dist/android-out/SPARK-Android-testing.apk
+            cp "$APP_AAB" dist/android-out/SPARK-Android-testing.aab
+            cp "$WEAR_APK" dist/android-out/SPARK-WearOS-testing.apk
+            cp "$WEAR_AAB" dist/android-out/SPARK-WearOS-testing.aab
+          fi
+          (cd dist/android-out && sha256sum * > SHA256SUMS-android.txt)
+          ls -lh dist/android-out
+
+      - name: Upload Android & Wear OS artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: spark-android
+          path: dist/android-out/*
+          if-no-files-found: error
+          retention-days: 30

@@ -88,6 +88,7 @@ directories:
 toolsets:
   appimage: "1.0.3"
 mac:
+  artifactName: ${productName}-macOS-${arch}.${ext}
   category: public.app-category.productivity
   minimumSystemVersion: "13.0"
   notarize: true
@@ -120,16 +121,16 @@ mac:
   extendInfo:
     CFBundleIconName: Icon
     ElectronTeamID: ZTRDTUL87R
-    NSMicrophoneUsageDescription: OpenBot uses the microphone to transcribe voice prompts locally on this Mac.
-    NSLocationUsageDescription: OpenBot shares the location of this Mac with a page in the OpenBot browser only when you allow it.
-    NSLocationWhenInUseUsageDescription: OpenBot shares the location of this Mac with a page in the OpenBot browser only when you allow it.
-    NSScreenCaptureUsageDescription: OpenBot captures the screen so an agent can see the app windows you ask it to control.
-    NSAppleEventsUsageDescription: OpenBot sends Automation events so an agent can control the apps you ask it to control.
-    NSCalendarsFullAccessUsageDescription: OpenBot lets the commands that an agent runs read and change your calendar events.
-    NSCalendarsWriteOnlyAccessUsageDescription: OpenBot lets the commands that an agent runs add events to your calendars.
-    NSCalendarsUsageDescription: OpenBot lets the commands that an agent runs use your calendars.
-    NSRemindersFullAccessUsageDescription: OpenBot lets the commands that an agent runs read and change your reminders.
-    NSRemindersUsageDescription: OpenBot lets the commands that an agent runs use your reminders.
+    NSMicrophoneUsageDescription: SPARK uses the microphone to transcribe voice prompts locally on this Mac.
+    NSLocationUsageDescription: SPARK shares the location of this Mac with a page in the SPARK browser only when you allow it.
+    NSLocationWhenInUseUsageDescription: SPARK shares the location of this Mac with a page in the SPARK browser only when you allow it.
+    NSScreenCaptureUsageDescription: SPARK captures the screen so an agent can see the app windows you ask it to control.
+    NSAppleEventsUsageDescription: SPARK sends Automation events so an agent can control the apps you ask it to control.
+    NSCalendarsFullAccessUsageDescription: SPARK lets the commands that an agent runs read and change your calendar events.
+    NSCalendarsWriteOnlyAccessUsageDescription: SPARK lets the commands that an agent runs add events to your calendars.
+    NSCalendarsUsageDescription: SPARK lets the commands that an agent runs use your calendars.
+    NSRemindersFullAccessUsageDescription: SPARK lets the commands that an agent runs read and change your reminders.
+    NSRemindersUsageDescription: SPARK lets the commands that an agent runs use your reminders.
     NSUserActivityTypes:
       - NSUserActivityTypeBrowsingWeb
   target:
@@ -158,12 +159,13 @@ nsis:
 portable:
   artifactName: ${productName}-Portable-${arch}.${ext}
 linux:
+  artifactName: ${productName}-Linux-${arch}.${ext}
   category: Development
   icon: build/icon-production.png
   synopsis: A local-first multi-agent desktop workspace.
   extraResources:
-    - from: build/linux/openbot.apparmor
-      to: linux/openbot.apparmor
+    - from: build/linux/spark.apparmor
+      to: linux/spark.apparmor
     - from: scripts/hosting
       to: hosting
       filter:

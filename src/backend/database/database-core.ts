@@ -51,7 +51,7 @@ export class DatabaseCore {
   #lastReservedSequence = 0;
 
   constructor(options: DatabaseCoreOptions) {
-    this.path = join(options.userDataPath, "openbot.db");
+    this.path = join(options.userDataPath, "spark.db");
     this.#legacyBackupRoot = join(options.userDataPath, "legacy-backup-v1");
     this.#checkIntegrity = options.checkIntegrity;
   }
