@@ -1,4 +1,4 @@
-﻿import { router } from "expo-router";
+import { router } from "expo-router";
 import { whenUnlocked } from "@/features/app-lock/model/app-lock";
 import { useVoiceCall } from "./voice-call";
 

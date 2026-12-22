@@ -1,4 +1,4 @@
-﻿package run.openbot.quickactions
+package run.openbot.quickactions
 
 import android.content.ComponentName
 import android.content.Intent

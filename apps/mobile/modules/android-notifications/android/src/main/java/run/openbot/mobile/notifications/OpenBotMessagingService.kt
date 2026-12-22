@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.notifications
+package com.zohinx.spark.mobile.notifications
 
 import android.net.Uri
 import com.google.firebase.messaging.RemoteMessage

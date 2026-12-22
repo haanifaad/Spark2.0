@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.data
+package com.zohinx.spark.mobile.wear.data
 
 import androidx.core.content.edit
 import org.json.JSONArray

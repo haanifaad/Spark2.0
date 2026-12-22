@@ -1,4 +1,4 @@
-﻿import AVFoundation
+import AVFoundation
 import ExpoModulesCore
 import SherpaOnnxC
 import Speech

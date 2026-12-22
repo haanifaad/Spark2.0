@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.core
+package com.zohinx.spark.mobile.wear.core
 
 object TextKey {
   const val STATE_APPROVAL = "mobile.watch.state.approval"

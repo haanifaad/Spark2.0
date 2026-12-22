@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear
+package com.zohinx.spark.mobile.wear
 
 import android.app.Application
 import com.zohinx.spark.mobile.wear.core.WatchAvatarFiles

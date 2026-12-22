@@ -1,4 +1,4 @@
-﻿import { pendingNavigation } from "@/shared/lib/pending-navigation";
+import { pendingNavigation } from "@/shared/lib/pending-navigation";
 
 const WIDGET_URL = "spark://widget";
 

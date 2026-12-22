@@ -60,7 +60,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
-          APP_DIR=$(find build/sim/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" | head -n 1)
+          APP_DIR=$(find build/sim/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" | sort | awk 'NR==1{print; exit}')
+          echo "Found simulator app: $APP_DIR"
           test -d "$APP_DIR"
           ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" ../../../dist/ios-out/SPARK-iOS-Simulator-unsigned.zip
           (cd ../../../dist/ios-out && shasum -a 256 SPARK-iOS-Simulator-unsigned.zip > SHA256SUMS-ios.txt)

@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.complication
+package com.zohinx.spark.mobile.wear.complication
 
 import android.app.Activity
 import android.content.ComponentName

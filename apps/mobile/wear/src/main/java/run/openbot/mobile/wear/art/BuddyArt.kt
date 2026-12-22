@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.art
+package com.zohinx.spark.mobile.wear.art
 
 import android.graphics.Bitmap
 import android.graphics.Canvas

@@ -1,4 +1,4 @@
-﻿import ActivityKit
+import ActivityKit
 import AppIntents
 import Foundation
 import os

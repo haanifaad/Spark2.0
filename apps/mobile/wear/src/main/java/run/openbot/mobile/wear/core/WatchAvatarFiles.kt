@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.core
+package com.zohinx.spark.mobile.wear.core
 
 import android.content.Context
 import java.io.File

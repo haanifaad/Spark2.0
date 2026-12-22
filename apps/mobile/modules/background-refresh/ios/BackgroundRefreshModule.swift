@@ -1,4 +1,4 @@
-﻿import BackgroundTasks
+import BackgroundTasks
 import ExpoModulesCore
 import UIKit
 import os

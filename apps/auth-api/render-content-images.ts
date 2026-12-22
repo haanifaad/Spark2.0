@@ -74,7 +74,7 @@ async function renderInElectron(jobs: ContentImageJob[]): Promise<void> {
 
     const electronArgs = [path.join(appRoot, "content-image-electron.mjs"), controlPath];
     if (process.env.ELECTRON_DISABLE_SANDBOX === "1") {
-      electronArgs.unshift("--no-sandbox");
+      electronArgs.push("--no-sandbox");
     }
     await runElectron(electronBinary, electronArgs);
   } finally {

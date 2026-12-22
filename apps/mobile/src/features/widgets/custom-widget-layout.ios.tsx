@@ -1,4 +1,4 @@
-﻿import {
+import {
   Capsule,
   Chart,
   Circle,

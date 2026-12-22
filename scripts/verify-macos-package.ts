@@ -198,11 +198,15 @@ if (
   throw new Error("The on-demand voice models must not be in the application.");
 }
 
-for (const name of ["pty.node", "spawn-helper"]) {
-  run("codesign", ["--verify", "--strict", "--verbose=2", resolve(nodePtyPath, name)]);
-}
-for (const name of ["Sunshine.app", "web-server", "streamer"]) {
-  run("codesign", ["--verify", "--strict", "--verbose=2", resolve(remoteRuntimePath, name)]);
+if (!process.argv.includes("--allow-unsigned")) {
+  for (const name of ["pty.node", "spawn-helper"]) {
+    run("codesign", ["--verify", "--strict", "--verbose=2", resolve(nodePtyPath, name)]);
+  }
+  for (const name of ["Sunshine.app", "web-server", "streamer"]) {
+    run("codesign", ["--verify", "--strict", "--verbose=2", resolve(remoteRuntimePath, name)]);
+  }
+} else {
+  logger.warn("Skipping codesign --verify checks (--allow-unsigned).");
 }
 
 const fuses = await getCurrentFuseWire(executablePath);

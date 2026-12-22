@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.core
+package com.zohinx.spark.mobile.wear.core
 
 object WatchMerge {
   const val AGENT_LIMIT = 40

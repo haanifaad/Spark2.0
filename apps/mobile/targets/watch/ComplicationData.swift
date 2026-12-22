@@ -1,4 +1,4 @@
-﻿import Foundation
+import Foundation
 import WidgetKit
 
 let watchAppGroup = "group.com.zohinx.spark.mobile"

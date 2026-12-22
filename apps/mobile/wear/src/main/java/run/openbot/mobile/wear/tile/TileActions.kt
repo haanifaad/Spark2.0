@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.tile
+package com.zohinx.spark.mobile.wear.tile
 
 import android.content.Context
 import android.net.Uri

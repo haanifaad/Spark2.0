@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.notifications
+package com.zohinx.spark.mobile.notifications
 
 import android.util.Base64
 import java.nio.ByteBuffer

@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.link
+package com.zohinx.spark.mobile.wear.link
 
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer

@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.surface
+package com.zohinx.spark.mobile.wear.surface
 
 import androidx.core.content.edit
 import com.zohinx.spark.mobile.wear.data.ComplicationData

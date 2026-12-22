@@ -1,4 +1,4 @@
-﻿import ImageIO
+import ImageIO
 import SwiftUI
 import UIKit
 import WidgetKit

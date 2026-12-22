@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.data
+package com.zohinx.spark.mobile.wear.data
 
 import android.content.Context
 import android.content.SharedPreferences

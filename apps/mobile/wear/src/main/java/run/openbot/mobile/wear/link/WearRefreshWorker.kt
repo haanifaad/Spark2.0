@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.link
+package com.zohinx.spark.mobile.wear.link
 
 import android.content.Context
 import androidx.work.Constraints

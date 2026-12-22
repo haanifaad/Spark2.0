@@ -1,4 +1,4 @@
-﻿const { withMainActivity } = require("expo/config-plugins");
+const { withMainActivity } = require("expo/config-plugins");
 const { mergeContents } = require("@expo/config-plugins/build/utils/generateCode");
 
 const imports = `import android.content.Intent

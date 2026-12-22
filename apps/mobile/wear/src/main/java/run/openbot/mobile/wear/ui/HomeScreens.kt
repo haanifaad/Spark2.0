@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.ui
+package com.zohinx.spark.mobile.wear.ui
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background

@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.notifications
+package com.zohinx.spark.mobile.notifications
 
 import android.content.BroadcastReceiver
 import android.content.Context

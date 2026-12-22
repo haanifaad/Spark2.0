@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.ui
+package com.zohinx.spark.mobile.wear.ui
 
 import android.net.Uri
 import androidx.navigation.NavBackStackEntry

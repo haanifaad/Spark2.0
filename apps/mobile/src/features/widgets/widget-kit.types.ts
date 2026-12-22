@@ -1,4 +1,4 @@
-﻿import type { CustomWidgetProps } from "./model/custom-widget-props";
+import type { CustomWidgetProps } from "./model/custom-widget-props";
 import type { WidgetPropsSet } from "./model/widget-props";
 
 export const WIDGET_NAMES = {

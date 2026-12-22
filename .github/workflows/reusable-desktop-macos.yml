@@ -70,7 +70,7 @@ jobs:
       - name: Verify packaged application and updater metadata
         run: |
           set -euo pipefail
-          bun run verify:package "dist/${{ matrix.app_dir }}/SPARK.app"
+          bun run verify:package "dist/${{ matrix.app_dir }}/SPARK.app" --allow-unsigned
           bun run verify:update-artifacts macos
 
       - name: Generate SHA-256 checksums

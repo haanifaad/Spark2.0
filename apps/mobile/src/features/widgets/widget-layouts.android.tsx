@@ -1,4 +1,4 @@
-﻿import { Box, Column, Image, LazyColumn, Row, Spacer, Text } from "@expo/ui/jetpack-compose";
+import { Box, Column, Image, LazyColumn, Row, Spacer, Text } from "@expo/ui/jetpack-compose";
 import {
   background,
   cornerRadius,

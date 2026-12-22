@@ -91,7 +91,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/out
-          cp "dist/SPARK-Linux-${{ matrix.arch }}.AppImage" dist/out/
+          appImage=$(echo dist/*.AppImage)
+          cp "$appImage" "dist/out/SPARK-Linux-${{ matrix.arch }}.AppImage"
           cp "dist/${{ matrix.manifest }}" dist/out/
           (cd dist/out && sha256sum "SPARK-Linux-${{ matrix.arch }}.AppImage" > "SHA256SUMS-${{ matrix.suffix }}.txt")
 

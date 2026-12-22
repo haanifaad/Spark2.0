@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.link
+package com.zohinx.spark.mobile.wear.link
 
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage

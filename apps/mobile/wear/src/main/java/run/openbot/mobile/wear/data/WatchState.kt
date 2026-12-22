@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.data
+package com.zohinx.spark.mobile.wear.data
 
 import com.zohinx.spark.mobile.wear.core.AgentKey
 import com.zohinx.spark.mobile.wear.core.WatchAgent

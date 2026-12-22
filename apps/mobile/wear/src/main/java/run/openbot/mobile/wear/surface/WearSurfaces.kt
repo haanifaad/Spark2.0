@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.surface
+package com.zohinx.spark.mobile.wear.surface
 
 import android.content.ComponentName
 import android.content.Context

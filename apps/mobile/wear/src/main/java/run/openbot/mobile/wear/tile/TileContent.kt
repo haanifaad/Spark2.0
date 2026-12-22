@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.tile
+package com.zohinx.spark.mobile.wear.tile
 
 import com.zohinx.spark.mobile.wear.art.BuddyBadge
 import com.zohinx.spark.mobile.wear.art.BuddyMood

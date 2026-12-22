@@ -1,4 +1,4 @@
-﻿import Foundation
+import Foundation
 import os
 
 let shortcutLog = Logger(subsystem: "com.zohinx.spark.mobile", category: "VoiceIntent")

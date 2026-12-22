@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.core
+package com.zohinx.spark.mobile.wear.core
 
 fun WatchReadySnapshot.chosenServer(id: String): WatchServer? = servers.firstOrNull { it.id == id } ?: servers.firstOrNull()
 

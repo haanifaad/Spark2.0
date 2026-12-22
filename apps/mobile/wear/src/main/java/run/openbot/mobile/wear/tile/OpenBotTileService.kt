@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear.tile
+package com.zohinx.spark.mobile.wear.tile
 
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.LayoutElementBuilders

@@ -1,4 +1,4 @@
-﻿package com.zohinx.spark.mobile.wear
+package com.zohinx.spark.mobile.wear
 
 import android.content.Intent
 import android.os.Bundle
