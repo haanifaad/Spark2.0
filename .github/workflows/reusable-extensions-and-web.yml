@@ -53,7 +53,7 @@ jobs:
           tar -czf dist/web-ext-out/SPARK-Web-Bundle.tar.gz -C apps/web dist
           ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a bun run api:images
           bun run --cwd apps/auth-api build:landing
-          tar -czf dist/web-ext-out/SPARK-Landing-Bundle.tar.gz -C apps/auth-api dist
+          tar -czf dist/web-ext-out/SPARK-Landing-Bundle.tar.gz -C apps/landing dist
           bun run status:build
           tar -czf dist/web-ext-out/SPARK-Status-Bundle.tar.gz -C apps/status dist
 
