@@ -138,13 +138,13 @@ if (!Array.isArray(plist.NSUserActivityTypes) || !plist.NSUserActivityTypes.incl
 if (!plist.ElectronAsarIntegrity) throw new Error("ASAR integrity metadata is missing.");
 expectEqual(
   plist.NSMicrophoneUsageDescription,
-  "OpenBot uses the microphone to transcribe voice prompts locally on this Mac.",
+  "SPARK uses the microphone to transcribe voice prompts locally on this Mac.",
   "microphone usage description",
 );
 for (const key of ["NSLocationUsageDescription", "NSLocationWhenInUseUsageDescription"] as const) {
   expectEqual(
     plist[key],
-    "OpenBot shares the location of this Mac with a page in the OpenBot browser only when you allow it.",
+    "SPARK shares the location of this Mac with a page in the SPARK browser only when you allow it.",
     "location usage description",
   );
 }
