@@ -72,7 +72,11 @@ async function renderInElectron(jobs: ContentImageJob[]): Promise<void> {
     const controlPath = path.join(workspace, "control.json");
     await writeFile(controlPath, JSON.stringify(control));
 
-    await runElectron(electronBinary, [path.join(appRoot, "content-image-electron.mjs"), controlPath]);
+    const electronArgs = [path.join(appRoot, "content-image-electron.mjs"), controlPath];
+    if (process.env.ELECTRON_DISABLE_SANDBOX === "1") {
+      electronArgs.unshift("--no-sandbox");
+    }
+    await runElectron(electronBinary, electronArgs);
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }
