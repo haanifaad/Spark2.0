@@ -1,6 +1,7 @@
 name: Reusable - Mobile iOS, iPadOS & watchOS Build
 
 on:
+  workflow_dispatch:
   workflow_call:
     inputs:
       ref:
@@ -14,7 +15,7 @@ permissions:
 jobs:
   ios:
     name: Build iOS / iPadOS / watchOS
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 75
     steps:
       - name: Check out repository

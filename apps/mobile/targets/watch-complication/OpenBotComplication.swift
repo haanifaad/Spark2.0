@@ -72,9 +72,11 @@ struct OpenBotComplicationBundle: WidgetBundle {
 
 struct OpenBotComplication: Widget {
   var body: some WidgetConfiguration {
+    #if compiler(>=6.2)
     if #available(watchOS 26.0, *) {
       return configuration.pushHandler(OpenBotWidgetPushHandler.self)
     }
+    #endif
     return configuration
   }
 
@@ -89,9 +91,11 @@ struct OpenBotComplication: Widget {
   }
 }
 
+#if compiler(>=6.2)
 @available(watchOS 26.0, *)
 struct OpenBotWidgetPushHandler: WidgetPushHandler {
   func pushTokenDidChange(_ pushInfo: WidgetPushInfo, widgets: [WidgetInfo]) {
     WidgetPushRegistry.save(token: pushInfo.token)
   }
 }
+#endif
