@@ -152,19 +152,25 @@ Pinned versions from [package.json](package.json):
 
 ## Installation
 
-SPARK supports macOS 13+ (Apple silicon or Intel), Windows 10+ (x64), and Linux (x64 / arm64 AppImage).
+SPARK 2.0 (`v2.0.0`) verified builds are published on [GitHub Releases](https://github.com/haanifaad/Spark2.0/releases/tag/v2.0.0). See the [Release Matrix](docs/SPARK-RELEASE-MATRIX.md) for SHA-256 checksums and signing status, and the [Distribution Guide](docs/SPARK-DISTRIBUTION-GUIDE.md) for detailed instructions.
 
-### macOS
-1. Download `SPARK-*-arm64.dmg` (Apple silicon) or `SPARK-*-x64.dmg` (Intel) from [GitHub Releases](https://github.com/haanifaad/Spark2.0/releases).
-2. Drag SPARK to Applications and open it.
+### Windows (x64)
+1. Download [`SPARK-Setup-x64.exe`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Setup-x64.exe) (NSIS installer) or [`SPARK-Portable-x64.exe`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Portable-x64.exe) (portable).
+2. Verify checksums against [`SHA256SUMS.txt`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SHA256SUMS.txt), then run the installer or portable executable.
 
-### Windows
-1. Download `SPARK-*-x64.exe` from [GitHub Releases](https://github.com/haanifaad/Spark2.0/releases).
-2. Run the installer and open SPARK. *(Verify installer checksums or build attestations before running unsigned/new builds.)*
+### macOS 13+ (Apple Silicon & Intel — unsigned)
+1. Download [`SPARK-macOS-arm64.dmg`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-macOS-arm64.dmg) (Apple silicon) or [`SPARK-macOS-x64.dmg`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-macOS-x64.dmg) (Intel). Also available as `.zip` archives.
+2. Drag `SPARK.app` to Applications. Because these initial builds are unsigned, run `xattr -dr com.apple.quarantine /Applications/SPARK.app` if Gatekeeper blocks the first launch.
 
-### Linux
-1. Download `SPARK-*-x86_64.AppImage` or `SPARK-*-arm64.AppImage` from [GitHub Releases](https://github.com/haanifaad/Spark2.0/releases).
-2. Make it executable (`chmod +x SPARK-*.AppImage`) and run it (`fusermount3` / `fuse3`; no `libfuse2` required).
+### Linux (x64 & ARM64 AppImage)
+1. Download [`SPARK-Linux-x64.AppImage`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Linux-x64.AppImage) or [`SPARK-Linux-arm64.AppImage`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Linux-arm64.AppImage).
+2. Make it executable (`chmod +x SPARK-Linux-*.AppImage`) and run it (`fusermount3` / `fuse3`; no `libfuse2` required).
+
+### Mobile, Extensions, Web & Self-Hosted Docker
+- **Android / Wear OS (testing, unsigned):** [`SPARK-Android-testing.apk`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Android-testing.apk), [`SPARK-Android-testing.aab`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Android-testing.aab), [`SPARK-WearOS-testing.apk`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-WearOS-testing.apk), [`SPARK-WearOS-testing.aab`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-WearOS-testing.aab)
+- **Extensions:** [`SPARK-Chrome-Extension.zip`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Chrome-Extension.zip), [`SPARK-Obsidian-Plugin.zip`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Obsidian-Plugin.zip)
+- **Web Deployment Bundles:** [`SPARK-Web-Bundle.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Web-Bundle.tar.gz), [`SPARK-Landing-Bundle.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Landing-Bundle.tar.gz), [`SPARK-Status-Bundle.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Status-Bundle.tar.gz)
+- **Self-Hosted Docker (`linux/amd64`):** [`SPARK-Docker-linux-x64.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Docker-linux-x64.tar.gz) + [`SPARK-docker-compose.yaml`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-docker-compose.yaml)
 
 On Ubuntu 23.10+ and Debian 13, install the shipped AppArmor profile rather than passing `--no-sandbox`:
 
