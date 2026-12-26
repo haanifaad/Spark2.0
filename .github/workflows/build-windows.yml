@@ -71,15 +71,69 @@ jobs:
           bun scripts/install-cua-driver.ts win32 x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Detect Windows code signing configuration
+        id: signing
+        shell: pwsh
+        env:
+          AZURE_SIGNING_PUBLISHER_NAME: ${{ secrets.AZURE_SIGNING_PUBLISHER_NAME }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_SIGNING_ACCOUNT_NAME }}
+          AZURE_SIGNING_CERT_PROFILE_NAME: ${{ secrets.AZURE_SIGNING_CERT_PROFILE_NAME }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          WINDOWS_CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          WINDOWS_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $hasAzure =
+            -not [string]::IsNullOrWhiteSpace($env:AZURE_SIGNING_PUBLISHER_NAME) -and
+            -not [string]::IsNullOrWhiteSpace($env:AZURE_SIGNING_ENDPOINT) -and
+            -not [string]::IsNullOrWhiteSpace($env:AZURE_SIGNING_ACCOUNT_NAME) -and
+            -not [string]::IsNullOrWhiteSpace($env:AZURE_SIGNING_CERT_PROFILE_NAME) -and
+            -not [string]::IsNullOrWhiteSpace($env:AZURE_TENANT_ID) -and
+            -not [string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_ID) -and
+            -not [string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_SECRET)
+          $hasPfx =
+            -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CSC_LINK) -and
+            -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CSC_KEY_PASSWORD)
+          if ($hasAzure) {
+            "mode=azure" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding ascii
+            Write-Host "Windows signing mode: Azure Trusted Signing"
+          } elseif ($hasPfx) {
+            "mode=pfx" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding ascii
+            Write-Host "Windows signing mode: PFX Authenticode"
+          } else {
+            "mode=unsigned" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding ascii
+            Write-Host "::warning::No Windows signing secrets configured; building unsigned binaries."
+          }
+
       - name: Build Windows NSIS installer
         shell: pwsh
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+          AZURE_SIGNING_PUBLISHER_NAME: ${{ secrets.AZURE_SIGNING_PUBLISHER_NAME }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_SIGNING_ACCOUNT_NAME }}
+          AZURE_SIGNING_CERT_PROFILE_NAME: ${{ secrets.AZURE_SIGNING_CERT_PROFILE_NAME }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          WIN_CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
           bun run build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           bun run verify:preload
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          bunx electron-builder --win nsis --x64 --publish never
+          if ($env:SIGNING_MODE -eq "azure") {
+            bunx electron-builder --win nsis --x64 --publish never --config electron-builder.windows-signing.yml
+          } elseif ($env:SIGNING_MODE -eq "pfx") {
+            bunx electron-builder --win nsis --x64 --publish never --config.win.forceCodeSigning=true
+          } else {
+            bunx electron-builder --win nsis --x64 --publish never
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify packaged application metadata and startup
@@ -93,9 +147,26 @@ jobs:
 
       - name: Build Windows portable executable
         shell: pwsh
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+          AZURE_SIGNING_PUBLISHER_NAME: ${{ secrets.AZURE_SIGNING_PUBLISHER_NAME }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_SIGNING_ACCOUNT_NAME }}
+          AZURE_SIGNING_CERT_PROFILE_NAME: ${{ secrets.AZURE_SIGNING_CERT_PROFILE_NAME }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          WIN_CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
-          bun run dist:win:portable
+          if ($env:SIGNING_MODE -eq "azure") {
+            bunx electron-builder --win portable --x64 --publish never --config electron-builder.windows-signing.yml
+          } elseif ($env:SIGNING_MODE -eq "pfx") {
+            bunx electron-builder --win portable --x64 --publish never --config.win.forceCodeSigning=true
+          } else {
+            bun run dist:win:portable
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Generate SHA-256 checksums
@@ -131,9 +202,17 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
         run: |
           $ErrorActionPreference = "Stop"
           $tag = "${{ github.ref_name }}"
+          $signingNote = if ($env:SIGNING_MODE -eq "azure") {
+            "- Binaries in ``$tag`` are signed via Azure Trusted Signing."
+          } elseif ($env:SIGNING_MODE -eq "pfx") {
+            "- Binaries in ``$tag`` are Authenticode-signed."
+          } else {
+            "- Binaries in ``$tag`` are unsigned (``NotSigned``); Windows Defender SmartScreen may show an unrecognized-publisher prompt (**More info -> Run anyway**) until Authenticode code signing is configured."
+          }
           $checksums = (Get-Content -Raw dist/SHA256SUMS-windows.txt).Trim()
           $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
           $dash = [char]0x2014
@@ -172,7 +251,7 @@ jobs:
             '- Microsoft Visual C++ Redistributable 2015-2022 (x64) if not already installed',
             "",
             '### Known Limitations',
-            "- Binaries in ``$tag`` are unsigned (``NotSigned``); Windows Defender SmartScreen may show an unrecognized-publisher prompt (**More info -> Run anyway**) until Authenticode code signing is configured.",
+            $signingNote,
             '- Legacy local compatibility paths (`~/OpenBot` / `openbot.db`) remain intact for pre-existing local data safety (`docs/SPARK-MIGRATION-PLAN.md`).',
             "",
             '### Licensing & Third-Party Dependency Notices',

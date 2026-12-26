@@ -708,6 +708,7 @@ import type {
   ScreenAskTarget,
   ScreenAskWorkspace,
 } from "./ipc-screen-ask";
+import type { BackupConfigureInput, BackupRunResult, BackupStatus } from "./ipc-backup";
 import type {
   ScreenDiveEvent,
   ScreenDiveListModelsInput,
@@ -1263,6 +1264,12 @@ export const IPC_ENDPOINTS = {
     listOllamaModels: request<string | undefined, ScreenDiveOllamaStatus>()("screen-dive:list-ollama-models"),
     listProviderModels: request<ScreenDiveListModelsInput, ScreenDiveModelsResult>()("screen-dive:list-provider-models"),
     event: event<ScreenDiveEvent>()("screen-dive:event"),
+  },
+  backup: {
+    getStatus: request<undefined, BackupStatus>()("backup:get-status"),
+    configure: request<BackupConfigureInput, BackupStatus>()("backup:configure"),
+    runNow: request<undefined, BackupRunResult>()("backup:run-now"),
+    openFolder: request<undefined, void>()("backup:open-folder"),
   },
   macAutomation: {
     request: request<readonly MacAutomationTarget[], MacAutomationResult[]>()("mac-automation:request"),
@@ -2651,6 +2658,7 @@ export const IPC_GROUP_PATHS = {
   agentDock: "agentDock",
   computerUse: "computerUse",
   screenDive: "screenDive",
+  backup: "backup",
   macAutomation: "macAutomation",
   backgroundProcesses: "backgroundProcesses",
   terminal: "terminal",

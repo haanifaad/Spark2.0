@@ -29,7 +29,7 @@ struct TalkWithListedAgentIntent: AudioRecordingIntent, LiveActivityIntent {
 @objc(ExpoWidgetsIntentButtons)
 final class OpenBotWidgetIntentButtons: NSObject, ExpoWidgetsIntentButtonProvider {
   static func button(target: String, label: AnyView) -> AnyView? {
-    guard let url = URL(string: target), url.scheme == "openbot", url.host == "widget",
+    guard let url = URL(string: target), url.scheme == "spark", url.host == "widget",
       let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
     else { return nil }
     if #available(iOS 26.0, *), value("action", in: query) == "voice",

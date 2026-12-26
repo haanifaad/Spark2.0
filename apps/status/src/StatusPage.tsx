@@ -32,7 +32,7 @@ import {
 import "./status.css";
 
 export const ISSUES_URL = "https://github.com/haanifaad/Spark2.0/issues?q=label%3Astatus";
-const SITE_URL = "https://openbot.run";
+const SITE_URL = "https://github.com/haanifaad/Spark2.0";
 const LATE_CHECK_MS = 30 * 60_000;
 
 type Range = 30 | 90;
@@ -273,7 +273,7 @@ export function StatusPage(props: StatusPageProps) {
 
       <footer class="status-footer">
         <a class="status-link" href={SITE_URL}>
-          openbot.run
+          SPARK 2.0
         </a>
         <span class="status-muted">Times are in UTC. The page updates every minute.</span>
       </footer>

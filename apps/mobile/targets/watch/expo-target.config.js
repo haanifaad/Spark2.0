@@ -1,7 +1,7 @@
 module.exports = () => ({
   type: "watch",
   name: "OpenBotWatch",
-  displayName: "OpenBot",
+  displayName: "SPARK",
   bundleIdentifier: ".watchkitapp",
   deploymentTarget: "10.0",
   icon: "../../assets/icons/app-icon.png",

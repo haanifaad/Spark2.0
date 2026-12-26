@@ -1,3 +1,4 @@
+# Used automatically by CI when Azure Trusted Signing secrets are configured.
 extends: ./electron-builder.yml
 forceCodeSigning: true
 win:
@@ -5,7 +6,7 @@ win:
     - .dll
     - .node
   azureSignOptions:
-    publisherName: SYNTHETIFY LABS SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ
-    endpoint: https://eus.codesigning.azure.net/
-    codeSigningAccountName: synthetifyartifactsign
-    certificateProfileName: SYNTHETIFY
+    publisherName: ${env.AZURE_SIGNING_PUBLISHER_NAME}
+    endpoint: ${env.AZURE_SIGNING_ENDPOINT}
+    codeSigningAccountName: ${env.AZURE_SIGNING_ACCOUNT_NAME}
+    certificateProfileName: ${env.AZURE_SIGNING_CERT_PROFILE_NAME}

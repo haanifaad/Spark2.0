@@ -344,6 +344,7 @@ import {
   decodeComputerUseState,
   decodeScreenRecordingAccess,
 } from "./computer-use-decoding";
+import { decodeBackupRunResult, decodeBackupStatus } from "./backup-decoding";
 import {
   decodeScreenDiveEvent,
   decodeScreenDiveHistory,
@@ -1125,6 +1126,12 @@ const openbotApi: OpenBotDesktopApi = {
     listOllamaModels: decodeScreenDiveOllamaStatus,
     listProviderModels: decodeScreenDiveModelsResult,
     event: dropInvalid(decodeScreenDiveEvent),
+  }),
+  backup: bridgeGroup(IPC_ENDPOINTS.backup, {
+    getStatus: decodeBackupStatus,
+    configure: decodeBackupStatus,
+    runNow: decodeBackupRunResult,
+    openFolder: decodeVoid,
   }),
   macAutomation: bridgeGroup(IPC_ENDPOINTS.macAutomation, {
     request: decodeMacAutomationResults,

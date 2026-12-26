@@ -29,7 +29,7 @@ data class TileContent(
   val asksQuestion: Boolean get() = agent?.wait?.isQuestion == true
 
   companion object {
-    const val BRAND = "OpenBot"
+    const val BRAND = "SPARK"
 
     fun of(
       data: ComplicationData,

@@ -48,7 +48,7 @@ fun FirstRunScreen() {
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       WatchIcon(R.drawable.ui_smartphone, tint = MaterialTheme.colorScheme.primary, size = 36.dp)
-      Text("OpenBot", style = MaterialTheme.typography.titleMedium)
+      Text("SPARK", style = MaterialTheme.typography.titleMedium)
     }
   }
 }

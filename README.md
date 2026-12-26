@@ -310,7 +310,7 @@ See [docs/development-environment.md](docs/development-environment.md) and [docs
 - **Package Version:** `0.92.0` (`package.json`), actively evolving into **SPARK 2.0** under Zohin-X.
 - **Upstream Baseline & Migrations:** Schema migrations `0008`–`0090` implemented; compatibility and upgrade safety invariants enforced via `AGENTS.md` and Team API v10 protocol checks (`bun run test:team-protocol-v10`).
 - **Completed SPARK 2.0 Core Waves (`plans/020`–`026`):** Core backend/renderer modules and unit tests for Command Palette fuzzy matching, Memory Inspector recall provenance, Workflow Dry-Run, Git/Shadow Workspace Snapshots & Rollback, Voice Session FSM & Sentence Chunker, Smart Inbox Triage, and `.sparkbackup` Streaming Encryption & Atomic Restore pass unit/migration/contract checks (`89` test cases passing across Waves 1–4 suites).
-- **Known Gaps:** Some new Plan `023`–`026` backend modules still require full end-to-end Electron IPC/Settings UI wiring, pre-existing unrelated `typecheck:node`/`typecheck:renderer` errors remain tracked in the repository outside Wave 1–4 modules, and secondary upstream preview/email/macOS `.icns` assets still await dedicated SPARK 2.0 updates.
+- **Known Gaps:** Desktop Encrypted Backup schedule/manual backup IPC and Settings UI (`plans/026`) are now wired, while Plans `021`–`025` dedicated IPC/UI panels (plus backup restore and S3/WebDAV config UI) remain incremental. Secondary upstream preview/email/macOS `.icns` assets still await dedicated SPARK 2.0 updates, and production desktop/mobile signing secrets must be supplied in GitHub Actions to produce signed releases.
 
 ---
 

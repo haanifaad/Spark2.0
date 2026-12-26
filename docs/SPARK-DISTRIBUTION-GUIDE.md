@@ -69,7 +69,34 @@ No private keys, certificates, or keystores are stored in this repository. Confi
 
 When all secrets are present, `reusable-mobile-android.yml` outputs signed `SPARK-Android.apk`, `SPARK-Android.aab`, `SPARK-WearOS.apk`, and `SPARK-WearOS.aab`.
 
+### Windows Code Signing (Azure Trusted Signing or PFX)
+`.github/workflows/build-windows.yml` automatically detects which signing method is configured and falls back cleanly to unsigned builds if secrets are omitted.
+
+Option A — **Azure Trusted Signing** (uses `electron-builder.windows-signing.yml`):
+- `AZURE_SIGNING_PUBLISHER_NAME`
+- `AZURE_SIGNING_ENDPOINT`
+- `AZURE_SIGNING_ACCOUNT_NAME`
+- `AZURE_SIGNING_CERT_PROFILE_NAME`
+- `AZURE_TENANT_ID`
+- `AZURE_CLIENT_ID`
+- `AZURE_CLIENT_SECRET`
+
+Option B — **Authenticode PFX Certificate**:
+- `WINDOWS_CSC_LINK` (Base64-encoded `.pfx` or URL)
+- `WINDOWS_CSC_KEY_PASSWORD`
+
 ### Apple iOS / iPadOS / watchOS & macOS Signing
+`.github/workflows/reusable-desktop-macos.yml` signs into a temporary keychain and notarizes automatically when secrets are set, otherwise builds unsigned binaries (`--allow-unsigned`).
+
+Required for **macOS Developer ID signing**:
+- `APPLE_CERT_P12_BASE64` (Base64-encoded Developer ID Application `.p12`)
+- `APPLE_CERT_PASSWORD`
+- `APPLE_SIGNING_IDENTITY` (e.g. `Developer ID Application: Zohin-X (TEAMID)`)
+
+Optional for **macOS Notarization** (choose one pair):
+- App Store Connect API Key: `APPLE_API_KEY_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`
+- Apple ID: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`
+
+Required for **iOS / iPadOS / watchOS device IPAs**:
 - `APPLE_CERT_P12_BASE64`
 - `IOS_PROVISIONING_PROFILE_BASE64`
-- For macOS notarization in future workflows: Developer ID certificate `.p12`, Apple ID/Team ID, and app-specific password or App Store Connect API key.

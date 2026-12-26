@@ -43,7 +43,7 @@ function isInviteLink(value: string): boolean {
   } catch {}
   try {
     const url = new URL(value);
-    if (url.protocol !== "openbot:") return false;
+    if (url.protocol !== "spark:") return false;
     parseInviteUrl(value, { selfHostedApiOrigin: selfHostedApiOrigin(url.searchParams.get("api") ?? undefined) });
     return true;
   } catch {
@@ -81,10 +81,10 @@ export function pendingSignInLinkId(): string | undefined {
 }
 
 export function redirectIncomingLink(path: string, initial: boolean): string | null {
-  if (path === "spark://" || path === "spark:///" || path === "openbot:") return initial ? "/" : null;
+  if (path === "spark://" || path === "spark:///") return initial ? "/" : null;
   if (/^exps?:\/\//u.test(path)) return path;
   if (path.startsWith("/") && !path.startsWith("//")) {
-    const url = new URL(path, "https://openbot.run");
+    const url = new URL(path, "https://github.com");
     if (
       url.pathname !== "/join" &&
       !url.pathname.startsWith("/plugins/") &&

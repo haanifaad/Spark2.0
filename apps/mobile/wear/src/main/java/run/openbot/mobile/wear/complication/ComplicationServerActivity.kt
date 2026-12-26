@@ -72,7 +72,7 @@ class ComplicationServerActivity : ComponentActivity() {
   private companion object {
     const val NO_INSTANCE = -1
     const val FOLLOW_KEY = "follow"
-    const val BRAND = "OpenBot"
+    const val BRAND = "SPARK"
   }
 }
 

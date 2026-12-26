@@ -1823,6 +1823,34 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       revealPermissionApp: async () => undefined,
       onHighlightPlacement: () => () => undefined,
     },
+    backup: {
+      getStatus: async () => ({
+        cadence: "manual",
+        retentionCount: 7,
+        lastRunAt: null,
+        lastStatus: "idle",
+        lastError: null,
+        lastRemoteKey: null,
+        destinationDir: "/mock/spark/backups",
+        encryptionReady: false,
+        archives: [],
+      }),
+      configure: async (patch) => ({
+        cadence: patch.cadence ?? "manual",
+        retentionCount: patch.retentionCount ?? 7,
+        lastRunAt: null,
+        lastStatus: "idle",
+        lastError: null,
+        lastRemoteKey: null,
+        destinationDir: "/mock/spark/backups",
+        encryptionReady: false,
+        archives: [],
+      }),
+      runNow: async () => {
+        throw new Error("Encrypted backups are unavailable in preview mode.");
+      },
+      openFolder: async () => undefined,
+    },
     screenDive: (() => {
       const makeProvider = (model: string, baseUrl: string, supportsVision: boolean, temperature = 0.25) => ({
         model,

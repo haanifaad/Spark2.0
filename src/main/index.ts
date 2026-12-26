@@ -137,6 +137,7 @@ import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
 import { routineResultIpcHandlers } from "./ipc/routine-result-handlers";
 import { screenAskIpcHandlers } from "./ipc/screen-ask-handlers";
+import { backupIpcHandlers } from "./ipc/backup-handlers";
 import { screenDiveIpcHandlers } from "./ipc/screen-dive-handlers";
 import { selectionSpeechIpcHandlers } from "./ipc/selection-speech-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
@@ -946,6 +947,7 @@ function registerIpcHandlers({
   agentDock,
   screenAsk,
   screenDive,
+  backup,
   selectionSpeech,
   agentTerminals,
   cuaDriver,
@@ -1043,6 +1045,11 @@ function registerIpcHandlers({
     ...screenDiveIpcHandlers({
       screenDive,
       mainRendererIds: () => agentDock.mainRendererIds,
+    }),
+    ...backupIpcHandlers({
+      backup,
+      mainRendererIds: () => agentDock.mainRendererIds,
+      openPath: (target) => shell.openPath(target),
     }),
     ...macAutomationIpcHandlers({ platform: process.platform }),
     ...backgroundProcessIpcHandlers({

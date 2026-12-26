@@ -121,7 +121,7 @@ private class ComplicationContent(private val context: Context, private val data
     Uri.Builder().scheme(SCHEME).authority(HOST).appendQueryParameter("server", agent.serverId).appendQueryParameter("agent", agent.id).build()
 
   private companion object {
-    const val BRAND = "OpenBot"
+    const val BRAND = "SPARK"
     const val SEPARATOR = " · "
     const val PICTURE_PX = 96
     const val ICON_PX = 72

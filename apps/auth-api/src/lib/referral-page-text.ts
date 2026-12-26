@@ -33,7 +33,7 @@ export function referralPageText(t: AppTranslate) {
     offer: t("sitePage.referral.offer", { percent }),
     offerDetail: t("sitePage.referral.offerDetail"),
     lead: t("sitePage.referral.lead"),
-    download: t("sitePage.site.downloadOpenBot"),
+    download: t("sitePage.site.downloadSPARK"),
     browser: t("sitePage.join.browser"),
     card: {
       from: t("sitePage.referral.card.from", { name }),

@@ -53,6 +53,7 @@ import { idleRestartTarget, updatesPort } from "../updates/updates-port";
 import { ChatBackdropSetting } from "./ChatBackdropSetting";
 import { ExternalLinkSelect } from "./ExternalLinkSelect";
 import { MotionSwitches } from "./MotionSwitches";
+import { SettingsBackupSection } from "./SettingsBackupSection";
 
 const interfaceSizeOptions = [...APP_INTERFACE_SIZES];
 const quitGuardOptions = [...QUIT_GUARDS];
@@ -280,6 +281,7 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
             </ItemGroup>
           </SettingsSection>
         </Show>
+        <SettingsBackupSection selectMount={props.selectMount} />
       </Show>
     </>
   );

@@ -558,6 +558,7 @@ import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold 
 import type { UncleanExitProperties } from "./run-marker";
 import { ScreenAskWindowController } from "./screen-ask-window";
 import { ScreenCapturer } from "./screen-capture";
+import { BackupDesktopService } from "./backup-desktop-service";
 import { ScreenDiveService } from "./screen-dive-service";
 import type { SecretStorageCipher } from "./secret-storage-cipher";
 import { selectedText, watchSelectedText } from "./selected-text";
@@ -1007,6 +1008,7 @@ export interface ApplicationServices {
   agentDock: AgentDockWindowController;
   screenAsk: ScreenAskWindowController;
   screenDive: ScreenDiveService;
+  backup: BackupDesktopService;
   selectionSpeech: SelectionSpeech;
   hyprlandWorkAreas: HyprlandWorkAreas | null;
   agentTerminals: AgentTerminals;
@@ -5557,6 +5559,15 @@ export async function createApplicationServices({
     },
   });
   teardown.push(TEARDOWN_ORDER.screenDive, "Screen Dive", () => screenDive.stop());
+  const backup = new BackupDesktopService({
+    workspaceData,
+    getDb: () => store.database.connection,
+    appVersion: app.getVersion(),
+  });
+  if (!hostedServer && !serverModeEnvironment && !localServerChild) {
+    backup.start();
+  }
+  teardown.push(TEARDOWN_ORDER.screenDive, "Encrypted backups", () => backup.stop());
   const selectionSpeech = new SelectionSpeech({
     ...desktopShortcuts,
     speech,
@@ -6105,6 +6116,7 @@ export async function createApplicationServices({
     agentDock,
     screenAsk,
     screenDive,
+    backup,
     selectionSpeech,
     hyprlandWorkAreas,
     agentTerminals,

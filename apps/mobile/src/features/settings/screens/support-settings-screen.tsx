@@ -13,9 +13,9 @@ import { inShareSheetTurn } from "@/shared/lib/share-sheet-turn";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 
-const DISCORD_URL = "https://discord.openbot.run";
-const SUPPORT_X_HANDLE = "@OpenBot_";
-const SUPPORT_X_URL = "https://x.com/OpenBot_";
+const DISCORD_URL = "https://github.com/haanifaad/Spark2.0/discussions";
+const SUPPORT_X_HANDLE = "GitHub Issues";
+const SUPPORT_X_URL = "https://github.com/haanifaad/Spark2.0/issues";
 
 export function SupportSettingsScreen() {
   const { t } = useText();

@@ -7,7 +7,7 @@ struct FirstRunView: View {
         .font(.system(size: 36))
         .foregroundStyle(.tint)
         .accessibilityHidden(true)
-      Text(verbatim: "OpenBot")
+      Text(verbatim: "SPARK")
         .font(.headline)
     }
   }

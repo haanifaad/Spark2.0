@@ -22,7 +22,7 @@ import { startAppSignIn, waitForAppApproval } from "./app-sign-in";
 import { ConnectedNotice, ConnectionNotice } from "./ConnectionNotice";
 import type { ExtensionSession } from "./extension-storage";
 
-const PRODUCT_NAME = "OpenBot";
+const PRODUCT_NAME = "SPARK";
 const MINUTE_SECONDS = 60;
 
 interface SignInScreenProps {

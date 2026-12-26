@@ -36,7 +36,7 @@ struct ComplicationView: View {
         mood: BuddyMood(data), badge: circleBadge,
         badgeColor: data.count > 0 ? .orange : .blue)
         .accessibilityElement()
-        .accessibilityLabel(label ?? "OpenBot")
+        .accessibilityLabel(label ?? "SPARK")
         .containerBackground(for: .widget) { Color.clear }
         .widgetURL(data.waitingURL)
     }
@@ -53,7 +53,7 @@ struct ComplicationView: View {
     if let label {
       face.widgetLabel { Text(label) }
     } else {
-      face.accessibilityElement().accessibilityLabel(Text(verbatim: "OpenBot"))
+      face.accessibilityElement().accessibilityLabel(Text(verbatim: "SPARK"))
     }
   }
 }
@@ -179,7 +179,7 @@ struct BuddyCard: View {
       BuddyFace(mood: BuddyMood(data), details: false, systemBackground: false)
         .frame(width: 36, height: 36)
       VStack(alignment: .leading, spacing: 1) {
-        Text(verbatim: "OpenBot")
+        Text(verbatim: "SPARK")
           .font(.headline)
           .widgetAccentable()
         if let label {

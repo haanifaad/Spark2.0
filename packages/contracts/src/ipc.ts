@@ -36,6 +36,7 @@ export * from "./ipc-app-behavior";
 export * from "./ipc-approvals";
 export * from "./ipc-attachments";
 export * from "./ipc-background-compaction";
+export * from "./ipc-backup";
 export * from "./ipc-bitwarden-connector";
 export * from "./ipc-browser";
 export * from "./ipc-browser-dock";

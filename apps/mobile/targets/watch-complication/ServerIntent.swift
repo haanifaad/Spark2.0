@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 
 struct ServerEntity: AppEntity {
-  static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "OpenBot")
+  static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "SPARK")
   static let defaultQuery = ServerQuery()
 
   let id: String
@@ -34,9 +34,9 @@ struct ServerQuery: EntityQuery {
 }
 
 struct ServerIntent: WidgetConfigurationIntent {
-  static let title: LocalizedStringResource = "OpenBot"
+  static let title: LocalizedStringResource = "SPARK"
 
-  @Parameter(title: "OpenBot")
+  @Parameter(title: "SPARK")
   var server: ServerEntity?
 
   init() {}
@@ -70,14 +70,14 @@ struct ComplicationProvider: AppIntentTimelineProvider {
   }
 
   func recommendations() -> [AppIntentRecommendation<ServerIntent>] {
-    let chosen = AppIntentRecommendation(intent: ServerIntent(), description: Text(verbatim: "OpenBot"))
+    let chosen = AppIntentRecommendation(intent: ServerIntent(), description: Text(verbatim: "SPARK"))
     let servers = ComplicationStore.stored()?.servers ?? []
     guard servers.count > 1 else { return [chosen] }
     return [chosen]
       + servers.map { server in
         AppIntentRecommendation(
           intent: ServerIntent(server: ServerEntity(server)),
-          description: Text(verbatim: "OpenBot · \(server.name)"))
+          description: Text(verbatim: "SPARK · \(server.name)"))
       }
   }
 }

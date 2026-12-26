@@ -7,7 +7,7 @@ export const VOICE_CALL_LINK = "spark://voice-call";
 export function isVoiceCallLink(path: string): boolean {
   try {
     const url = new URL(path);
-    return url.protocol === "openbot:" && url.host === "voice-call";
+    return url.protocol === "spark:" && url.host === "voice-call";
   } catch {
     return false;
   }

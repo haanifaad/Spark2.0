@@ -27,13 +27,13 @@ changes, and respect the `STOP` conditions.
 | 017 | Add direct remote protocol coverage | P1 | M | — | DONE |
 | 018 | Pin contract decoder edge behavior | P2 | M | — | DONE |
 | [019](019-proactive-assistance.md) | Give one agent the initiative and avoid repeated model work | P1 | L | — | IN PROGRESS |
-| [020](020-global-command-palette.md) | Global Command Palette & Quick Agent Switcher (`Ctrl+K`) | P1 | M | — | TODO |
-| [021](021-agent-memory-inspector.md) | Interactive Agent Memory Inspector & Editor | P1 | M | — | TODO |
-| [022](022-visual-workflow-builder-debugger.md) | Visual Workflow Builder & Dry-Run Debugger | P1 | L | 013 | TODO |
-| [023](023-git-workspace-diff-rollback.md) | Git-Aware Workspace Diff & One-Click Rollback | P1 | L | — | TODO |
-| [024](024-voice-mode-push-to-talk-local.md) | First-Class Voice Mode (Push-to-Talk + Local STT/TTS) | P2 | L | — | TODO |
-| [025](025-unified-smart-inbox.md) | Unified Smart Inbox for Proactive Alerts & Routine Results | P1 | M | 019 | TODO |
-| [026](026-encrypted-backup-sync-restore.md) | Local Encrypted Backup, Sync & Multi-Device Restore | P2 | L | — | TODO |
+| [020](020-global-command-palette.md) | Global Command Palette & Quick Agent Switcher (`Ctrl+K`) | P1 | M | — | DONE |
+| [021](021-agent-memory-inspector.md) | Interactive Agent Memory Inspector & Editor | P1 | M | — | IN PROGRESS |
+| [022](022-visual-workflow-builder-debugger.md) | Visual Workflow Builder & Dry-Run Debugger | P1 | L | 013 | IN PROGRESS |
+| [023](023-git-workspace-diff-rollback.md) | Git-Aware Workspace Diff & One-Click Rollback | P1 | L | — | IN PROGRESS |
+| [024](024-voice-mode-push-to-talk-local.md) | First-Class Voice Mode (Push-to-Talk + Local STT/TTS) | P2 | L | — | IN PROGRESS |
+| [025](025-unified-smart-inbox.md) | Unified Smart Inbox for Proactive Alerts & Routine Results | P1 | M | 019 | IN PROGRESS |
+| [026](026-encrypted-backup-sync-restore.md) | Local Encrypted Backup, Sync & Multi-Device Restore | P2 | L | — | IN PROGRESS |
 
 Allowed states: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED: <reason>`,
 `REJECTED: <reason>`.

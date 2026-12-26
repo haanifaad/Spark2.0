@@ -46,7 +46,7 @@ export function widgetRoutinesUrl(serverId: string): string {
 function widgetUrl(path: string): URL | null {
   try {
     const url = new URL(path);
-    return url.protocol === "openbot:" && url.host === "widget" ? url : null;
+    return url.protocol === "spark:" && url.host === "widget" ? url : null;
   } catch {
     return null;
   }
