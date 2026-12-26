@@ -241,8 +241,8 @@
       [
         "@config-plugins/react-native-webrtc",
         {
-          "cameraPermission": "Allow OpenBot to use your camera to scan QR codes.",
-          "microphonePermission": "Allow OpenBot to use the microphone to dictate messages."
+          "cameraPermission": "Allow SPARK to use your camera to scan QR codes.",
+          "microphonePermission": "Allow SPARK to use the microphone to dictate messages."
         }
       ],
       "./plugins/with-widget-intents",
@@ -415,12 +415,8 @@
       "policy": "fingerprint"
     },
     "updates": {
-      "url": "https://updates.openbot.run/manifest",
-      "codeSigningCertificate": "./certs/certificate.pem",
-      "codeSigningMetadata": {
-        "keyid": "main",
-        "alg": "rsa-v1_5-sha256"
-      }
+      "enabled": false,
+      "checkAutomatically": "NEVER"
     }
   }
 }

@@ -23,12 +23,13 @@ export type AppUpdate =
   | { kind: "ready"; id: string; updateId: string | null }
   | { kind: "store"; id: string; version: string };
 
-const IOS_STORE_URL = "itms-apps://apps.apple.com/app/id6807024266";
-const IOS_STORE_WEB_URL = "https://apps.apple.com/app/id6807024266";
+const SPARK_RELEASES_URL = "https://github.com/haanifaad/Spark2.0/releases/latest";
+const IOS_STORE_URL = SPARK_RELEASES_URL;
+const IOS_STORE_WEB_URL = SPARK_RELEASES_URL;
 const ANDROID_STORE_URL = "market://details?id=com.zohinx.spark.mobile";
-const ANDROID_STORE_WEB_URL = "https://openbot.run/download/android";
+const ANDROID_STORE_WEB_URL = SPARK_RELEASES_URL;
 
-export const MOBILE_CHANGELOG_URL = "https://openbot.run/changelog?platform=mobile";
+export const MOBILE_CHANGELOG_URL = "https://github.com/haanifaad/Spark2.0/releases";
 const NOTES_TIMEOUT_MS = 10_000;
 const NOTES_STALE_MS = 10 * 60_000;
 
@@ -39,19 +40,19 @@ const UPDATE_CHECK_INTERVAL_MS = 15 * 60_000;
 let lastUpdateCheck = Date.now();
 let updateCheckRuns = false;
 
-async function checkForDownloadableUpdate(): Promise<void> {
-  if (__DEV__ || !Updates.isEnabled || updateCheckRuns) return;
-  if (Date.now() - lastUpdateCheck < UPDATE_CHECK_INTERVAL_MS) return;
-  lastUpdateCheck = Date.now();
-  updateCheckRuns = true;
+function isUpstreamOpenBotApi(apiUrl: string | null): boolean {
+  if (!apiUrl) return false;
   try {
-    const result = await Updates.checkForUpdateAsync();
-    if (result.isAvailable || result.isRollBackToEmbedded) await Updates.fetchUpdateAsync();
-  } catch (error) {
-    supportLog.add("warn", "app", `The update check failed: ${error instanceof Error ? error.message : String(error)}`);
-  } finally {
-    updateCheckRuns = false;
+    const host = new URL(apiUrl).hostname.toLowerCase();
+    return host === "openbot.run" || host.endsWith(".openbot.run");
+  } catch {
+    return false;
   }
+}
+
+async function checkForDownloadableUpdate(): Promise<void> {
+  // Upstream OpenBot OTA updates are disconnected for SPARK builds.
+  return;
 }
 
 const useDismissedAppUpdate = create<{ dismissed: string | null; ready: boolean }>(() => ({
@@ -124,17 +125,8 @@ export async function rememberShownOtaNotes(updateId: string, version: string): 
 let rollbackFetched = false;
 
 async function fetchRollback(): Promise<void> {
-  if (__DEV__ || !Updates.isEnabled || Updates.isEmbeddedLaunch || rollbackFetched) return;
-  rollbackFetched = true;
-  try {
-    await Updates.fetchUpdateAsync();
-  } catch (error) {
-    supportLog.add(
-      "warn",
-      "app",
-      `The rollback fetch failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  // Upstream OpenBot rollback fetches are disconnected for SPARK builds.
+  return;
 }
 
 function downloadedUpdateId(update: Updates.UpdateInfo): string {
@@ -165,7 +157,7 @@ export function useAppUpdate(): AppUpdate | null {
   }, [rollbackWaits]);
   useMobileFeaturesRefresh(apiUrl, { onAppActive: true });
 
-  if (dismissed === undefined) return null;
+  if (dismissed === undefined || isUpstreamOpenBotApi(apiUrl)) return null;
   const current = currentAppVersion();
   const update: AppUpdate | null =
     isUpdatePending && downloadedUpdate

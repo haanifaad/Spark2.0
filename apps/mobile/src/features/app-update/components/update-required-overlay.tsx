@@ -8,6 +8,16 @@ import { currentAppVersion, useMinimumAppVersion, useMobileFeaturesRefresh } fro
 import { useText } from "@/shared/lib/text";
 import { CircleArrowUp } from "@/shared/ui/icons";
 
+function isUpstreamOpenBotApi(apiUrl: string | null): boolean {
+  if (!apiUrl) return false;
+  try {
+    const host = new URL(apiUrl).hostname.toLowerCase();
+    return host === "openbot.run" || host.endsWith(".openbot.run");
+  } catch {
+    return false;
+  }
+}
+
 export function UpdateRequiredOverlay() {
   const { session } = useMobileSession();
   const apiUrl = session?.apiUrl ?? null;
@@ -16,7 +26,10 @@ export function UpdateRequiredOverlay() {
 
   useMobileFeaturesRefresh(apiUrl, { onAppActive: true });
 
-  if (!apiUrl || !current || !minimum || !isBelowMinimumVersion(current, minimum)) return null;
+  // Never block SPARK users with upstream OpenBot minimum-version prompts.
+  if (!apiUrl || isUpstreamOpenBotApi(apiUrl) || !current || !minimum || !isBelowMinimumVersion(current, minimum)) {
+    return null;
+  }
   return (
     <BlockingOverlay>
       <UpdateRequiredSheet version={current} minimum={minimum} />
