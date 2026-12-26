@@ -348,6 +348,10 @@ function resolveScreenDiveRoot(options: ScreenDiveServiceOptions): string {
   if (options.isPackaged) {
     return join(options.resourcesPath, "screen-dive");
   }
+  const inRepoPath = resolve(options.appPath, "screen-dive");
+  if (existsSync(inRepoPath)) {
+    return inRepoPath;
+  }
   return resolve(options.appPath, "..", "Screen dive");
 }
 
