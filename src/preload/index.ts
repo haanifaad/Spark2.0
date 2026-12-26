@@ -345,6 +345,15 @@ import {
   decodeScreenRecordingAccess,
 } from "./computer-use-decoding";
 import {
+  decodeScreenDiveEvent,
+  decodeScreenDiveHistory,
+  decodeScreenDiveMessage,
+  decodeScreenDiveModelsResult,
+  decodeScreenDiveOllamaStatus,
+  decodeScreenDiveSettings,
+  decodeScreenDiveState,
+} from "./screen-dive-decoding";
+import {
   decodeActiveQueues,
   decodeAgentTask,
   decodeAgentTaskReadState,
@@ -1096,6 +1105,26 @@ const openbotApi: OpenBotDesktopApi = {
     startPermissionAppDrag: decodeVoid,
     revealPermissionApp: decodeVoid,
     highlightPlacement: decodeComputerUseHighlightPlacements,
+  }),
+  screenDive: bridgeGroup(IPC_ENDPOINTS.screenDive, {
+    getState: decodeScreenDiveState,
+    getHistory: decodeScreenDiveHistory,
+    ensureStarted: decodeScreenDiveState,
+    openStudio: decodeScreenDiveState,
+    setMode: decodeScreenDiveState,
+    setOverlayVisible: decodeScreenDiveState,
+    setHudVisible: decodeScreenDiveState,
+    setVoiceActive: decodeScreenDiveState,
+    emergencyStop: decodeScreenDiveState,
+    resetEmergencyStop: decodeScreenDiveState,
+    sendPrompt: decodeScreenDiveMessage,
+    stopAssistant: decodeScreenDiveState,
+    clearHistory: decodeVoid,
+    updateSettings: decodeScreenDiveSettings,
+    resetSettings: decodeScreenDiveSettings,
+    listOllamaModels: decodeScreenDiveOllamaStatus,
+    listProviderModels: decodeScreenDiveModelsResult,
+    event: dropInvalid(decodeScreenDiveEvent),
   }),
   macAutomation: bridgeGroup(IPC_ENDPOINTS.macAutomation, {
     request: decodeMacAutomationResults,

@@ -54,6 +54,7 @@ import { finishRestartedStart, startsAfterRestart } from "./features/window/rest
 import { WindowBackdrop } from "./features/window/WindowBackdrop";
 import { WindowPageView } from "./features/window/WindowPageView";
 import { WorkspacePageRail } from "./features/window/WorkspacePageRail";
+import { ScreenDivePanel } from "./features/screen-dive/ScreenDivePanel";
 import { useWindowPage } from "./features/window/window-page-context";
 import { useWorkspaceShortcuts } from "./features/window/workspace-shortcuts";
 import { createGlobalShortcutToasts } from "./global-shortcut-toast";
@@ -453,6 +454,7 @@ export function WorkspaceShell(props: {
   return (
     <ConnectorsProvider>
       <WindowBackdrop remoteContent={servers().every((server) => remoteChatContent.enabled(server.id))} />
+      <ScreenDivePanel />
       <div class="app-window">
         <WorkspacePageRail hidden={secondaryWindow || remoteDesktopWorkspaceVisible() || noServers()} />
         <WorkspaceFrame

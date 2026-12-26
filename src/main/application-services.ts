@@ -558,6 +558,7 @@ import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold 
 import type { UncleanExitProperties } from "./run-marker";
 import { ScreenAskWindowController } from "./screen-ask-window";
 import { ScreenCapturer } from "./screen-capture";
+import { ScreenDiveService } from "./screen-dive-service";
 import type { SecretStorageCipher } from "./secret-storage-cipher";
 import { selectedText, watchSelectedText } from "./selected-text";
 import { SelectionSpeech } from "./selection-speech";
@@ -763,6 +764,7 @@ const TEARDOWN_ORDER = {
   dynamicIsland: 20,
   agentDock: 20.5,
   screenAsk: 20.6,
+  screenDive: 20.65,
   selectionSpeech: 20.7,
   agentTerminals: 20.75,
   machineAlerts: 21,
@@ -1004,6 +1006,7 @@ export interface ApplicationServices {
   dynamicIsland: DynamicIslandWindowController;
   agentDock: AgentDockWindowController;
   screenAsk: ScreenAskWindowController;
+  screenDive: ScreenDiveService;
   selectionSpeech: SelectionSpeech;
   hyprlandWorkAreas: HyprlandWorkAreas | null;
   agentTerminals: AgentTerminals;
@@ -5544,6 +5547,16 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.speech, "speech", () => Effect.runPromise(speech.shutdown()));
   speech.on("modelStatus", forwardSpeechModelStatus);
+  const screenDive = new ScreenDiveService({
+    appDataPath: app.getPath("appData"),
+    appPath: app.getAppPath(),
+    resourcesPath: process.resourcesPath,
+    isPackaged: app.isPackaged,
+    onEvent: (event) => {
+      sendToRenderer(windows.getMainWindow(), IPC_ENDPOINTS.screenDive.event, event);
+    },
+  });
+  teardown.push(TEARDOWN_ORDER.screenDive, "Screen Dive", () => screenDive.stop());
   const selectionSpeech = new SelectionSpeech({
     ...desktopShortcuts,
     speech,
@@ -6091,6 +6104,7 @@ export async function createApplicationServices({
     dynamicIsland,
     agentDock,
     screenAsk,
+    screenDive,
     selectionSpeech,
     hyprlandWorkAreas,
     agentTerminals,

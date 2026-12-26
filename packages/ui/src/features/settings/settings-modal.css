@@ -933,6 +933,64 @@
   line-height: var(--spark-leading-md);
 }
 
+.settings-modal-top-tabs {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-top: 48px;
+  padding-inline: var(--spark-space-6);
+  flex-shrink: 0;
+}
+
+.providers-section-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spark-space-2);
+  border-bottom: 1px solid var(--spark-border);
+  padding-bottom: 2px;
+}
+
+.providers-section-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spark-space-2);
+  padding: var(--spark-space-2) var(--spark-space-3);
+  border: none;
+  background: transparent;
+  color: var(--spark-text-muted);
+  font-size: var(--spark-text-md);
+  font-weight: var(--spark-weight-medium);
+  cursor: pointer;
+  border-radius: var(--spark-radius-md);
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.providers-section-tab:hover {
+  color: var(--spark-text-primary);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.providers-section-tab[aria-selected="true"] {
+  color: var(--spark-text-primary);
+}
+
+.providers-section-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: var(--spark-space-2);
+  right: var(--spark-space-2);
+  bottom: -3px;
+  height: 2px;
+  border-radius: 999px;
+  background: #38bdf8;
+}
+
+.providers-section-tab svg {
+  width: 16px;
+  height: 16px;
+}
+
 .settings-modal-page :where(.ui-button, .ui-input, .ui-textarea, .ui-native-select) {
   font-size: var(--spark-text-md);
   line-height: var(--spark-leading-md);

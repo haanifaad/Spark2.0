@@ -27,6 +27,7 @@ interface SettingsDialogShellProps {
   crumb?: SettingsCrumb | null | undefined;
   sidebar: JSX.Element;
   contentKey: string;
+  topTabs?: JSX.Element | undefined;
   children: JSX.Element;
   class?: string;
   footer?: JSX.Element;
@@ -212,6 +213,9 @@ export function SettingsDialogShell(props: SettingsDialogShellProps) {
                 <p id={descriptionId} class="settings-page-description">
                   {props.description}
                 </p>
+                <Show when={props.topTabs}>
+                  {(tabs) => <div class="settings-modal-top-tabs">{tabs()}</div>}
+                </Show>
                 <div
                   class="settings-modal-scroll-frame"
                   data-scroll-up={canScrollUp() ? "" : undefined}

@@ -18,6 +18,8 @@ import { createSignal, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { toAgentMessages } from "../../app-message-projection";
 import { buildConversationExportPayload, deliverConversationExport } from "./conversation-export";
+import screenDiveLogo from "../screen-dive/screen-dive-logo.png";
+import { screenDiveOpen, toggleScreenDive } from "../screen-dive/screen-dive-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 
@@ -150,6 +152,20 @@ export function ConversationHeader() {
     <>
       <SharedConversationHeader
         agent={props.agent}
+        screenDive={{
+          active: screenDiveOpen(),
+          icon: (
+            <img
+              src={screenDiveLogo}
+              alt=""
+              width={20}
+              height={20}
+              style={{ width: "20px", height: "20px", "border-radius": "5px", display: "block" }}
+              aria-hidden="true"
+            />
+          ),
+          onOpen: toggleScreenDive,
+        }}
         title={channel ? <channel.HeaderTitle onOpenSettings={() => setActiveRightPanel("settings")} /> : undefined}
         onSettingsIntent={() => void loadAgentSettingsPanel()}
         onOpenSettings={() => setActiveRightPanel("settings")}

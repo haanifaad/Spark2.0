@@ -22,6 +22,7 @@ export interface ConversationHeaderProps {
   remoteControl?: ConversationHeaderRemoteControl | undefined;
   pinnedMessages?: PinnedMessagesProps | undefined;
   exportControl?: { disabled?: boolean | undefined; onOpen: () => void } | undefined;
+  screenDive?: { active?: boolean | undefined; icon?: JSX.Element | undefined; onOpen: () => void } | undefined;
   threads?: JSX.Element | undefined;
   titleSelected?: boolean | undefined;
 }
@@ -204,6 +205,52 @@ export function ConversationHeader(props: ConversationHeaderProps) {
               onClick={() => control().onOpen()}
             >
               <Share2 aria-hidden="true" />
+            </Button>
+          )}
+        </Show>
+        <Show when={props.screenDive}>
+          {(dive) => (
+            <Button
+              variant="ghost"
+              type="button"
+              class={`header-panel-toggle screen-dive-trigger${dive().active ? " is-active" : ""}`}
+              aria-label="Screen Dive"
+              title="Screen Dive (User-only Computer Use)"
+              aria-pressed={dive().active ? "true" : "false"}
+              onClick={() => dive().onOpen()}
+            >
+              <Show
+                when={dive().icon}
+                fallback={
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 64 64"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                    aria-hidden="true"
+                  >
+                    <rect width="64" height="64" rx="16" fill="#0F2038" />
+                    <path
+                      d="M22 18L32 28L42 18"
+                      stroke="#38E8FF"
+                      stroke-width="5.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                    <circle cx="32" cy="21" r="4.5" fill="#5CEEFF" />
+                    <path
+                      d="M16 29L32 45L48 29"
+                      stroke="#22D3EE"
+                      stroke-width="6.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                }
+              >
+                {(icon) => icon()}
+              </Show>
             </Button>
           )}
         </Show>

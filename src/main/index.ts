@@ -137,6 +137,7 @@ import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
 import { routineResultIpcHandlers } from "./ipc/routine-result-handlers";
 import { screenAskIpcHandlers } from "./ipc/screen-ask-handlers";
+import { screenDiveIpcHandlers } from "./ipc/screen-dive-handlers";
 import { selectionSpeechIpcHandlers } from "./ipc/selection-speech-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
@@ -944,6 +945,7 @@ function registerIpcHandlers({
   dynamicIsland,
   agentDock,
   screenAsk,
+  screenDive,
   selectionSpeech,
   agentTerminals,
   cuaDriver,
@@ -1037,6 +1039,10 @@ function registerIpcHandlers({
         process.platform === "darwin" && systemPreferences.getMediaAccessStatus("screen") === "granted",
       openExternal: (url) => shell.openExternal(url),
       permissionHelp: computerUsePermissionHelp,
+    }),
+    ...screenDiveIpcHandlers({
+      screenDive,
+      mainRendererIds: () => agentDock.mainRendererIds,
     }),
     ...macAutomationIpcHandlers({ platform: process.platform }),
     ...backgroundProcessIpcHandlers({

@@ -193,6 +193,10 @@ import {
   type PinnedMessagesSnapshot,
   PLAN_CONTINUATION_ITEM_TYPE,
   type PromptCacheTtlSetting,
+  type ScreenDiveEvent,
+  type ScreenDiveMessage,
+  type ScreenDiveSettings,
+  type ScreenDiveState,
   type PromptSuggestionsSetting,
   type ProviderAccountStatus,
   type ProviderDetectionSettings,
@@ -1819,6 +1823,232 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       revealPermissionApp: async () => undefined,
       onHighlightPlacement: () => () => undefined,
     },
+    screenDive: (() => {
+      const makeProvider = (model: string, baseUrl: string, supportsVision: boolean, temperature = 0.25) => ({
+        model,
+        baseUrl,
+        hasApiKey: false,
+        supportsVision,
+        temperature,
+      });
+      let settings: ScreenDiveSettings = {
+        ai: {
+          provider: "ollama",
+          ...makeProvider("qwen3:4b", "http://localhost:11434", false),
+        },
+        providers: {
+          ollama: makeProvider("qwen3:4b", "http://localhost:11434", false),
+          openai: makeProvider("gpt-4o-mini", "https://api.openai.com/v1", true),
+          anthropic: makeProvider("claude-3-7-sonnet-latest", "https://api.anthropic.com/v1", true),
+          gemini: makeProvider("gemini-2.5-flash", "https://generativelanguage.googleapis.com/v1beta", true, 0.2),
+          openrouter: makeProvider("openai/gpt-4o-mini", "https://openrouter.ai/api/v1", true),
+          deepseek: makeProvider("deepseek-chat", "https://api.deepseek.com/v1", false),
+          custom: makeProvider("local-model", "http://localhost:1234/v1", false),
+        },
+        permissions: {
+          sensitiveWindowProtection: true,
+          passwordFieldProtection: true,
+          privateSessionMode: false,
+          localProcessingOnly: false,
+          hybridLocalOffload: false,
+          localFallbackModel: "qwen3:4b",
+          clipboardConsentRequired: true,
+          requireActionConfirmation: true,
+          confirmMode: "matters",
+          virtualInputMode: "ai_cursor_restore",
+          actionSpeed: "normal",
+          narrateActions: false,
+          smoothCursor: true,
+          showOverlayDuringSession: true,
+          showHudPill: true,
+          emergencyHotkey: "CommandOrControl+Alt+Shift+Escape",
+          hudHotkey: "CommandOrControl+Shift+D",
+          voiceMode: "auto",
+          voiceSilenceMs: 750,
+          voiceHotkey: "CommandOrControl+Shift+M",
+          captureFps: 1,
+          sparkBridgeEnabled: false,
+        },
+        customInstructions: "",
+        accentColor: "#2ce6f5",
+        overlayBgColor: "#060f1d",
+        overlayTextColor: "#eaf4ff",
+        voiceAutoSpeak: false,
+        defaultMonitorIndex: 0,
+      };
+      let history: ScreenDiveMessage[] = [];
+      let state: ScreenDiveState = {
+        installed: true,
+        running: false,
+        starting: false,
+        standaloneConflict: false,
+        windowVisible: false,
+        error: null,
+        mode: "observe",
+        sessionActive: false,
+        emergencyStopped: false,
+        assistantRunning: false,
+        assistantPaused: false,
+        overlayVisible: false,
+        hudVisible: false,
+        voiceActive: false,
+        voiceSpeaking: false,
+        voiceLevel: 0,
+        voiceOsMuted: false,
+        voiceEngine: "idle",
+        voiceStatus: "Muted",
+        voiceLastHeard: "",
+        activeMonitorIndex: 0,
+        engineRunning: false,
+        engineStatus: "stopped",
+        ocrAvailable: true,
+        ocrLanguage: "en-US",
+        monitorCount: 1,
+        activeWindowTitle: null,
+        activeWindowProcess: null,
+        settings,
+      };
+      const listeners = new Set<(event: ScreenDiveEvent) => void>();
+      const emit = (event: ScreenDiveEvent) => {
+        for (const listener of listeners) listener(event);
+      };
+      return {
+        getState: async () => clone(state),
+        getHistory: async () => clone(history),
+        ensureStarted: async () => {
+          state = { ...state, running: true, engineRunning: true, engineStatus: "ok" };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        openStudio: async () => {
+          state = { ...state, running: true, windowVisible: true, engineRunning: true, engineStatus: "ok" };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        setMode: async (mode) => {
+          state = { ...state, mode };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        setOverlayVisible: async (overlayVisible) => {
+          state = { ...state, overlayVisible };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        setHudVisible: async (hudVisible) => {
+          state = { ...state, hudVisible };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        setVoiceActive: async (voiceActive) => {
+          state = {
+            ...state,
+            voiceActive,
+            voiceEngine: voiceActive ? "offline-sapi" : "idle",
+            voiceStatus: voiceActive ? "Listening offline..." : "Muted",
+          };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        emergencyStop: async () => {
+          state = { ...state, emergencyStopped: true, assistantRunning: false };
+          emit({ type: "emergency-stop", source: "spark_ui" });
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        resetEmergencyStop: async () => {
+          state = { ...state, emergencyStopped: false };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        sendPrompt: async ({ prompt }) => {
+          const userMsg: ScreenDiveMessage = {
+            id: `sd-u-${Date.now()}`,
+            role: "user",
+            text: prompt,
+            timestamp: new Date().toISOString(),
+            mode: state.mode,
+          };
+          const reply: ScreenDiveMessage = {
+            id: `sd-a-${Date.now() + 1}`,
+            role: "assistant",
+            text: `Preview mode: "${prompt}"`,
+            timestamp: new Date().toISOString(),
+            mode: state.mode,
+            provider: settings.ai.provider,
+            model: settings.ai.model,
+          };
+          history = [...history, userMsg, reply];
+          emit({ type: "message", message: clone(userMsg) });
+          emit({ type: "message", message: clone(reply) });
+          return clone(reply);
+        },
+        stopAssistant: async () => {
+          state = { ...state, assistantRunning: false };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        clearHistory: async () => {
+          history = [];
+        },
+        updateSettings: async (patch) => {
+          const nextProvider = patch.ai?.provider ?? settings.ai.provider;
+          const nextProviders = { ...settings.providers };
+          if (patch.providers) {
+            for (const key of Object.keys(patch.providers) as Array<keyof typeof patch.providers>) {
+              const p = patch.providers[key];
+              if (!p) continue;
+              const cur = nextProviders[key];
+              nextProviders[key] = {
+                model: p.model ?? cur.model,
+                baseUrl: p.baseUrl ?? cur.baseUrl,
+                hasApiKey: p.clearApiKey ? false : Boolean(p.apiKey?.trim()) || cur.hasApiKey,
+                supportsVision: p.supportsVision ?? cur.supportsVision,
+                temperature: p.temperature ?? cur.temperature,
+              };
+            }
+          }
+          const baseAi = nextProviders[nextProvider];
+          const nextAi = {
+            provider: nextProvider,
+            model: patch.ai?.model ?? baseAi.model,
+            baseUrl: patch.ai?.baseUrl ?? baseAi.baseUrl,
+            hasApiKey: patch.ai?.clearApiKey ? false : Boolean(patch.ai?.apiKey?.trim()) || baseAi.hasApiKey,
+            supportsVision: patch.ai?.supportsVision ?? baseAi.supportsVision,
+            temperature: patch.ai?.temperature ?? baseAi.temperature,
+          };
+          nextProviders[nextProvider] = {
+            model: nextAi.model,
+            baseUrl: nextAi.baseUrl,
+            hasApiKey: nextAi.hasApiKey,
+            supportsVision: nextAi.supportsVision,
+            temperature: nextAi.temperature,
+          };
+          settings = {
+            ...settings,
+            ai: nextAi,
+            providers: nextProviders,
+            permissions: { ...settings.permissions, ...(patch.permissions ?? {}), sparkBridgeEnabled: false },
+            customInstructions: patch.customInstructions ?? settings.customInstructions,
+            accentColor: patch.accentColor ?? settings.accentColor,
+            overlayBgColor: patch.overlayBgColor ?? settings.overlayBgColor,
+            overlayTextColor: patch.overlayTextColor ?? settings.overlayTextColor,
+            voiceAutoSpeak: patch.voiceAutoSpeak ?? settings.voiceAutoSpeak,
+            defaultMonitorIndex: patch.defaultMonitorIndex ?? settings.defaultMonitorIndex,
+          };
+          state = { ...state, settings };
+          emit({ type: "state", state: clone(state) });
+          return clone(settings);
+        },
+        resetSettings: async () => clone(settings),
+        listOllamaModels: async () => ({ available: false, models: [], error: "Preview mode" }),
+        listProviderModels: async () => ({ ok: false, models: [], error: "Preview mode" }),
+        onEvent: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      };
+    })(),
     openExternal: async () => undefined,
     getSentMessageStats: async () => ({ firstSentAt: "2026-10-01T09:00:00.000Z", sentCount: 40 }),
     connectProvider: async () => clone(agentStatus),

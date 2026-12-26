@@ -23,6 +23,8 @@ export interface BrowserDesktopApi extends GroupApi<IpcEndpoints["browser"]> {
 
 export type ComputerUseDesktopApi = GroupApi<IpcEndpoints["computerUse"]>;
 
+export type ScreenDiveDesktopApi = GroupApi<IpcEndpoints["screenDive"]>;
+
 export type CentralAuthDesktopApi = GroupApi<IpcEndpoints["auth"]>;
 
 export type UpdateDesktopApi = GroupApi<IpcEndpoints["update"]>;

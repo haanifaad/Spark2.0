@@ -75,6 +75,8 @@ import type { EmailHost } from "../email/email-port";
 import { type ServerStorageOptions, ServerStoragePanel } from "../files/ServerStoragePanel";
 import { hostedPlanStorageGb } from "../files/storage-usage";
 import { type HostProviderSettings, HostProviderSettingsPanel } from "../settings/ProviderSettingsSection";
+import screenDiveLogo from "../screen-dive/screen-dive-logo.png";
+import { ScreenDiveProvidersSettings } from "../screen-dive/ScreenDiveProvidersSettings";
 import type { HostClaudeUserSetupOptions, ProviderClaudeUserSetupSource } from "../settings/provider-claude-user-setup";
 import type {
   HostContextCompactionSizesOptions,
@@ -352,6 +354,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     },
   );
   const [providerDetail, setProviderDetail] = createSignal<ProviderSettingsDetail | null>(null);
+  const [providerAudience, setProviderAudience] = createSignal<"bots" | "screendive">("bots");
   const [importDetail, setImportDetail] = createSignal<ServerImportDetail | null>(null);
   const [vaultDetail, setVaultDetail] = createSignal<SettingsCrumb | null>(null);
   const crumbDetail = () => {
@@ -790,6 +793,39 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         crumb={crumbDetail()}
         description={t(sections[section()].description)}
         contentKey={`${props.server.id}:${section()}`}
+        topTabs={
+          section() === "providers" && !providerDetail() ? (
+            <div class="providers-section-tabs" role="tablist" aria-label="Provider sections">
+              <button
+                type="button"
+                role="tab"
+                class="providers-section-tab"
+                aria-selected={providerAudience() === "bots" ? "true" : "false"}
+                onClick={() => setProviderAudience("bots")}
+              >
+                <Bot aria-hidden="true" />
+                <span>Bots</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="providers-section-tab"
+                aria-selected={providerAudience() === "screendive" ? "true" : "false"}
+                onClick={() => setProviderAudience("screendive")}
+              >
+                <img
+                  src={screenDiveLogo}
+                  alt=""
+                  width={16}
+                  height={16}
+                  style={{ width: "16px", height: "16px", "border-radius": "4px", display: "block" }}
+                  aria-hidden="true"
+                />
+                <span>ScreenDive</span>
+              </button>
+            </div>
+          ) : undefined
+        }
         restoreFocusTarget={props.restoreFocusTarget}
         onContentElement={(element) => setModalElement(element)}
         floatingContent={
@@ -1051,41 +1087,46 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         <Show when={props.providers || props.onSwitchToManageProviders}>
           <Tabs.Content value="providers" class="settings-modal-tab-panel server-settings-panel" data-tab="providers">
             <Show
-              when={props.providers}
-              fallback={
-                <Alert>
-                  <AlertIcon>
-                    <Sparkles />
-                  </AlertIcon>
-                  <AlertContent>
-                    <AlertDescription>
-                      {t("server.settings.providersSwitchNote", { name: props.server.name })}
-                    </AlertDescription>
-                  </AlertContent>
-                  <AlertActions>
-                    <Button type="button" size="sm" onClick={() => props.onSwitchToManageProviders?.()}>
-                      {t("server.settings.providersSwitch")}
-                    </Button>
-                  </AlertActions>
-                </Alert>
-              }
+              when={providerAudience() === "bots"}
+              fallback={<ScreenDiveProvidersSettings />}
             >
-              {(providers) => (
-                <HostProviderSettingsPanel
-                  {...providers()}
-                  hostName={hostName()}
-                  selectMount={modalElement()}
-                  onDetailChange={setProviderDetail}
-                  promptCache={promptCacheSource()}
-                  claudeUserSetup={claudeUserSetupSource()}
-                  promptSuggestions={promptSuggestionsSource()}
-                  voiceAudio={voiceAudioSource()}
-                  compactionSizes={compactionSizesSource()}
-                  providerEnvironment={providerEnvironmentSource()}
-                  modelVisibility={modelVisibilitySource()}
-                  hostDefaultProvider={hostDefaultProviderSource()}
-                />
-              )}
+              <Show
+                when={props.providers}
+                fallback={
+                  <Alert>
+                    <AlertIcon>
+                      <Sparkles />
+                    </AlertIcon>
+                    <AlertContent>
+                      <AlertDescription>
+                        {t("server.settings.providersSwitchNote", { name: props.server.name })}
+                      </AlertDescription>
+                    </AlertContent>
+                    <AlertActions>
+                      <Button type="button" size="sm" onClick={() => props.onSwitchToManageProviders?.()}>
+                        {t("server.settings.providersSwitch")}
+                      </Button>
+                    </AlertActions>
+                  </Alert>
+                }
+              >
+                {(providers) => (
+                  <HostProviderSettingsPanel
+                    {...providers()}
+                    hostName={hostName()}
+                    selectMount={modalElement()}
+                    onDetailChange={setProviderDetail}
+                    promptCache={promptCacheSource()}
+                    claudeUserSetup={claudeUserSetupSource()}
+                    promptSuggestions={promptSuggestionsSource()}
+                    voiceAudio={voiceAudioSource()}
+                    compactionSizes={compactionSizesSource()}
+                    providerEnvironment={providerEnvironmentSource()}
+                    modelVisibility={modelVisibilitySource()}
+                    hostDefaultProvider={hostDefaultProviderSource()}
+                  />
+                )}
+              </Show>
             </Show>
           </Tabs.Content>
         </Show>
