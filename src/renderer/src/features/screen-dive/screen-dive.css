@@ -1,6 +1,51 @@
+.screen-dive-trigger {
+  position: relative;
+  z-index: 10;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+
 .screen-dive-trigger.is-active {
   background: rgba(44, 230, 245, 0.16);
   box-shadow: 0 0 0 1px rgba(44, 230, 245, 0.4);
+}
+
+.screen-dive-floating-trigger {
+  position: fixed;
+  top: 6px;
+  right: 14px;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(44, 230, 245, 0.25);
+  border-radius: 8px;
+  background: rgba(8, 20, 38, 0.72);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.screen-dive-floating-trigger:hover {
+  background: rgba(44, 230, 245, 0.14);
+  border-color: rgba(44, 230, 245, 0.45);
+}
+
+.screen-dive-floating-trigger.is-active {
+  background: rgba(44, 230, 245, 0.18);
+  border-color: rgba(44, 230, 245, 0.55);
+  box-shadow: 0 0 0 1px rgba(44, 230, 245, 0.35);
+}
+
+.screen-dive-floating-trigger img {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: block;
 }
 
 .screen-dive-panel {
@@ -11,7 +56,9 @@
   max-width: calc(100vw - 32px);
   height: 580px;
   max-height: calc(100vh - 80px);
-  z-index: 60;
+  z-index: 95;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
   display: flex;
   flex-direction: column;
   border-radius: 18px;

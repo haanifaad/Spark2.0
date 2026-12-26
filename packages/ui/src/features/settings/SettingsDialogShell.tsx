@@ -199,7 +199,7 @@ export function SettingsDialogShell(props: SettingsDialogShellProps) {
               aria-labelledby={titleId}
               aria-describedby={descriptionId}
             >
-              <div class="settings-modal-main">
+              <div class={cx("settings-modal-main", props.topTabs ? "has-top-tabs" : undefined)}>
                 <Show when={props.crumb}>
                   <Portal mount={page().path}>
                     <PageHeader

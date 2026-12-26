@@ -145,6 +145,15 @@ win:
       to: remote-desktop-runtime
     - from: build/cua-driver/win32/x64
       to: cua-driver/win32/x64
+    - from: vendor/screen-dive
+      to: screen-dive
+      filter:
+        - "package.json"
+        - "assets/**/*"
+        - "dist/**/*"
+        - "dist-electron/**/*"
+        - "engine/screendive-native.exe"
+        - "plugins/**/*"
   target:
     - target: nsis
       arch:

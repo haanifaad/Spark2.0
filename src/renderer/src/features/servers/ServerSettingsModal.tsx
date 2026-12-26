@@ -795,35 +795,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         contentKey={`${props.server.id}:${section()}`}
         topTabs={
           section() === "providers" && !providerDetail() ? (
-            <div class="providers-section-tabs" role="tablist" aria-label="Provider sections">
-              <button
-                type="button"
-                role="tab"
-                class="providers-section-tab"
-                aria-selected={providerAudience() === "bots" ? "true" : "false"}
-                onClick={() => setProviderAudience("bots")}
-              >
-                <Bot aria-hidden="true" />
-                <span>Bots</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                class="providers-section-tab"
-                aria-selected={providerAudience() === "screendive" ? "true" : "false"}
-                onClick={() => setProviderAudience("screendive")}
-              >
-                <img
-                  src={screenDiveLogo}
-                  alt=""
-                  width={16}
-                  height={16}
-                  style={{ width: "16px", height: "16px", "border-radius": "4px", display: "block" }}
-                  aria-hidden="true"
-                />
-                <span>ScreenDive</span>
-              </button>
-            </div>
+            <ProvidersSectionTabs value={providerAudience()} onChange={setProviderAudience} />
           ) : undefined
         }
         restoreFocusTarget={props.restoreFocusTarget}
@@ -1224,5 +1196,42 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       <general.LeaveDialog />
       <general.RotateKeyDialog />
     </Tabs.Root>
+  );
+}
+
+function ProvidersSectionTabs(props: {
+  value: "bots" | "screendive";
+  onChange: (value: "bots" | "screendive") => void;
+}) {
+  return (
+    <div class="providers-section-tabs" role="tablist" aria-label="Provider sections">
+      <button
+        type="button"
+        role="tab"
+        class="providers-section-tab"
+        aria-selected={props.value === "bots" ? "true" : "false"}
+        onClick={() => props.onChange("bots")}
+      >
+        <Bot aria-hidden="true" />
+        <span>Bots</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="providers-section-tab"
+        aria-selected={props.value === "screendive" ? "true" : "false"}
+        onClick={() => props.onChange("screendive")}
+      >
+        <img
+          src={screenDiveLogo}
+          alt=""
+          width={16}
+          height={16}
+          style={{ width: "16px", height: "16px", "border-radius": "4px", display: "block" }}
+          aria-hidden="true"
+        />
+        <span>ScreenDive</span>
+      </button>
+    </div>
   );
 }

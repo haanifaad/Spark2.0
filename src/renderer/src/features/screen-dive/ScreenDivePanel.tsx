@@ -20,6 +20,7 @@ import {
   setScreenDiveVoice,
   stopScreenDiveAssistant,
   triggerScreenDiveEmergencyStop,
+  toggleScreenDive,
 } from "./screen-dive-state";
 import "./screen-dive.css";
 
@@ -29,7 +30,7 @@ const MODE_OPTIONS: ReadonlyArray<{ id: ScreenDiveMode; label: string }> = [
   { id: "automate", label: "Automate" },
 ];
 
-export function ScreenDivePanel() {
+export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = {}) {
   const [input, setInput] = createSignal("");
   let feedRef: HTMLDivElement | undefined;
 
@@ -78,7 +79,20 @@ export function ScreenDivePanel() {
   };
 
   return (
-    <Show when={screenDiveOpen()}>
+    <>
+      <Show when={props.showLauncher}>
+        <button
+          type="button"
+          class={`screen-dive-floating-trigger${screenDiveOpen() ? " is-active" : ""}`}
+          aria-label="Screen Dive"
+          title="Screen Dive (User-only Computer Use)"
+          aria-pressed={screenDiveOpen() ? "true" : "false"}
+          onClick={() => toggleScreenDive()}
+        >
+          <img src={screenDiveLogo} alt="" width={22} height={22} aria-hidden="true" />
+        </button>
+      </Show>
+      <Show when={screenDiveOpen()}>
       <aside class="screen-dive-panel" aria-label="Screen Dive">
         <header class="screen-dive-header">
           <div class="screen-dive-brand">
@@ -325,6 +339,7 @@ export function ScreenDivePanel() {
           </Show>
         </form>
       </aside>
-    </Show>
+      </Show>
+    </>
   );
 }

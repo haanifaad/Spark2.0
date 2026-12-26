@@ -348,20 +348,25 @@ function resolveScreenDiveRoot(options: ScreenDiveServiceOptions): string {
   if (options.isPackaged) {
     return join(options.resourcesPath, "screen-dive");
   }
-  const inRepoPath = resolve(options.appPath, "screen-dive");
-  if (existsSync(inRepoPath)) {
-    return inRepoPath;
+  const vendored = join(options.appPath, "vendor", "screen-dive");
+  if (existsSync(join(vendored, "dist-electron", "electron", "main.js"))) {
+    return vendored;
   }
   return resolve(options.appPath, "..", "Screen dive");
 }
 
-function resolveElectronExecutable(rootPath: string): string | null {
-  const candidates =
+function resolveElectronExecutable(rootPath: string, appPath: string): string | null {
+  const rel =
     process.platform === "win32"
-      ? [join(rootPath, "node_modules", "electron", "dist", "electron.exe")]
+      ? ["node_modules", "electron", "dist", "electron.exe"]
       : process.platform === "darwin"
-        ? [join(rootPath, "node_modules", "electron", "dist", "Electron.app", "Contents", "MacOS", "Electron")]
-        : [join(rootPath, "node_modules", "electron", "dist", "electron")];
+        ? ["node_modules", "electron", "dist", "Electron.app", "Contents", "MacOS", "Electron"]
+        : ["node_modules", "electron", "dist", "electron"];
+  const candidates = [
+    join(rootPath, ...rel),
+    join(appPath, ...rel),
+    resolve(appPath, "..", "Screen dive", ...rel),
+  ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
   }
@@ -379,6 +384,7 @@ function resolveElectronExecutable(rootPath: string): string | null {
  */
 export class ScreenDiveService {
   private readonly rootPath: string;
+  private readonly appPath: string;
   private readonly settingsPath: string;
   private readonly onEvent: (event: ScreenDiveEvent) => void;
   private proc: ChildProcess | null = null;
@@ -396,6 +402,7 @@ export class ScreenDiveService {
 
   constructor(options: ScreenDiveServiceOptions) {
     this.rootPath = resolveScreenDiveRoot(options);
+    this.appPath = options.appPath;
     this.settingsPath = join(options.appDataPath, "screen-dive", "ScreenDiveData", "settings.json");
     this.onEvent = options.onEvent;
     this.rawSettings = this.readSettingsFromDisk();
@@ -405,7 +412,7 @@ export class ScreenDiveService {
   private isInstalled(): boolean {
     return (
       existsSync(join(this.rootPath, "dist-electron", "electron", "main.js")) &&
-      resolveElectronExecutable(this.rootPath) !== null
+      resolveElectronExecutable(this.rootPath, this.appPath) !== null
     );
   }
 
@@ -561,7 +568,7 @@ export class ScreenDiveService {
   private async ensureRunning(startHidden: boolean): Promise<void> {
     if (this.proc && this.ready) return;
     if (this.startPromise) return this.startPromise;
-    const electronExe = resolveElectronExecutable(this.rootPath);
+    const electronExe = resolveElectronExecutable(this.rootPath, this.appPath);
     if (!electronExe || !existsSync(join(this.rootPath, "dist-electron", "electron", "main.js"))) {
       this.error = `Screen Dive runtime not found at ${this.rootPath}.`;
       this.emitState();

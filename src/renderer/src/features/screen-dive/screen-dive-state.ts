@@ -42,8 +42,12 @@ function handleVoiceEvent(event: ScreenDiveVoiceEvent): void {
 
 export function ensureScreenDiveSynced(): void {
   if (initialized) return;
+  const api = screenDivePort()?.screenDive;
+  if (!api) {
+    setScreenDiveLocalError("Screen Dive bridge is unavailable in this build. Rebuild and restart SPARK.");
+    return;
+  }
   initialized = true;
-  const api = screenDivePort().screenDive;
   unsubscribe = api.onEvent((ev) => {
     if (ev.type === "state") {
       setScreenDiveState(ev.state);
@@ -60,7 +64,11 @@ export function ensureScreenDiveSynced(): void {
 
 export async function refreshScreenDiveState(): Promise<ScreenDiveState | null> {
   try {
-    const api = screenDivePort().screenDive;
+    const api = screenDivePort()?.screenDive;
+    if (!api) {
+      setScreenDiveLocalError("Screen Dive bridge is unavailable in this build. Rebuild and restart SPARK.");
+      return null;
+    }
     const [state, history] = await Promise.all([api.getState(), api.getHistory()]);
     setScreenDiveState(state);
     if (history.length > 0 || screenDiveMessages().length === 0) {

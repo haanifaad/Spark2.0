@@ -72,7 +72,12 @@ export function ScreenDiveProvidersSettings() {
 
   const loadOllama = async (baseUrl?: string) => {
     try {
-      const info = await screenDivePort().screenDive.listOllamaModels(baseUrl);
+      const api = screenDivePort()?.screenDive;
+      if (!api) {
+        setOllamaInfo({ available: false, models: [], error: "Bridge unavailable" });
+        return;
+      }
+      const info = await api.listOllamaModels(baseUrl);
       setOllamaInfo(info);
     } catch {
       setOllamaInfo({ available: false, models: [], error: "Unavailable" });

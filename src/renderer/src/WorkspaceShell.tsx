@@ -454,7 +454,11 @@ export function WorkspaceShell(props: {
   return (
     <ConnectorsProvider>
       <WindowBackdrop remoteContent={servers().every((server) => remoteChatContent.enabled(server.id))} />
-      <ScreenDivePanel />
+      <ScreenDivePanel
+        showLauncher={
+          !secondaryWindow && !remoteDesktopWorkspaceVisible() && windowPage.page() !== "settings" && !agentChatOpen()
+        }
+      />
       <div class="app-window">
         <WorkspacePageRail hidden={secondaryWindow || remoteDesktopWorkspaceVisible() || noServers()} />
         <WorkspaceFrame
