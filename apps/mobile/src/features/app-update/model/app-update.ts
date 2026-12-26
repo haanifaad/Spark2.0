@@ -212,7 +212,7 @@ export function useAppUpdateNotes(enabled: boolean) {
   const after = devLatestAppVersion() ? null : currentAppVersion();
   return useQuery<MobileReleaseNotes[]>({
     queryKey: ["app-update-notes", apiUrl, after],
-    enabled: enabled && apiUrl !== null,
+    enabled: enabled && apiUrl !== null && !isUpstreamOpenBotApi(apiUrl),
     retry: false,
     staleTime: NOTES_STALE_MS,
     queryFn: ({ signal }) => fetchReleaseNotes(apiUrl ?? "", after, signal),
@@ -240,7 +240,7 @@ export function useOtaUpdateNotes(enabled: boolean) {
   }, []);
   return useQuery<MobileReleaseNotes[]>({
     queryKey: ["ota-update-notes", apiUrl, base, seen],
-    enabled: enabled && apiUrl !== null && base !== null && seen !== undefined,
+    enabled: enabled && apiUrl !== null && !isUpstreamOpenBotApi(apiUrl) && base !== null && seen !== undefined,
     retry: false,
     staleTime: NOTES_STALE_MS,
     queryFn: async ({ signal }) => {

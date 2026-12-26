@@ -59,10 +59,17 @@ export async function refreshMobileFeatures(apiUrl: string, force = false): Prom
     const flags = parseMobileFeatureFlags(body);
     if (!flags) return useMobileFeatures.getState().flags;
     if (useMobileFeatures.getState().apiUrl === apiUrl) {
+      let isUpstream = false;
+      try {
+        const host = new URL(apiUrl).hostname.toLowerCase();
+        isUpstream = host === "openbot.run" || host.endsWith(".openbot.run");
+      } catch {
+        isUpstream = false;
+      }
       useMobileFeatures.setState({
         flags,
-        latestVersion: parseMobileLatestVersion(body),
-        minimumVersion: parseAppMinimumVersion(body),
+        latestVersion: isUpstream ? null : parseMobileLatestVersion(body),
+        minimumVersion: isUpstream ? null : parseAppMinimumVersion(body),
         checkedAt: Date.now(),
       });
     }
