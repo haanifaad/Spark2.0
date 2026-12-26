@@ -7,6 +7,11 @@ on:
         description: Completed GitHub Actions run ID whose verified artifacts to attach
         type: string
         required: true
+      windows_run_id:
+        description: Optional completed build-windows.yml run ID to also attach
+        type: string
+        required: false
+        default: ""
       release_tag:
         description: GitHub release tag (e.g. v2.0.0)
         type: string
@@ -30,6 +35,14 @@ jobs:
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ github.token }}
 
+      - name: Download Windows artifacts if windows_run_id is provided
+        if: ${{ inputs.windows_run_id != '' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: collected-win
+          run-id: ${{ inputs.windows_run_id }}
+          github-token: ${{ github.token }}
+
       - name: Stage assets and build combined SHA256SUMS.txt
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,19 +51,22 @@ jobs:
           set -euo pipefail
           mkdir -p upload
           find collected -type f ! -name "SHA256SUMS*.txt" -exec cp {} upload/ \;
+          if [ -d collected-win ]; then
+            find collected-win -type f ! -name "SHA256SUMS*.txt" -exec cp {} upload/ \;
+            find collected-win -type f -name "SHA256SUMS-windows.txt" -exec cp {} upload/SHA256SUMS-windows.txt \;
+          fi
 
-          if gh release download "$TARGET_TAG" -R "$GITHUB_REPOSITORY" -p "SHA256SUMS-windows.txt" -D upload 2>/dev/null; then
+          if [ ! -f upload/SHA256SUMS-windows.txt ] && gh release download "$TARGET_TAG" -R "$GITHUB_REPOSITORY" -p "SHA256SUMS-windows.txt" -D upload 2>/dev/null; then
             echo "Preserved existing SHA256SUMS-windows.txt from $TARGET_TAG"
           fi
 
           (
             cd upload
             rm -f SHA256SUMS.txt
-            if [ -f SHA256SUMS-windows.txt ]; then
+            if [ -z "${{ inputs.windows_run_id }}" ] && [ -f SHA256SUMS-windows.txt ]; then
               cat SHA256SUMS-windows.txt >> SHA256SUMS.txt
-              rm -f SHA256SUMS-windows.txt
             fi
-            for f in SPARK-* latest-*.yml; do
+            for f in SPARK-* latest-*.yml latest.yml; do
               [ -f "$f" ] && sha256sum "$f" >> SHA256SUMS.txt
             done
           )

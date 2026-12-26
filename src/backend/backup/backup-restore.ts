@@ -190,7 +190,7 @@ export async function restoreBackupAtomically(options: RestoreBackupOptions): Pr
     const sameVolumeSwapTemp = join(liveDbDir, `.spark-db-swap-${process.pid}-${Date.now()}.tmp`);
     await copyFile(staged.verifiedDbPath, sameVolumeSwapTemp);
     try {
-      await rename(sameVolumeSwapTemp, options.liveDbPath);
+      await renameReplacingFile(sameVolumeSwapTemp, options.liveDbPath);
     } catch (error) {
       await unlink(sameVolumeSwapTemp).catch(() => undefined);
       throw error;
@@ -226,5 +226,51 @@ export async function restoreBackupAtomically(options: RestoreBackupOptions): Pr
       await zipReader.close().catch(() => undefined);
     }
     await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+async function renameReplacingFile(src: string, dest: string): Promise<void> {
+  try {
+    await rename(src, dest);
+    return;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (process.platform !== "win32" || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) {
+      throw error;
+    }
+  }
+
+  // On Windows, replacing an existing file can briefly hit EPERM/EBUSY right after copyFile/close.
+  const displaced = `${dest}.spark-displaced-${process.pid}-${Date.now()}.tmp`;
+  let movedAside = false;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      if (!movedAside) {
+        try {
+          await rename(dest, displaced);
+          movedAside = true;
+        } catch (moveError) {
+          if (isMissingFileError(moveError)) {
+            movedAside = true;
+          } else {
+            throw moveError;
+          }
+        }
+      }
+      await rename(src, dest);
+      if (movedAside) {
+        await unlink(displaced).catch(() => undefined);
+      }
+      return;
+    } catch (retryError) {
+      const code = (retryError as NodeJS.ErrnoException | undefined)?.code;
+      if (attempt === 4 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) {
+        if (movedAside) {
+          await rename(displaced, dest).catch(() => undefined);
+        }
+        throw retryError;
+      }
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 50 * (attempt + 1)));
+    }
   }
 }
