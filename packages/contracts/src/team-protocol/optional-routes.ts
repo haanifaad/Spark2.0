@@ -72,6 +72,7 @@ import { CLAUDE_USER_SETUP_CODECS } from "./claude-user-setup-v1";
 import { CLIENT_BROWSER_CODECS } from "./client-browser-v1";
 import { CLIENT_COMPUTER_CODECS } from "./client-computer-v1";
 import { COMPUTER_ACTIVITY_CODECS } from "./computer-activity-v1";
+import { SCREEN_DIVE_CODECS } from "./screen-dive-v1";
 import { CONNECTORS_CODECS } from "./connectors-v1";
 import { CONTEXT_COMPACT_CODECS } from "./context-compact-v1";
 import { CONTEXT_COMPACTION_SIZES_CODECS } from "./context-compaction-sizes-v1";
@@ -346,6 +347,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...SIGN_IN_RELAY_RETURN_CODECS,
   ...FOCUS_USE_CODECS,
   ...COMPUTER_ACTIVITY_CODECS,
+  ...SCREEN_DIVE_CODECS,
   ...CONNECTORS_CODECS,
   ...CONVERSATION_FILE_SEARCH_CODECS,
   ...THREAD_MESSAGE_SEARCH_CODECS,

@@ -146,6 +146,12 @@ let annotationPruneTimer: NodeJS.Timeout | null = null;
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
+  process.exit(0);
+}
+try {
+  app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+} catch {
+  // ignore
 }
 
 function addLog(level: LogEntry['level'], scope: string, message: string): void {
@@ -474,7 +480,7 @@ function createMainWindow(): void {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       backgroundThrottling: false,
     },
   });
@@ -521,6 +527,7 @@ function createOverlayWindow(): void {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
 
@@ -554,6 +561,7 @@ function createHudWindow(): void {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
 
@@ -692,11 +700,14 @@ function cancelActiveTaskKeepListening(source = 'voice_stop'): void {
 function triggerEmergencyStop(source = 'user'): void {
   security.triggerEmergencyStop(source);
   workflowEngine.abort();
+  liveStream.stop();
+  liveStatus = { connected: false, framesSent: 0 };
   assistantRunning = false;
   assistantPaused = false;
   pendingRedirectNote = '';
   voiceQueue = [];
   void engine.call('speak_stop').catch(() => {});
+  void engine.call('set_automation_active', { active: false }).catch(() => {});
   clearOverlayAnnotations();
   addLog('warn', 'security', `EMERGENCY STOP triggered via ${source}${voiceActive ? ' (microphone stays listening)' : ''}`);
   recordEvent('emergency_stop', `Emergency Stop triggered (${source})`, 'security');
@@ -1545,10 +1556,20 @@ function registerIpc(): void {
     else mainWin.maximize();
   });
   ipcMain.on('win:close', () => {
+    if (!isQuitting && (currentSession !== null || parentBridge.enabled)) {
+      mainWin?.hide();
+      return;
+    }
     isQuitting = true;
     app.quit();
   });
-  ipcMain.handle('app:openExternal', (_e, url: string) => shell.openExternal(url));
+  ipcMain.handle('app:openExternal', (_e, url: string) => {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`Blocked unsupported URL scheme: ${parsed.protocol}`);
+    }
+    return shell.openExternal(parsed.toString());
+  });
   ipcMain.on('app:showInFolder', (_e, filePath: string) => {
     if (filePath && fs.existsSync(filePath)) shell.showItemInFolder(filePath);
   });
@@ -1594,6 +1615,9 @@ function registerIpc(): void {
     return res;
   });
   ipcMain.handle('engine:arrangeWindows', async (_e, { layout, monitorIndex, hwnds }) => {
+    const fg = await refreshActiveWindow();
+    const chk = security.canControlInput(mode, fg, 'arrange_windows');
+    if (!chk.allowed) throw new Error(chk.reason || 'Blocked by security policy');
     const res = await engine.call<{ arranged: number }>('arrange_windows', {
       layout,
       monitorIndex: monitorIndex ?? activeMonitorIndex,
@@ -1604,6 +1628,9 @@ function registerIpc(): void {
   });
   ipcMain.handle('engine:listApps', () => engine.call('list_apps'));
   ipcMain.handle('engine:launchApp', async (_e, appPath: string) => {
+    const fg = await refreshActiveWindow();
+    const chk = security.canControlInput(mode, fg, 'launch_app');
+    if (!chk.allowed) throw new Error(chk.reason || 'Blocked by security policy');
     const res = await engine.call<{ launched: string }>('launch_app', { path: appPath });
     recordEvent('launch_app', path.basename(appPath), 'user');
     return res;
@@ -1699,9 +1726,24 @@ function registerIpc(): void {
     if (!chk.allowed) return { ok: false, detail: chk.reason || 'Blocked' };
     return semanticTypeInto(field, text, opts);
   });
-  ipcMain.handle('semantic:openOrFocusApp', (_e, appName: string) => semanticOpenOrFocusApp(appName));
-  ipcMain.handle('semantic:snapWindow', (_e, { position, hwnd }) => semanticSnapWindow(position, hwnd));
-  ipcMain.handle('semantic:cycleApps', (_e, direction) => semanticCycleApps(direction));
+  ipcMain.handle('semantic:openOrFocusApp', async (_e, appName: string) => {
+    const fg = await refreshActiveWindow();
+    const chk = security.canControlInput(mode, fg, `open_or_focus_app:${appName}`);
+    if (!chk.allowed) return { ok: false, detail: chk.reason || 'Blocked' };
+    return semanticOpenOrFocusApp(appName);
+  });
+  ipcMain.handle('semantic:snapWindow', async (_e, { position, hwnd }) => {
+    const fg = await refreshActiveWindow();
+    const chk = security.canControlInput(mode, fg, `snap_window:${position}`);
+    if (!chk.allowed) return { ok: false, error: chk.reason || 'Blocked' };
+    return semanticSnapWindow(position, hwnd);
+  });
+  ipcMain.handle('semantic:cycleApps', async (_e, direction) => {
+    const fg = await refreshActiveWindow();
+    const chk = security.canControlInput(mode, fg, 'cycle_apps');
+    if (!chk.allowed) return { ok: false, error: chk.reason || 'Blocked' };
+    return semanticCycleApps(direction);
+  });
 
   // Instant Local Commands & Numbered Controls
   ipcMain.handle('instant:run', (_e, text: string) => runInstant(text));
@@ -1833,6 +1875,9 @@ function registerIpc(): void {
     assistantRunning = false;
     assistantPaused = false;
     pendingRedirectNote = '';
+    workflowEngine.abort();
+    void engine.call('speak_stop').catch(() => {});
+    void engine.call('set_automation_active', { active: false }).catch(() => {});
     broadcastState();
   });
   ipcMain.handle('ai:redirect', (_e, instruction: string) => {
@@ -1972,9 +2017,21 @@ function registerIpc(): void {
 
   const runAiTaskLoop = async (
     prompt: string,
-    opts?: { includeScreenshot?: boolean; audioDataUrl?: string; fromVoice?: boolean }
+    opts?: { includeScreenshot?: boolean; audioDataUrl?: string; fromVoice?: boolean; speak?: boolean }
   ): Promise<AssistantMessage> => {
     const isVoiceSingleShot = Boolean(opts?.audioDataUrl && !prompt.trim());
+    if (assistantRunning && !isVoiceSingleShot) {
+      pendingRedirectNote = pendingRedirectNote ? `${pendingRedirectNote}; ${prompt}` : prompt;
+      const redirectMsg: AssistantMessage = {
+        id: crypto.randomUUID(),
+        role: 'redirect',
+        text: prompt,
+        timestamp: new Date().toISOString(),
+        mode,
+      };
+      emitAssistantMsg(redirectMsg);
+      return redirectMsg;
+    }
 
     if (!isVoiceSingleShot) {
       // Check fast <15ms deterministic local command grammar first!
@@ -2001,15 +2058,17 @@ function registerIpc(): void {
           emitAssistantMsg(fastReply);
         } else {
           assistantHistory.push(userMsg, fastReply);
+          parentBridge.emit('assistant', userMsg);
+          parentBridge.emit('assistant', fastReply);
         }
-        if (settings.permissions.narrateActions || settings.voiceAutoSpeak) {
+        if (opts?.speak !== false && (opts?.speak || settings.permissions.narrateActions || settings.voiceAutoSpeak)) {
           void engine.call('speak_text', { text: fastReply.text.slice(0, 140) }).catch(() => {});
         }
         return fastReply;
       }
     }
 
-    const cloudChk = security.canCallCloudAi(settings.ai.provider);
+    const cloudChk = security.canCallCloudAi(settings.ai.provider, settings.ai.baseUrl);
     if (!cloudChk.allowed && !settings.permissions.hybridLocalOffload && !opts?.audioDataUrl) {
       throw new Error(cloudChk.reason || 'Cloud AI blocked by Local Processing Only mode.');
     }
@@ -2029,7 +2088,10 @@ function registerIpc(): void {
         mode,
       };
       if (opts?.fromVoice) emitAssistantMsg(userMsg);
-      else assistantHistory.push(userMsg);
+      else {
+        assistantHistory.push(userMsg);
+        parentBridge.emit('assistant', userMsg);
+      }
     }
 
     assistantRunning = true;
@@ -2171,11 +2233,12 @@ function registerIpc(): void {
         }
 
         if (!result!) {
-          if (!security.canCallCloudAi(activeCfg.provider).allowed) {
+          if (!security.canCallCloudAi(activeCfg.provider, activeCfg.baseUrl).allowed) {
             throw new Error('Local processing mode is enabled. Cloud request blocked.');
           }
           try {
-            result = await aiService.ask(activeCfg, effectivePrompt || 'Listen to the attached audio clip and act on the user command.', assistantHistory, aiContext);
+            const historyForModel = turn === 1 && !isVoiceSingleShot ? assistantHistory.slice(0, -1) : assistantHistory;
+            result = await aiService.ask(activeCfg, effectivePrompt || 'Listen to the attached audio clip and act on the user command.', historyForModel, aiContext);
           } catch (cloudErr) {
             if (!useAudioThisTurn && settings.permissions.hybridLocalOffload && settings.ai.provider !== 'ollama') {
               const fallbackLocal = await tryOllamaOffload('cloud fallback');
@@ -2386,20 +2449,22 @@ function registerIpc(): void {
     if (security.isEmergencyStopped()) {
       try {
         const audioCfg = getVoiceAudioCfg();
-        let heard = '';
-        if (audioCfg?.provider === 'gemini') heard = await aiService.transcribeAudioWithGemini(audioCfg, audioDataUrl);
-        else if (audioCfg?.provider === 'openai') heard = await aiService.transcribeAudioWithOpenAi(audioCfg, wavBuffer);
-        if (heard) {
-          voiceLastHeard = heard;
-          emitVoiceEvent({ type: 'heard', text: heard, engine: voiceEngineMode });
-          const low = heard.toLowerCase().trim().replace(/[.!]+$/, '');
-          if (low === 'mute' || low === 'mute mic' || low === 'mute microphone') {
-            await setVoiceActiveInternal(false);
-          } else if (/\b(reset|resume|unlock|continue|start again)\b/i.test(low)) {
-            await resetEmergencyStop();
-            voiceStatus = 'Listening continuously...';
-            showNarrator('Emergency Stop Cleared', 'Ready and still listening.');
-            broadcastState();
+        if (audioCfg && security.canCallCloudAi(audioCfg.provider, audioCfg.baseUrl).allowed) {
+          let heard = '';
+          if (audioCfg.provider === 'gemini') heard = await aiService.transcribeAudioWithGemini(audioCfg, audioDataUrl);
+          else if (audioCfg.provider === 'openai') heard = await aiService.transcribeAudioWithOpenAi(audioCfg, wavBuffer);
+          if (heard) {
+            voiceLastHeard = heard;
+            emitVoiceEvent({ type: 'heard', text: heard, engine: voiceEngineMode });
+            const low = heard.toLowerCase().trim().replace(/[.!]+$/, '');
+            if (low === 'mute' || low === 'mute mic' || low === 'mute microphone') {
+              await setVoiceActiveInternal(false);
+            } else if (/\b(reset|resume|unlock|continue|start again)\b/i.test(low)) {
+              await resetEmergencyStop();
+              voiceStatus = 'Listening continuously...';
+              showNarrator('Emergency Stop Cleared', 'Ready and still listening.');
+              broadcastState();
+            }
           }
         }
       } catch {
@@ -2643,8 +2708,8 @@ function registerIpc(): void {
   });
   ipcMain.handle('recorder:saveRecordingBlob', (_e, { buffer, mimeType }) => {
     const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
-    const saved = store.saveRecordingFile(buf, mimeType || 'video/webm');
-    if (currentSession) {
+    const saved = store.saveRecordingFile(buf, mimeType || 'video/webm', settings.permissions.privateSessionMode);
+    if (currentSession && !settings.permissions.privateSessionMode) {
       currentSession.recordingFile = saved.path;
       store.saveSession(currentSession);
     }
@@ -2731,8 +2796,15 @@ function registerIpc(): void {
     if (res.canceled || res.filePaths.length === 0) return { canceled: true };
     try {
       const parsed = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8')) as SessionRecord;
+      if (!parsed || typeof parsed !== 'object') return { error: 'Invalid session JSON' };
       parsed.id = `imp_${Date.now()}`;
       parsed.privateSession = false;
+      parsed.events = Array.isArray(parsed.events) ? parsed.events : [];
+      parsed.bookmarks = Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [];
+      parsed.tags = Array.isArray(parsed.tags) ? parsed.tags : [];
+      parsed.screenshots = Array.isArray(parsed.screenshots)
+        ? parsed.screenshots.map((shot) => ({ ...shot, path: '', dataUrl: undefined }))
+        : [];
       store.saveSession(parsed);
       return { session: parsed };
     } catch (err) {
@@ -2811,11 +2883,17 @@ function registerIpc(): void {
     const p = pluginManager.listPlugins().find((x) => x.id === pluginId);
     if (!p || !p.enabled) return { ok: false, output: 'Plugin disabled or not found.' };
     if (pluginId === 'window-organizer-presets') {
+      const fg = await refreshActiveWindow();
+      const chk = security.canControlInput(mode, fg, 'plugin:arrange_windows');
+      if (!chk.allowed) return { ok: false, output: chk.reason || 'Blocked by security policy.' };
       const layout = actionId === 'tile_grid' ? 'grid' : actionId === 'cascade' ? 'cascade' : 'focus_sidebar';
       const r = await engine.call<{ arranged: number }>('arrange_windows', { layout, monitorIndex: activeMonitorIndex });
       return { ok: true, output: `Arranged ${r.arranged} windows into ${layout}.` };
     }
     if (pluginId === 'quick-ocr-extractor') {
+      const fg = await refreshActiveWindow();
+      const capChk = security.canCapture(activeMonitorIndex, fg);
+      if (!capChk.allowed) return { ok: false, output: capChk.reason || 'Capture blocked by security policy.' };
       const ocr = await engine.call<OcrResult>('ocr_screen', { monitorIndex: activeMonitorIndex });
       if (actionId === 'copy_ocr') {
         clipboard.writeText(ocr.fullText || '');
@@ -2854,23 +2932,56 @@ function registerIpc(): void {
   });
 
   // Settings
-  ipcMain.handle('settings:get', () => settings);
-  ipcMain.handle('settings:update', (_e, partial: Partial<AppSettings>) => {
+  const applySettingsPatch = (partial: Partial<AppSettings>): AppSettings => {
+    const mergedProviders = { ...settings.providers };
+    if (partial.providers) {
+      for (const k of Object.keys(settings.providers) as Array<keyof AppSettings['providers']>) {
+        if (partial.providers[k]) {
+          mergedProviders[k] = { ...mergedProviders[k], ...partial.providers[k] };
+        }
+      }
+    }
+    const nextProvider = partial.ai?.provider && mergedProviders[partial.ai.provider]
+      ? partial.ai.provider
+      : settings.ai.provider;
+    const nextAi = {
+      provider: nextProvider,
+      ...mergedProviders[nextProvider],
+      ...(partial.ai || {}),
+    };
+    nextAi.provider = nextProvider;
+    mergedProviders[nextProvider] = {
+      model: nextAi.model,
+      baseUrl: nextAi.baseUrl,
+      apiKey: nextAi.apiKey,
+      supportsVision: nextAi.supportsVision,
+      temperature: nextAi.temperature,
+    };
+    const nextPermissions = partial.permissions
+      ? { ...settings.permissions, ...partial.permissions, sparkBridgeEnabled: false as const }
+      : settings.permissions;
     settings = {
       ...settings,
       ...partial,
-      ai: partial.ai ? { ...settings.ai, ...partial.ai } : settings.ai,
-      providers: partial.providers ? { ...settings.providers, ...partial.providers } : settings.providers,
-      permissions: partial.permissions
-        ? { ...settings.permissions, ...partial.permissions, sparkBridgeEnabled: false }
-        : settings.permissions,
+      ai: nextAi,
+      providers: mergedProviders,
+      permissions: nextPermissions,
     };
+    if (settings.permissions.localProcessingOnly) {
+      liveStream.stop();
+      liveStatus = { connected: false, framesSent: 0 };
+      if (voiceActive && voiceEngineMode !== 'offline-sapi') {
+        void setVoiceActive(false).catch(() => {});
+      }
+    }
     security.updatePermissions(settings.permissions);
     store.saveSettings(settings);
     registerEmergencyHotkey();
     broadcastState();
     return settings;
-  });
+  };
+  ipcMain.handle('settings:get', () => settings);
+  ipcMain.handle('settings:update', (_e, partial: Partial<AppSettings>) => applySettingsPatch(partial));
   ipcMain.handle('settings:reset', () => {
     settings = createDefaultSettings();
     security.updatePermissions(settings.permissions);
@@ -2964,6 +3075,7 @@ app.whenReady().then(async () => {
 
   engine.on('emergency_stop', (src: string) => {
     liveStream.stop();
+    liveStatus = { connected: false, framesSent: 0 };
     if (src === 'double_esc' && assistantRunning && voiceActive) {
       cancelActiveTaskKeepListening('double_esc');
     } else {
@@ -3023,12 +3135,15 @@ app.whenReady().then(async () => {
     addLog('error', 'engine', `Native engine failed to start: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  // Auto-detect local Ollama model if configured
-  const ol = await aiService.listOllamaModels(settings.providers.ollama.baseUrl);
-  if (ol.available && ol.models.length > 0 && settings.ai.provider === 'ollama' && !ol.models.includes(settings.ai.model)) {
-    settings.ai.model = ol.models[0];
-    settings.providers.ollama.model = ol.models[0];
-    store.saveSettings(settings);
+  // Auto-detect local Ollama model only if no model is currently configured
+  if (settings.ai.provider === 'ollama' && !settings.ai.model.trim()) {
+    const ol = await aiService.listOllamaModels(settings.providers.ollama.baseUrl);
+    const nonEmbed = ol.models.find((m) => !/embed|nomic|bge|minilm/i.test(m));
+    if (ol.available && nonEmbed) {
+      settings.ai.model = nonEmbed;
+      settings.providers.ollama.model = nonEmbed;
+      store.saveSettings(settings);
+    }
   }
 
   registerIpc();
@@ -3091,7 +3206,9 @@ app.whenReady().then(async () => {
         assistantRunning = false;
         assistantPaused = false;
         pendingRedirectNote = '';
+        workflowEngine.abort();
         void engine.call('speak_stop').catch(() => {});
+        void engine.call('set_automation_active', { active: false }).catch(() => {});
         broadcastState();
         return { ok: true };
       case 'assistantClear':
@@ -3100,15 +3217,46 @@ app.whenReady().then(async () => {
         return { ok: true };
       case 'updateSettings': {
         const partial = (params.partial || {}) as Partial<AppSettings>;
+        const mergedProviders = { ...settings.providers };
+        if (partial.providers) {
+          for (const k of Object.keys(settings.providers) as Array<keyof AppSettings['providers']>) {
+            if (partial.providers[k]) {
+              mergedProviders[k] = { ...mergedProviders[k], ...partial.providers[k] };
+            }
+          }
+        }
+        const nextProvider = partial.ai?.provider && mergedProviders[partial.ai.provider]
+          ? partial.ai.provider
+          : settings.ai.provider;
+        const nextAi = {
+          provider: nextProvider,
+          ...mergedProviders[nextProvider],
+          ...(partial.ai || {}),
+        };
+        nextAi.provider = nextProvider;
+        mergedProviders[nextProvider] = {
+          model: nextAi.model,
+          baseUrl: nextAi.baseUrl,
+          apiKey: nextAi.apiKey,
+          supportsVision: nextAi.supportsVision,
+          temperature: nextAi.temperature,
+        };
         settings = {
           ...settings,
           ...partial,
-          ai: partial.ai ? { ...settings.ai, ...partial.ai } : settings.ai,
-          providers: partial.providers ? { ...settings.providers, ...partial.providers } : settings.providers,
+          ai: nextAi,
+          providers: mergedProviders,
           permissions: partial.permissions
             ? { ...settings.permissions, ...partial.permissions, sparkBridgeEnabled: false }
             : settings.permissions,
         };
+        if (settings.permissions.localProcessingOnly) {
+          liveStream.stop();
+          liveStatus = { connected: false, framesSent: 0 };
+          if (voiceActive && voiceEngineMode !== 'offline-sapi') {
+            void setVoiceActive(false).catch(() => {});
+          }
+        }
         security.updatePermissions(settings.permissions);
         store.saveSettings(settings);
         registerEmergencyHotkey();
@@ -3129,15 +3277,21 @@ app.whenReady().then(async () => {
       case 'listProviderModels': {
         const provider = params.provider as AppSettings['ai']['provider'];
         const pCfg = settings.providers[provider];
-        const baseUrl =
-          typeof params.baseUrl === 'string' && params.baseUrl ? params.baseUrl : pCfg?.baseUrl || settings.ai.baseUrl;
-        const apiKey =
-          typeof params.apiKey === 'string' && params.apiKey ? params.apiKey : pCfg?.apiKey || settings.ai.apiKey;
+        const norm = (u: string) => u.trim().replace(/\/+$/, '').toLowerCase();
+        const savedBase = pCfg?.baseUrl || (provider === settings.ai.provider ? settings.ai.baseUrl : '');
+        const requestedBase = typeof params.baseUrl === 'string' && params.baseUrl.trim() ? params.baseUrl.trim() : '';
+        const baseUrl = requestedBase || savedBase;
+        const sameEndpoint = !requestedBase || (savedBase && norm(requestedBase) === norm(savedBase));
+        const typedKey = typeof params.apiKey === 'string' && params.apiKey.trim() ? params.apiKey.trim() : '';
+        const savedKey = pCfg?.apiKey || (provider === settings.ai.provider ? settings.ai.apiKey : '');
+        const apiKey = typedKey || (sameEndpoint ? savedKey : '');
         return aiService.listProviderModels(provider, baseUrl, apiKey);
       }
       case 'shutdown':
       case 'parent_disconnected':
         isQuitting = true;
+        workflowEngine?.abort();
+        liveStream?.stop();
         setTimeout(() => app.quit(), 50);
         return { ok: true };
       default:
@@ -3155,7 +3309,9 @@ app.whenReady().then(async () => {
 
   // Start background workflow scheduler
   workflowEngine.syncSchedules(store.listWorkflows(), (id) => {
-    void runWorkflowById(id, false);
+    void runWorkflowById(id, false).catch((err) => {
+      addLog('warn', 'workflow', `Scheduled workflow failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
   });
 
   // Periodic active-window tracker
@@ -3211,7 +3367,9 @@ app.on('before-quit', () => {
   isQuitting = true;
   if (activeWindowTimer) clearInterval(activeWindowTimer);
   if (annotationPruneTimer) clearInterval(annotationPruneTimer);
+  workflowEngine?.abort();
   workflowEngine?.stopSchedules();
+  liveStream?.stop();
   globalShortcut.unregisterAll();
   void engine?.stop();
 });

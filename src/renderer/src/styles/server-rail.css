@@ -1,0 +1,284 @@
+.server-rail {
+  --server-rail-inline-padding: 7px;
+
+  position: relative;
+  z-index: 45;
+  display: flex;
+  min-width: var(--server-rail-width);
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 42px var(--server-rail-inline-padding) calc(9px + 52px);
+  background: var(--spark-bg-sidebar);
+  -webkit-app-region: drag;
+}
+
+.server-rail::before {
+  position: absolute;
+  top: calc(var(--left-header-height) - 1px);
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--spark-border);
+  content: "";
+  pointer-events: none;
+}
+
+.server-rail::after {
+  position: absolute;
+  top: var(--left-header-height);
+  inset-inline-end: 0;
+  bottom: 0;
+  width: clamp(0.5px, 0.05123cqw, 1px);
+  background: var(--spark-border);
+  content: "";
+  pointer-events: none;
+}
+
+.server-rail-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.server-rail-list {
+  box-sizing: border-box;
+  width: calc(100% + var(--server-rail-inline-padding) + var(--server-rail-inline-padding));
+  min-height: 0;
+  flex: 1 1 auto;
+  margin-inline: calc(-1 * var(--server-rail-inline-padding));
+  padding-inline: var(--server-rail-inline-padding);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.server-rail-list::-webkit-scrollbar {
+  display: none;
+}
+
+.server-rail-tooltip-trigger {
+  display: flex;
+}
+
+.server-rail-remote-list {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.server-rail-server-item {
+  --server-rail-drag-step: 0;
+
+  position: relative;
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  opacity: 1;
+  transform: translate3d(0, calc(var(--server-rail-drag-step) * 54px), 0);
+  transition:
+    transform var(--spark-duration-normal) var(--spark-ease-out),
+    opacity var(--spark-duration-normal) var(--spark-ease-out);
+}
+
+.server-rail-server-item .server-rail-button {
+  cursor: grab;
+}
+
+.server-rail-server-item-dragging {
+  z-index: 1;
+  opacity: 0.55;
+}
+
+.server-rail-drag-preview {
+  position: fixed;
+  z-index: var(--spark-layer-dropdown);
+  box-sizing: border-box;
+  margin: 0;
+  list-style: none;
+  opacity: 0.96;
+  pointer-events: none;
+  transform: none;
+  transition: none;
+}
+
+.server-rail-server-item-dragging .server-rail-button,
+.server-rail-remote-list[data-dragging] {
+  cursor: grabbing;
+}
+
+.server-rail-remote-list[data-dragging] .server-rail-server-item {
+  will-change: transform;
+}
+
+.server-rail-button {
+  position: relative;
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--spark-text-secondary);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-button.server-rail-button.ui-button-variant-outline:hover:not(:disabled) {
+    background: transparent;
+    color: var(--spark-text-secondary);
+  }
+}
+
+.server-rail-monogram {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--spark-border);
+  border-radius: var(--spark-radius-lg);
+  background: var(--spark-bg-surface);
+  color: var(--spark-text-secondary);
+  font-size: var(--spark-text-sm);
+  font-weight: 740;
+  letter-spacing: -0.02em;
+}
+
+.server-rail-logo {
+  width: 40px;
+  height: 40px;
+  display: block;
+  border-radius: var(--spark-radius-lg);
+  object-fit: cover;
+  outline: 1px solid var(--spark-image-outline);
+  outline-offset: -1px;
+}
+
+.server-rail-mark {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: -7px;
+  width: 3px;
+  height: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: var(--spark-radius-xs);
+  border-end-end-radius: var(--spark-radius-xs);
+  border-end-start-radius: 0;
+  background: var(--spark-text-primary);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition:
+    height var(--spark-duration-hover) var(--spark-ease-out),
+    opacity var(--spark-duration-hover) ease;
+}
+
+.server-rail-button[aria-pressed="true"] .server-rail-mark {
+  height: 26px;
+  opacity: 1;
+}
+
+.server-rail-button[aria-pressed="false"]:hover .server-rail-mark {
+  height: 12px;
+  opacity: 1;
+}
+
+.server-rail-action .server-rail-monogram {
+  border-style: dashed;
+  background: transparent;
+  color: var(--spark-accent-text);
+  font-size: var(--spark-text-2xl);
+  font-weight: 400;
+}
+
+.server-rail-action svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+}
+
+.server-rail-folder-grid {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 2px;
+  border: 1px solid var(--spark-border);
+  border-radius: var(--spark-radius-lg);
+  padding: 4px;
+  background: var(--spark-bg-surface);
+  opacity: 0.72;
+  transition: opacity var(--spark-duration-hover) ease;
+}
+
+.server-rail-folder:is(:hover, [data-expanded]) .server-rail-folder-grid {
+  opacity: 1;
+}
+
+.server-rail-folder-mark {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+}
+
+.server-rail-folder-mark > * {
+  width: 100%;
+  height: 100%;
+}
+
+.server-rail-folder-mark > .server-rail-logo {
+  border-radius: var(--spark-radius-xs);
+}
+
+.server-rail-tooltip {
+  z-index: var(--spark-layer-tooltip);
+  max-width: min(240px, calc(100vw - 16px));
+  border: 1px solid var(--ui-menu-edge);
+  border-radius: var(--spark-radius-sm);
+  background: var(--ui-popover-frost-bg);
+  -webkit-backdrop-filter: var(--ui-popover-frost-filter);
+  backdrop-filter: var(--ui-popover-frost-filter);
+  box-shadow: var(--spark-shadow-raised);
+  padding: var(--spark-space-2) var(--spark-space-3);
+  color: var(--spark-text-primary);
+  font-size: var(--spark-text-md);
+  font-weight: var(--spark-weight-semibold);
+  line-height: var(--spark-leading-md);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.server-rail-tooltip::before {
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  width: 6px;
+  height: 12px;
+  background: var(--ui-popover-frost-bg);
+  -webkit-backdrop-filter: var(--ui-popover-frost-filter);
+  backdrop-filter: var(--ui-popover-frost-filter);
+  clip-path: polygon(100% 0, 100% 100%, 0 50%);
+  content: "";
+  transform: translateY(-50%);
+}
+
+@media (max-width: 800px) {
+  .app-frame-with-server-rail {
+    --server-rail-width: 56px;
+  }
+  .app-frame-platform-darwin {
+    --server-rail-width: 72px;
+  }
+  .server-rail {
+    --server-rail-inline-padding: 5px;
+  }
+}

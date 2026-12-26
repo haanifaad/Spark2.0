@@ -191,7 +191,9 @@ export class LiveStreamService {
     }
     try {
       const base = (cfg.baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
-      const res = await fetch(`${base}/models?key=${encodeURIComponent(cfg.apiKey)}`);
+      const res = await fetch(`${base}/models?key=${encodeURIComponent(cfg.apiKey)}`, {
+        signal: AbortSignal.timeout(8000),
+      });
       if (res.ok) {
         const data = (await res.json()) as { models?: Array<{ name: string; supportedGenerationMethods?: string[] }> };
         const bidi = (data.models || [])
@@ -204,7 +206,7 @@ export class LiveStreamService {
     } catch {
       // fall back to default live model id
     }
-    return 'gemini-live-2.5-flash-preview';
+    return 'gemini-3.5-flash-lite';
   }
 
   private async connectGeminiLive(cfg: AiProviderConfig, host: LiveStreamHost): Promise<LiveSessionStatus> {
@@ -288,6 +290,7 @@ export class LiveStreamService {
           if (!settled) {
             settled = true;
             clearTimeout(timer);
+            this.stop(host);
             reject(new Error(errTxt));
           }
           return;
@@ -307,13 +310,17 @@ export class LiveStreamService {
 
         const calls = msg.toolCall?.functionCalls;
         if (Array.isArray(calls)) {
-          const responses = [];
-          for (const fc of calls) {
-            const res = await this.executeTool(fc.args || {}, host);
-            responses.push({ id: fc.id, name: fc.name, response: res });
-          }
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+          try {
+            const responses = [];
+            for (const fc of calls) {
+              const res = await this.executeTool(fc.args || {}, host);
+              responses.push({ id: fc.id, name: fc.name, response: res });
+            }
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+            }
+          } catch (toolErr) {
+            host.onEvent({ kind: 'error', text: toolErr instanceof Error ? toolErr.message : String(toolErr) });
           }
         }
       };
@@ -328,6 +335,11 @@ export class LiveStreamService {
       };
 
       ws.onclose = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new Error('Gemini Live connection closed before handshake completed.'));
+        }
         if (this.ws === ws) this.stop(host);
       };
     });
@@ -395,21 +407,25 @@ export class LiveStreamService {
         if (msg.type === 'response.output_text.delta' && msg.delta) {
           host.onEvent({ kind: 'delta', text: String(msg.delta) });
         } else if (msg.type === 'response.output_item.done' && msg.item?.type === 'function_call') {
-          let args: Record<string, unknown> = {};
           try {
-            args = JSON.parse(msg.item.arguments || '{}');
-          } catch {
-            // ignore
-          }
-          const res = await this.executeTool(args, host);
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(
-              JSON.stringify({
-                type: 'conversation.item.create',
-                item: { type: 'function_call_output', call_id: msg.item.call_id, output: JSON.stringify(res) },
-              })
-            );
-            ws.send(JSON.stringify({ type: 'response.create' }));
+            let args: Record<string, unknown> = {};
+            try {
+              args = JSON.parse(msg.item.arguments || '{}');
+            } catch {
+              // ignore
+            }
+            const res = await this.executeTool(args, host);
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(
+                JSON.stringify({
+                  type: 'conversation.item.create',
+                  item: { type: 'function_call_output', call_id: msg.item.call_id, output: JSON.stringify(res) },
+                })
+              );
+              ws.send(JSON.stringify({ type: 'response.create' }));
+            }
+          } catch (toolErr) {
+            host.onEvent({ kind: 'error', text: toolErr instanceof Error ? toolErr.message : String(toolErr) });
           }
         } else if (msg.type === 'error') {
           host.onEvent({ kind: 'error', text: String(msg.error?.message || 'Realtime error') });
@@ -426,6 +442,11 @@ export class LiveStreamService {
       };
 
       ws.onclose = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new Error('Realtime connection closed before handshake completed.'));
+        }
         if (this.ws === ws) this.stop(host);
       };
     });
@@ -433,9 +454,12 @@ export class LiveStreamService {
 
   private startFramePump(host: LiveStreamHost): void {
     if (this.frameTimer) clearInterval(this.frameTimer);
+    let inFlight = false;
     this.frameTimer = setInterval(async () => {
-      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      const ws = this.ws;
+      if (inFlight || !ws || ws.readyState !== WebSocket.OPEN) return;
       if (host.isPrivacyShutter()) return;
+      inFlight = true;
       try {
         const cap = await host.safeCapture({
           monitorIndex: host.getMonitorIndex(),
@@ -443,6 +467,7 @@ export class LiveStreamService {
           format: 'jpeg',
           quality: 60,
         });
+        if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
         if (cap.redacted || !cap.dataUrl) return;
         const b64 = cap.dataUrl.includes(',') ? cap.dataUrl.split(',')[1] : cap.dataUrl;
         // Skip unchanged frames cleanly
@@ -450,11 +475,11 @@ export class LiveStreamService {
         this.lastFrameData = b64;
 
         if (this.modeKind === 'gemini') {
-          this.ws.send(JSON.stringify({ realtimeInput: { video: { mimeType: 'image/jpeg', data: b64 } } }));
+          ws.send(JSON.stringify({ realtimeInput: { video: { mimeType: 'image/jpeg', data: b64 } } }));
         } else if (this.modeKind === 'openai') {
           this.seq++;
           const id = `img_${this.seq}`;
-          this.ws.send(
+          ws.send(
             JSON.stringify({
               type: 'conversation.item.create',
               item: {
@@ -475,6 +500,8 @@ export class LiveStreamService {
         host.onStatusChange(this.getStatus());
       } catch {
         // skip transient frame capture error
+      } finally {
+        inFlight = false;
       }
     }, 1100);
   }

@@ -2,7 +2,7 @@
   "name": "spark",
   "productName": "SPARK",
   "desktopName": "spark.desktop",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "An intelligent personal agent.",
   "author": {
     "name": "Haani (Zohin-X)"
@@ -201,6 +201,7 @@
     "install:remote-desktop-runtime": "bun scripts/install-remote-desktop-runtime.ts",
     "prepare:remote-desktop-runtime": "bun scripts/prepare-remote-desktop-runtime.ts",
     "prepare:cua-driver": "bun scripts/install-cua-driver.ts",
+    "prepare:screen-dive": "bun scripts/prepare-screen-dive.ts",
     "package:remote-desktop-runtime": "bun scripts/package-remote-desktop-runtime.ts",
     "install:codex-runtime": "bun scripts/install-codex-runtime.ts",
     "install:claude-runtime": "bun scripts/install-claude-runtime.ts",

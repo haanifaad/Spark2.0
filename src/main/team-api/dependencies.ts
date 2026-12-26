@@ -115,6 +115,7 @@ import type { ProviderRuntimeManager } from "../provider-runtime-manager";
 import type { PushNotificationService } from "../push-notifications";
 import type { RemoteChatContentPreferenceStore } from "../remote-chat-content-preference-store";
 import type { RemoteScreenGateway } from "../remote-screen-gateway";
+import type { ScreenDiveService } from "../screen-dive-service";
 import type { RemoteWorkflowError } from "../remote-service-effects";
 import type { RequestedUpdate } from "../requested-update";
 import type { ServerAuditStore } from "../server-audit-store";
@@ -894,6 +895,7 @@ export interface TeamApiOptions {
   liveActivityPush?: LiveActivityPushService | undefined;
   pushNotifications?: PushNotificationService | undefined;
   watchRelay?: TeamApiWatchRelay | undefined;
+  screenDive?: (() => ScreenDiveService | undefined) | undefined;
   pluginCatalogLoaded?: (() => boolean) | undefined;
   focusUse?: boolean | undefined;
   rateLimitCapacity?: number | undefined;

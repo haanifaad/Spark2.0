@@ -68,6 +68,9 @@ export class WorkflowEngine {
     host: WorkflowHost,
     dryRun = false
   ): Promise<{ status: 'success' | 'failed' | 'aborted' | 'dry_run'; logs: WorkflowRunLog[] }> {
+    if (this.running) {
+      throw new Error('Another workflow is already running.');
+    }
     this.aborted = false;
     this.running = true;
     const logs: WorkflowRunLog[] = [];
@@ -220,8 +223,9 @@ export class WorkflowEngine {
       }
       case 'hotkey': {
         await requireControl();
-        const raw = interpolate(p.keys ?? '', vars);
-        const keys = Array.isArray(p.keys) ? p.keys.map(String) : raw.split('+').map((k) => k.trim()).filter(Boolean);
+        const keys = Array.isArray(p.keys)
+          ? p.keys.map((k) => interpolate(String(k), vars).trim()).filter(Boolean)
+          : interpolate(p.keys ?? '', vars).split('+').map((k) => k.trim()).filter(Boolean);
         await host.engine.call('key_hotkey', { keys });
         return;
       }
@@ -236,6 +240,7 @@ export class WorkflowEngine {
         return;
       }
       case 'arrange_windows': {
+        await requireControl();
         await host.engine.call('arrange_windows', {
           layout: interpolate(p.layout ?? 'focus_sidebar', vars),
           monitorIndex: monIdx,
@@ -243,6 +248,7 @@ export class WorkflowEngine {
         return;
       }
       case 'launch_app': {
+        await requireControl();
         await host.engine.call('launch_app', { path: interpolate(p.path ?? '', vars) });
         return;
       }
@@ -251,12 +257,16 @@ export class WorkflowEngine {
         return;
       }
       case 'ocr_extract': {
+        const capChk = host.security.canCapture(monIdx, null);
+        if (!capChk.allowed) throw new Error(capChk.reason || 'Capture blocked by security policy');
         const ocr = await host.engine.call<OcrResult>('ocr_screen', { monitorIndex: monIdx });
         const varName = String(p.saveToVar || 'lastOcr');
         vars[varName] = ocr.fullText || '';
         return;
       }
       case 'wait_for_text': {
+        const capChk = host.security.canCapture(monIdx, null);
+        if (!capChk.allowed) throw new Error(capChk.reason || 'Capture blocked by security policy');
         const needle = interpolate(p.text ?? '', vars).toLowerCase();
         const timeoutMs = Math.max(1000, Number(p.timeoutMs ?? 8000));
         const started = Date.now();

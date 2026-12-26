@@ -179,6 +179,34 @@ function buildUserContextText(prompt: string, ctx: AiScreenContext): string {
     .join('\n');
 }
 
+function defaultBaseUrlFor(provider: AiProviderId): string {
+  switch (provider) {
+    case 'ollama':
+      return 'http://localhost:11434';
+    case 'openai':
+      return 'https://api.openai.com/v1';
+    case 'anthropic':
+      return 'https://api.anthropic.com/v1';
+    case 'gemini':
+      return 'https://generativelanguage.googleapis.com/v1beta';
+    case 'openrouter':
+      return 'https://openrouter.ai/api/v1';
+    case 'deepseek':
+      return 'https://api.deepseek.com/v1';
+    default:
+      return 'http://localhost:1234/v1';
+  }
+}
+
+function normalizeTurns<T extends { role: string }>(turns: T[], assistantRole: string): T[] {
+  const out: T[] = [];
+  for (const t of turns) {
+    if (out.length === 0 && t.role === assistantRole) continue;
+    out.push(t);
+  }
+  return out;
+}
+
 function tryExtractJson(raw: string): ParsedAiEnvelope {
   let cleaned = raw.trim();
   cleaned = cleaned.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
@@ -187,11 +215,49 @@ function tryExtractJson(raw: string): ParsedAiEnvelope {
   const firstBrace = cleaned.indexOf('{');
   const lastBrace = cleaned.lastIndexOf('}');
   if (firstBrace >= 0 && lastBrace > firstBrace) {
-    try {
-      const parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as ParsedAiEnvelope;
-      if (typeof parsed.reply === 'string') return parsed;
-    } catch {
-      // fall back to plain text reply
+    const candidate = cleaned.slice(firstBrace, lastBrace + 1);
+    const tryParse = (s: string): ParsedAiEnvelope | null => {
+      try {
+        const parsed = JSON.parse(s) as ParsedAiEnvelope;
+        if (
+          parsed &&
+          typeof parsed === 'object' &&
+          (typeof parsed.reply === 'string' || Array.isArray(parsed.actions) || Array.isArray(parsed.annotations))
+        ) {
+          return { ...parsed, reply: typeof parsed.reply === 'string' ? parsed.reply : '' };
+        }
+      } catch {
+        // ignore
+      }
+      return null;
+    };
+    const direct = tryParse(candidate);
+    if (direct) return direct;
+    // Try balanced brace scan from firstBrace in case trailing commentary contains braces
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let i = firstBrace; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+      if (esc) {
+        esc = false;
+        continue;
+      }
+      if (ch === '\\' && inStr) {
+        esc = true;
+        continue;
+      }
+      if (ch === '"') inStr = !inStr;
+      if (inStr) continue;
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          const balanced = tryParse(cleaned.slice(firstBrace, i + 1));
+          if (balanced) return balanced;
+          break;
+        }
+      }
     }
   }
   return { reply: cleaned || 'Done.', done: true };
@@ -242,7 +308,7 @@ export class AiService {
         return { ok: true, models: list };
       }
       if (provider === 'openai' || provider === 'openrouter' || provider === 'custom' || provider === 'deepseek') {
-        const base = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+        const base = (baseUrl || defaultBaseUrlFor(provider)).replace(/\/+$/, '');
         const headers: Record<string, string> = {};
         if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
         const res = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(12000) });
@@ -250,7 +316,15 @@ export class AiService {
         const data = (await res.json()) as { data?: Array<{ id: string }> };
         return { ok: true, models: (data.data || []).map((m) => m.id).slice(0, 60) };
       }
-      return { ok: true, models: ['claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'] };
+      if (!apiKey) return { ok: false, models: [], error: 'Enter an Anthropic API key first.' };
+      const anthropicBase = (baseUrl || defaultBaseUrlFor('anthropic')).replace(/\/+$/, '');
+      const aRes = await fetch(`${anthropicBase}/models`, {
+        headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!aRes.ok) return { ok: false, models: [], error: formatApiError('Anthropic', aRes.status, await aRes.text()) };
+      const aData = (await aRes.json()) as { data?: Array<{ id: string }> };
+      return { ok: true, models: (aData.data || []).map((m) => m.id).slice(0, 60) };
     } catch (err) {
       return { ok: false, models: [], error: err instanceof Error ? err.message : String(err) };
     }
@@ -309,8 +383,8 @@ export class AiService {
     const annotations: OverlayAnnotation[] = (envelope.annotations || []).slice(0, 14).map((an, i) => ({
       id: crypto.randomUUID(),
       kind: an.kind || 'box',
-      x: Number(an.x) || 100,
-      y: Number(an.y) || 100,
+      x: Number.isFinite(Number(an.x)) ? Number(an.x) : 100,
+      y: Number.isFinite(Number(an.y)) ? Number(an.y) : 100,
       width: an.width,
       height: an.height,
       radius: an.radius,
@@ -410,7 +484,7 @@ export class AiService {
     userText: string,
     imageDataUrl?: string
   ): Promise<string> {
-    const base = (cfg.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const base = (cfg.baseUrl || defaultBaseUrlFor(cfg.provider)).replace(/\/+$/, '');
     if (!cfg.apiKey && cfg.provider !== 'custom') {
       throw new Error(`API key required for ${cfg.provider}. Configure it in Settings.`);
     }
@@ -478,12 +552,13 @@ export class AiService {
   ): Promise<string> {
     if (!cfg.apiKey) throw new Error('API key required for Anthropic. Configure it in Settings.');
     const base = (cfg.baseUrl || 'https://api.anthropic.com/v1').replace(/\/+$/, '');
-    const msgs: Array<Record<string, unknown>> = [];
+    const rawMsgs: Array<{ role: string; content: unknown }> = [];
     for (const h of history.slice(-6)) {
       if (h.role === 'user' || h.role === 'assistant' || h.role === 'redirect') {
-        msgs.push({ role: h.role === 'assistant' ? 'assistant' : 'user', content: h.text });
+        rawMsgs.push({ role: h.role === 'assistant' ? 'assistant' : 'user', content: h.text });
       }
     }
+    const msgs: Array<Record<string, unknown>> = normalizeTurns(rawMsgs, 'assistant');
     if (imageDataUrl) {
       const mime = imageDataUrl.startsWith('data:image/png') ? 'image/png' : 'image/jpeg';
       const b64 = imageDataUrl.includes(',') ? imageDataUrl.split(',')[1] : imageDataUrl;
@@ -537,7 +612,7 @@ export class AiService {
 
   public async transcribeAudioWithOpenAi(cfg: AiProviderConfig, wavBuffer: Buffer): Promise<string> {
     if (!cfg.apiKey) return '';
-    const base = (cfg.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const base = (cfg.baseUrl || defaultBaseUrlFor(cfg.provider)).replace(/\/+$/, '');
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(wavBuffer)], { type: 'audio/wav' }), 'voice.wav');
     form.append('model', 'gpt-4o-mini-transcribe');
@@ -548,11 +623,14 @@ export class AiService {
         body: form,
         signal: AbortSignal.timeout(15000),
       });
-      if (!res.ok) return '';
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        throw new Error(formatApiError('OpenAI Whisper', res.status, errBody));
+      }
       const data = (await res.json()) as { text?: string };
       return (data.text || '').trim();
-    } catch {
-      return '';
+    } catch (err) {
+      throw err instanceof Error ? err : new Error(String(err));
     }
   }
 

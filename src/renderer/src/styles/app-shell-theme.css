@@ -1,0 +1,128 @@
+.server-rail,
+.sidebar {
+  background: var(--spark-bg-sidebar);
+}
+
+.sidebar {
+  --agent-avatar-outline: var(--spark-bg-sidebar);
+}
+
+.server-rail-monogram,
+.server-rail-action .server-rail-monogram {
+  border-color: var(--spark-border);
+  background: var(--spark-bg-surface);
+  color: var(--spark-text-secondary);
+}
+
+.sidebar-icon-button:hover,
+.header-panel-toggle:hover,
+.browser-toolbar-button:hover:not(:disabled),
+.message-action-button:hover,
+.message-action-button:focus-visible,
+.message-action-button[aria-expanded="true"],
+.reaction-picker-row button:hover,
+.reaction-picker-row button:focus-visible,
+.reaction-picker-row button[aria-checked="true"],
+.composer-button:hover,
+.composer-button[aria-expanded="true"],
+.composer-attachment > button:hover {
+  background: var(--spark-bg-control-hover);
+  color: var(--spark-text-primary);
+}
+
+.agent-context-menu button:hover,
+.agent-context-menu button:focus-visible {
+  background: var(--ui-menu-item-hover);
+  color: var(--spark-text-primary);
+}
+
+.sidebar-icon-button:active,
+.header-panel-toggle:active,
+.agent-row:active,
+.composer-button:active,
+.voice-button:active,
+.settings-panel-nav-button:active {
+  transform: scale(0.97);
+}
+
+.agent-row:hover {
+  --agent-avatar-outline: var(--spark-bg-control);
+
+  background: var(--spark-bg-control);
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
+  .agent-row:hover {
+    --agent-avatar-outline: var(--spark-bg-control-hover);
+  }
+}
+
+.agent-list[data-sidebar-dragging] .agent-row:hover {
+  --agent-avatar-outline: inherit;
+
+  background: transparent;
+}
+
+.agent-list[data-sidebar-dragging] .agent-row.agent-row-active,
+.agent-list[data-sidebar-dragging] .agent-row.agent-row-active:hover {
+  --agent-avatar-outline: var(--sidebar-row-selected);
+
+  background: var(--sidebar-row-selected);
+}
+
+.settings-panel-content {
+  color: var(--spark-text-primary);
+}
+
+.agent-settings-notifications {
+  border-color: var(--spark-border);
+  background: var(--spark-bg-surface);
+  color: var(--spark-text-primary);
+}
+
+.composer-mention-token,
+.remote-desktop-empty-mark {
+  background: var(--spark-bg-control-hover);
+  color: var(--spark-text-secondary);
+}
+.server-rail-muted {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  color: var(--spark-text-secondary);
+  background: var(--spark-bg-sidebar);
+  border-radius: var(--spark-radius-sm);
+}
+
+@keyframes server-sleep-waking {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .server-menu-sleep[data-state="waking"],
+  .sidebar-server-name > .sidebar-server-name-sleep[data-state="waking"] {
+    animation: none;
+  }
+}
+
+.ui-action-menu:not([data-menu-layout="grid"]) .server-rail-menu-detail-item {
+  height: auto;
+}
+
+.server-rail-menu-label {
+  display: flex;
+  flex-direction: column;
+}
+
+.server-rail-menu-detail {
+  color: var(--spark-text-muted);
+  font-size: var(--spark-text-sm);
+  line-height: var(--spark-leading-sm);
+}

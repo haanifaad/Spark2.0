@@ -11,6 +11,8 @@ import {
   Mic,
   Monitor,
   MousePointerClick,
+  Pause,
+  Play,
   ScanText,
   Send,
   ShieldCheck,
@@ -18,24 +20,29 @@ import {
   Workflow,
 } from 'lucide-react';
 import type { AppSnapshotState, CaptureResult, NavSection } from '../types/screendive';
-import { Btn, GlassCard, Pill } from '../components/ui';
+import { Btn, GlassCard, Pill, SelectMenu } from '../components/ui';
 
 export function HomeView({
   state,
   onNavigate,
   onQuickPrompt,
   onCapture,
+  previewPaused,
+  onTogglePreviewPaused,
 }: {
   state: AppSnapshotState | null;
   onNavigate: (s: NavSection) => void;
   onQuickPrompt: (prompt: string) => void;
   onCapture: () => void;
+  previewPaused: boolean;
+  onTogglePreviewPaused: () => void;
 }) {
   const [preview, setPreview] = useState<CaptureResult | null>(null);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
 
   const refreshPreview = async () => {
+    if (document.hidden || previewPaused) return;
     try {
       const cap = await window.screenDive.captureScreen({
         monitorIndex: state?.activeMonitorIndex ?? 0,
@@ -50,12 +57,20 @@ export function HomeView({
   };
 
   useEffect(() => {
+    if (previewPaused) return;
     void refreshPreview();
     const timer = setInterval(() => {
-      void refreshPreview();
+      if (!document.hidden) void refreshPreview();
     }, 2400);
-    return () => clearInterval(timer);
-  }, [state?.activeMonitorIndex]);
+    const onVisibilityChange = () => {
+      if (!document.hidden) void refreshPreview();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [state?.activeMonitorIndex, previewPaused]);
 
   const submitCommand = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,7 +91,7 @@ export function HomeView({
       {/* Hero Control Center Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         {/* Live Desktop Preview Card */}
-        <GlassCard className="xl:col-span-8 p-4 flex flex-col gap-3">
+        <GlassCard spotlight className="xl:col-span-8 p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-[#2ce6f5]/14 border border-[#2ce6f5]/30 flex items-center justify-center text-[#2ce6f5]">
@@ -84,7 +99,7 @@ export function HomeView({
               </div>
               <div>
                 <div className="text-sm font-semibold text-white">Live Desktop Preview</div>
-                <div className="text-[11px] text-[#7f98b5]">
+                <div className="text-[11px] text-[var(--sd-text-muted)] sd-tabular">
                   {activeMon ? `Monitor ${activeMon.index + 1} · ${activeMon.bounds.width} × ${activeMon.bounds.height}` : 'Detecting display...'}
                   {activeMon && activeMon.dpiScale !== 1 ? ` · ${Math.round(activeMon.dpiScale * 100)}% DPI` : ''}
                 </div>
@@ -93,30 +108,40 @@ export function HomeView({
 
             <div className="flex items-center gap-2">
               {state?.monitors && state.monitors.length > 1 && (
-                <select
+                <SelectMenu
+                  ariaLabel="Select active monitor"
                   value={state.activeMonitorIndex}
-                  onChange={(e) => window.screenDive.setActiveMonitor(Number(e.target.value))}
-                  className="h-7 px-2 rounded-lg bg-[#0a192e] border border-[#2ce6f5]/25 text-[11px] text-white"
-                >
-                  {state.monitors.map((m) => (
-                    <option key={m.index} value={m.index}>
-                      Monitor {m.index + 1} ({m.bounds.width}×{m.bounds.height})
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => window.screenDive.setActiveMonitor(Number(next))}
+                  options={state.monitors.map((m) => ({
+                    value: m.index,
+                    label: `Monitor ${m.index + 1}`,
+                    meta: `${m.bounds.width} × ${m.bounds.height}${m.dpiScale !== 1 ? ` · ${Math.round(m.dpiScale * 100)}% DPI` : ''}`,
+                  }))}
+                />
               )}
               <Pill tone={modeTone} dot>
                 {state?.mode ? state.mode.charAt(0).toUpperCase() + state.mode.slice(1) : 'Observe'}
               </Pill>
+              <Btn
+                size="sm"
+                variant={previewPaused ? 'amber' : 'ghost'}
+                onClick={onTogglePreviewPaused}
+                title={previewPaused ? 'Resume live desktop preview polling' : 'Pause live preview to save CPU/battery'}
+              >
+                {previewPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                {previewPaused ? 'Resume' : 'Pause'}
+              </Btn>
               <Btn size="sm" variant="secondary" onClick={() => onNavigate('live')}>
                 Open Live View
               </Btn>
             </div>
           </div>
 
-          <div
+          <button
+            type="button"
             onClick={() => onNavigate('live')}
-            className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#040a14] border border-[#2ce6f5]/18 cursor-pointer group"
+            aria-label="Open Live View"
+            className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#040a14] border border-[var(--sd-border)] hover:border-[var(--sd-border-strong)] focus-visible:outline-2 focus-visible:outline-[var(--sd-cyan)] cursor-pointer group text-left"
           >
             {preview?.redacted ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
@@ -131,8 +156,8 @@ export function HomeView({
                 className="w-full h-full object-contain transition duration-300 group-hover:scale-[1.01]"
               />
             ) : (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-[#6c87a6]">
-                <Monitor className="w-10 h-10 mb-2 opacity-50" />
+              <div className="sd-skeleton absolute inset-0 flex flex-col items-center justify-center text-[var(--sd-text-muted)]">
+                <Monitor className="w-10 h-10 mb-2 opacity-50 sd-float" />
                 <div className="text-xs">Connecting live desktop capture...</div>
               </div>
             )}
@@ -147,8 +172,13 @@ export function HomeView({
                   OCR {state.engine.ocrLanguage}
                 </div>
               )}
+              {previewPaused && (
+                <div className="px-2.5 py-1 rounded-full bg-[var(--sd-amber-soft)] border border-[var(--sd-amber)]/40 text-[10px] font-medium text-[var(--sd-amber-text)]">
+                  Preview Paused
+                </div>
+              )}
             </div>
-          </div>
+          </button>
         </GlassCard>
 
         {/* Right Column: Mode & System Status */}

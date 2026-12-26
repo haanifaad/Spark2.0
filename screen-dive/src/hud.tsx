@@ -36,7 +36,7 @@ function HudApp() {
       else if (ev.type === 'error' && ev.text) setFeedback(`Voice: ${ev.text.slice(0, 60)}`);
     });
     const offLive = window.screenDive.onLiveEvent((ev) => {
-      if (ev.text) setFeedback(ev.text.slice(0, 90));
+      if ((ev.kind === 'reply' || ev.kind === 'error') && ev.text) setFeedback(ev.text.slice(0, 90));
     });
     const onFocus = () => inputRef.current?.focus();
     window.addEventListener('focus', onFocus);

@@ -12,6 +12,7 @@ const DRAWER_TOOL_IDS = [
   "library",
   "providers",
   "remoteDesktop",
+  "screenDive",
   "members",
 ] as const;
 

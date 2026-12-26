@@ -205,6 +205,7 @@ interface HostServiceOptions {
   focusUse?: ForwardedApiOptions["focusUse"];
   agentCount?: ForwardedApiOptions["agentCount"];
   watchRelay?: ForwardedApiOptions["watchRelay"];
+  screenDive?: ForwardedApiOptions["screenDive"];
   pluginCatalogLoaded?: ForwardedApiOptions["pluginCatalogLoaded"];
   appVersion: string;
   store: TeamStore;
@@ -626,6 +627,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.focusUse === undefined ? {} : { focusUse: options.focusUse }),
       ...(options.agentCount === undefined ? {} : { agentCount: options.agentCount }),
       ...(options.watchRelay === undefined ? {} : { watchRelay: options.watchRelay }),
+      ...(options.screenDive === undefined ? {} : { screenDive: options.screenDive }),
       ...(options.pluginCatalogLoaded === undefined ? {} : { pluginCatalogLoaded: options.pluginCatalogLoaded }),
     });
     this.#runtime = ManagedRuntime.make(

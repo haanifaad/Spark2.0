@@ -650,6 +650,8 @@ import { routeClaudeUserSetup } from "./team-api/route-claude-user-setup";
 import { routeClientBrowser } from "./team-api/route-client-browser";
 import { routeClientComputer } from "./team-api/route-client-computer";
 import { routeComputerActivity } from "./team-api/route-computer-activity";
+import { routeScreenDive } from "./team-api/route-screen-dive";
+import { SCREEN_DIVE_CAPABILITY } from "@spark/contracts/team-protocol/screen-dive-v1";
 import { routeConnectors } from "./team-api/route-connectors";
 import { routeContextCompact } from "./team-api/route-context-compact";
 import { routeContextCompactionSizes } from "./team-api/route-context-compaction-sizes";
@@ -2167,6 +2169,15 @@ export class TeamApiServer {
       if ((await routePushNotifications(context, this.#options.pushNotifications)) === "handled") return;
       if ((await routeWatchRelay(context, this.#options.watchRelay)) === "handled") return;
       if ((await routeComputerActivity(context, this.#options.pushNotifications)) === "handled") return;
+      if (
+        (await routeScreenDive(context, {
+          screenDive: this.#options.screenDive,
+          ...(this.#options.remoteControlAccess === undefined
+            ? {}
+            : { remoteControlAccess: this.#options.remoteControlAccess }),
+        })) === "handled"
+      )
+        return;
       if (
         (await routeFocusUse(context, this.#options.focusUse ? (id) => this.#recordFocusUse(id) : undefined)) ===
         "handled"
@@ -4357,6 +4368,7 @@ export class TeamApiServer {
         )
           return this.#options.notificationRules !== undefined;
         if (capability === WATCH_RELAY_TEAM_CAPABILITY) return this.#options.watchRelay?.available() === true;
+        if (capability === SCREEN_DIVE_CAPABILITY) return this.#options.screenDive?.() !== undefined;
         if (capability === PLUGIN_CATALOG_CAPABILITY) return this.#options.pluginCatalogLoaded?.() === true;
         return true;
       },

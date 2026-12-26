@@ -33,17 +33,16 @@ export class EngineClient extends EventEmitter {
   }
 
   public async start(): Promise<void> {
-    if (this.proc && !this.proc.killed) return;
+    if (this.proc && !this.proc.killed) {
+      if (this.readyPromise) return this.readyPromise;
+      return;
+    }
     if (!fs.existsSync(this.exePath)) {
       this.lastStatus = { running: false, status: 'missing_binary' };
       throw new Error(`Native engine missing at ${this.exePath}. Run npm run build:engine.`);
     }
 
     this.readyPromise = new Promise<void>((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        reject(new Error('Native engine did not report ready within 10s'));
-      }, 10000);
-
       const proc = spawn(this.exePath, [], {
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
@@ -52,6 +51,23 @@ export class EngineClient extends EventEmitter {
 
       const rl = readline.createInterface({ input: proc.stdout });
       let readyFired = false;
+      const timeout = setTimeout(() => {
+        if (!readyFired && this.proc === proc) {
+          this.proc = null;
+          this.readyPromise = null;
+          try {
+            rl.close();
+          } catch {
+            // ignore
+          }
+          try {
+            proc.kill();
+          } catch {
+            // ignore
+          }
+          reject(new Error('Native engine did not report ready within 10s'));
+        }
+      }, 10000);
 
       rl.on('line', (line) => {
         const trimmed = line.trim();
@@ -118,7 +134,15 @@ export class EngineClient extends EventEmitter {
       });
 
       proc.on('exit', (code) => {
-        this.proc = null;
+        try {
+          rl.close();
+        } catch {
+          // ignore
+        }
+        if (this.proc === proc) {
+          this.proc = null;
+          this.readyPromise = null;
+        }
         this.lastStatus = { running: false, status: `exited_${code ?? 'null'}` };
         for (const [, p] of this.pending) {
           clearTimeout(p.timer);
@@ -133,6 +157,20 @@ export class EngineClient extends EventEmitter {
       });
 
       proc.on('error', (err) => {
+        try {
+          rl.close();
+        } catch {
+          // ignore
+        }
+        if (this.proc === proc) {
+          this.proc = null;
+          this.readyPromise = null;
+        }
+        for (const [, p] of this.pending) {
+          clearTimeout(p.timer);
+          p.reject(new Error('Native engine failed'));
+        }
+        this.pending.clear();
         this.lastStatus = { running: false, status: 'error' };
         if (!readyFired) {
           clearTimeout(timeout);
@@ -187,12 +225,14 @@ export class EngineClient extends EventEmitter {
     }
     const p = this.proc;
     this.proc = null;
-    setTimeout(() => {
+    this.readyPromise = null;
+    const t = setTimeout(() => {
       try {
         if (!p.killed) p.kill();
       } catch {
         // ignore
       }
     }, 300);
+    t.unref();
   }
 }

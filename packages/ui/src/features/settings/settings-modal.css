@@ -972,7 +972,7 @@
   padding: var(--spark-space-2) var(--spark-space-3);
   border: none;
   background: transparent;
-  color: rgba(226, 232, 240, 0.78);
+  color: var(--spark-text-secondary);
   font-size: var(--spark-text-md);
   font-weight: var(--spark-weight-medium);
   cursor: pointer;
@@ -984,7 +984,7 @@
 
 .providers-section-tab:hover {
   color: var(--spark-text-primary);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--spark-hover);
 }
 
 .providers-section-tab[aria-selected="true"] {

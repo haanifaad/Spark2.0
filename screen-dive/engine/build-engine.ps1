@@ -6,14 +6,15 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $srcFile = Join-Path $scriptDir "ScreenDiveNative.cs"
 $outFile = Join-Path $scriptDir "screendive-native.exe"
 
-$csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$windir = if ($env:WINDIR) { $env:WINDIR } else { "C:\Windows" }
+$fx = Join-Path $windir "Microsoft.NET\Framework64\v4.0.30319"
+$csc = Join-Path $fx "csc.exe"
 if (-not (Test-Path $csc)) {
     throw "csc.exe not found at $csc"
 }
 
-$fx = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
 $wpf = Join-Path $fx "WPF"
-$winmdDir = "C:\Windows\System32\WinMetadata"
+$winmdDir = Join-Path $windir "System32\WinMetadata"
 $speechDll = Join-Path $wpf "System.Speech.dll"
 
 # Collect WinRT metadata references if available (for offline Windows.Media.Ocr)
@@ -72,15 +73,13 @@ foreach ($r in $refs) {
     }
 }
 
-# System.Runtime facade if present (needed by WinRT Task / AsTask bridge on .NET 4.x)
-$facades = Join-Path $fx "System.Runtime.dll"
-if (Test-Path $facades) { $argsList += "/reference:$facades" }
-$facadeTask = Join-Path $fx "System.Threading.Tasks.dll"
-if (Test-Path $facadeTask) { $argsList += "/reference:$facadeTask" }
-$facadeIo = Join-Path $fx "System.IO.dll"
-if (Test-Path $facadeIo) { $argsList += "/reference:$facadeIo" }
-$facadeInterop = Join-Path $fx "System.Runtime.InteropServices.WindowsRuntime.dll"
-if (Test-Path $facadeInterop) { $argsList += "/reference:$facadeInterop" }
+# System.Runtime facades (live under Facades\ on .NET 4.x; needed by WinRT Task / AsTask bridge)
+$facadesDir = Join-Path $fx "Facades"
+foreach ($name in @("System.Runtime.dll", "System.Threading.Tasks.dll", "System.IO.dll", "System.Runtime.InteropServices.WindowsRuntime.dll")) {
+    $candidate = Join-Path $facadesDir $name
+    if (-not (Test-Path $candidate)) { $candidate = Join-Path $fx $name }
+    if (Test-Path $candidate) { $argsList += "/reference:$candidate" }
+}
 
 $argsList += $srcFile
 

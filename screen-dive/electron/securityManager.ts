@@ -139,8 +139,8 @@ export class SecurityManager {
     const proc = (win.processName || '').toLowerCase();
     const title = (win.title || '').toLowerCase();
 
-    // Never block Screen Dive's own window as sensitive
-    if (title.startsWith('screen dive') || proc === 'electron' && title.includes('screen dive')) {
+    // Never block Screen Dive's own window as sensitive (strictly by PID, never spoofable title)
+    if (win.pid === process.pid) {
       return { sensitive: false };
     }
 
@@ -222,8 +222,18 @@ export class SecurityManager {
     return { risky: false };
   }
 
-  public canCallCloudAi(provider: string): PolicyCheckResult {
-    if (this.permissions.localProcessingOnly && provider !== 'ollama' && provider !== 'custom') {
+  public canCallCloudAi(provider: string, baseUrl?: string): PolicyCheckResult {
+    if (this.permissions.localProcessingOnly && provider !== 'ollama') {
+      if (provider === 'custom' && baseUrl) {
+        try {
+          const host = new URL(baseUrl).hostname.toLowerCase();
+          if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+            return { allowed: true };
+          }
+        } catch {
+          // treat invalid URL as non-local
+        }
+      }
       const reason = `Local processing mode is enabled. Cloud AI provider '${provider}' is blocked.`;
       this.audit('block', 'privacy', reason);
       return { allowed: false, reason };

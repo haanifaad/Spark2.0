@@ -115,6 +115,8 @@ export class ContinuousVoiceController {
   private speechSamples = 0;
   private voicedFrames = 0;
   private lastLevelSentAt = 0;
+  private sessionId = 0;
+  private opening = false;
 
   public async start(engineMode: ContinuousVoiceEngineMode, silenceMs = 600): Promise<void> {
     this.engineMode = engineMode;
@@ -122,22 +124,31 @@ export class ContinuousVoiceController {
     this.wantRunning = true;
 
     if (this.running) {
-      if (this.ctx && this.ctx.state !== 'running') {
+      if (this.ctx && this.ctx.state === 'suspended') {
         await this.ctx.resume().catch(() => {});
       }
       return;
     }
+    if (this.opening) return;
 
-    await this.openStream();
+    const gen = ++this.sessionId;
+    this.opening = true;
+    try {
+      await this.openStream(gen);
+    } finally {
+      if (gen === this.sessionId) this.opening = false;
+    }
+    if (!this.wantRunning || gen !== this.sessionId) return;
+
     if (this.watchdog === null) {
       this.watchdog = window.setInterval(() => {
-        if (!this.wantRunning || this.reconnecting) return;
+        if (!this.wantRunning || this.reconnecting || this.opening) return;
         const track = this.stream?.getAudioTracks()[0];
         if (!this.stream || !track || track.readyState === 'ended') {
           void this.reconnect();
           return;
         }
-        if (this.ctx && this.ctx.state !== 'running') {
+        if (this.ctx && this.ctx.state === 'suspended') {
           void this.ctx.resume().catch(() => {});
         }
       }, 1000);
@@ -147,9 +158,10 @@ export class ContinuousVoiceController {
   private async reconnect(): Promise<void> {
     if (!this.wantRunning || this.reconnecting) return;
     this.reconnecting = true;
+    const gen = ++this.sessionId;
     try {
       this.teardownAudioGraph();
-      await this.openStream();
+      await this.openStream(gen);
     } catch {
       // watchdog will retry automatically on next tick
     } finally {
@@ -157,8 +169,7 @@ export class ContinuousVoiceController {
     }
   }
 
-  private async openStream(): Promise<void> {
-
+  private async openStream(gen: number): Promise<void> {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -172,6 +183,10 @@ export class ContinuousVoiceController {
     } catch {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     }
+    if (!this.wantRunning || gen !== this.sessionId) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
 
     const track = stream.getAudioTracks()[0];
     if (track) {
@@ -179,24 +194,37 @@ export class ContinuousVoiceController {
         window.screenDive.voiceReportLevel({ speaking: false, level: 0, osMuted: true });
       }
       track.addEventListener('mute', () => {
-        window.screenDive.voiceReportLevel({ speaking: false, level: 0, osMuted: true });
+        if (this.stream === stream) window.screenDive.voiceReportLevel({ speaking: false, level: 0, osMuted: true });
       });
       track.addEventListener('unmute', () => {
-        window.screenDive.voiceReportLevel({ speaking: false, level: 0, osMuted: false });
+        if (this.stream === stream) window.screenDive.voiceReportLevel({ speaking: false, level: 0, osMuted: false });
       });
       track.addEventListener('ended', () => {
-        if (this.wantRunning) void this.reconnect();
+        if (this.wantRunning && this.stream === stream) void this.reconnect();
       });
     }
 
     const ctx = new AudioContext();
-    ctx.onstatechange = () => {
-      if (this.wantRunning && ctx.state !== 'running') {
-        void ctx.resume().catch(() => {});
+    try {
+      ctx.onstatechange = () => {
+        if (this.wantRunning && this.ctx === ctx && ctx.state === 'suspended') {
+          void ctx.resume().catch(() => {});
+        }
+      };
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
       }
-    };
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
+      if (!this.wantRunning || gen !== this.sessionId) {
+        ctx.onstatechange = null;
+        stream.getTracks().forEach((t) => t.stop());
+        void ctx.close().catch(() => {});
+        return;
+      }
+    } catch (err) {
+      ctx.onstatechange = null;
+      stream.getTracks().forEach((t) => t.stop());
+      void ctx.close().catch(() => {});
+      throw err;
     }
     const source = ctx.createMediaStreamSource(stream);
     const hp = ctx.createBiquadFilter();
@@ -333,6 +361,8 @@ export class ContinuousVoiceController {
 
   public stop(): void {
     this.wantRunning = false;
+    this.sessionId++;
+    this.opening = false;
     if (this.watchdog !== null) {
       window.clearInterval(this.watchdog);
       this.watchdog = null;
@@ -351,8 +381,11 @@ export class ContinuousVoiceController {
       this.muteGain?.disconnect();
       this.source?.disconnect();
       this.stream?.getTracks().forEach((t) => t.stop());
-      if (this.ctx && this.ctx.state !== 'closed') {
-        void this.ctx.close();
+      if (this.ctx) {
+        this.ctx.onstatechange = null;
+        if (this.ctx.state !== 'closed') {
+          void this.ctx.close().catch(() => {});
+        }
       }
     } catch {
       // ignore teardown errors

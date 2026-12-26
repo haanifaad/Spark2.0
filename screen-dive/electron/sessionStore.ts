@@ -127,18 +127,32 @@ export class SessionStore {
         if (mergedProviders.gemini && deprecatedGemini.has(mergedProviders.gemini.model)) {
           mergedProviders.gemini.model = 'gemini-3.5-flash-lite';
         }
-        const loadedAi = { ...defaults.ai, ...(raw.ai || {}) };
+        const loadedProvider = (raw.ai?.provider && mergedProviders[raw.ai.provider])
+          ? raw.ai.provider
+          : defaults.ai.provider;
+        const loadedAi = {
+          ...defaults.ai,
+          ...mergedProviders[loadedProvider],
+          ...(raw.ai || {}),
+          provider: loadedProvider,
+        };
         if (loadedAi.provider === 'gemini' && deprecatedGemini.has(loadedAi.model)) {
           loadedAi.model = 'gemini-3.5-flash-lite';
         }
+        mergedProviders[loadedProvider] = {
+          model: loadedAi.model,
+          baseUrl: loadedAi.baseUrl,
+          apiKey: loadedAi.apiKey,
+          supportsVision: loadedAi.supportsVision,
+          temperature: loadedAi.temperature,
+        };
         const perms = {
           ...defaults.permissions,
           ...(raw.permissions || {}),
           sparkBridgeEnabled: false as const,
         };
         if (!raw.permissions?.confirmMode) {
-          perms.confirmMode = 'matters';
-          perms.requireActionConfirmation = false;
+          perms.confirmMode = raw.permissions?.requireActionConfirmation ? 'all' : 'matters';
         }
         return {
           ...defaults,
@@ -159,14 +173,16 @@ export class SessionStore {
       ...settings,
       permissions: { ...settings.permissions, sparkBridgeEnabled: false },
     };
-    fs.writeFileSync(this.settingsPath, JSON.stringify(sanitized, null, 2), 'utf8');
+    const tmpPath = `${this.settingsPath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(sanitized, null, 2), 'utf8');
+    fs.renameSync(tmpPath, this.settingsPath);
   }
 
   public listWorkflows(): WorkflowDefinition[] {
     try {
       if (fs.existsSync(this.workflowsPath)) {
         const arr = JSON.parse(fs.readFileSync(this.workflowsPath, 'utf8')) as WorkflowDefinition[];
-        if (Array.isArray(arr) && arr.length > 0) return arr;
+        if (Array.isArray(arr)) return arr;
       }
     } catch {
       // fall back to seeds
@@ -182,7 +198,7 @@ export class SessionStore {
 
   public saveSession(session: SessionRecord): void {
     if (session.privateSession) return; // Zero disk persistence in Private Session Mode
-    const file = path.join(this.sessionsDir, `${session.id}.json`);
+    const file = path.join(this.sessionsDir, `${path.basename(session.id)}.json`);
     const slim: SessionRecord = {
       ...session,
       screenshots: session.screenshots.map((s) => ({ ...s, dataUrl: undefined })),
@@ -214,11 +230,17 @@ export class SessionStore {
     try {
       const s = JSON.parse(fs.readFileSync(file, 'utf8')) as SessionRecord;
       // Rehydrate small screenshot dataUrls if present on disk
-      s.screenshots = s.screenshots.map((shot) => {
+      const allowedRoot = path.resolve(this.screenshotsDir) + path.sep;
+      const screenshots = Array.isArray(s.screenshots) ? s.screenshots : [];
+      s.screenshots = screenshots.map((shot) => {
         if (shot.path && fs.existsSync(shot.path)) {
+          const resolved = path.resolve(shot.path);
+          if (!resolved.startsWith(allowedRoot)) {
+            return { ...shot, path: '', dataUrl: undefined };
+          }
           try {
-            const buf = fs.readFileSync(shot.path);
-            const ext = path.extname(shot.path).toLowerCase() === '.png' ? 'image/png' : 'image/jpeg';
+            const buf = fs.readFileSync(resolved);
+            const ext = path.extname(resolved).toLowerCase() === '.png' ? 'image/png' : 'image/jpeg';
             return { ...shot, dataUrl: `data:${ext};base64,${buf.toString('base64')}` };
           } catch {
             return shot;
@@ -226,6 +248,9 @@ export class SessionStore {
         }
         return shot;
       });
+      s.events = Array.isArray(s.events) ? s.events : [];
+      s.bookmarks = Array.isArray(s.bookmarks) ? s.bookmarks : [];
+      s.tags = Array.isArray(s.tags) ? s.tags : [];
       return s;
     } catch {
       return null;
@@ -274,9 +299,16 @@ export class SessionStore {
     };
   }
 
-  public saveRecordingFile(buffer: Buffer, mimeType: string): { path: string; filename: string; byteSize: number } {
+  public saveRecordingFile(
+    buffer: Buffer,
+    mimeType: string,
+    privateMode = false
+  ): { path: string; filename: string; byteSize: number } {
     const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
     const filename = `screendive_${Date.now()}.${ext}`;
+    if (privateMode) {
+      return { path: '', filename, byteSize: buffer.length };
+    }
     const fullPath = path.join(this.recordingsDir, filename);
     fs.writeFileSync(fullPath, buffer);
     return { path: fullPath, filename, byteSize: buffer.length };

@@ -300,6 +300,8 @@ export class InstantCommandEngine {
 
     const runRoutineMatch = cleaned.match(/^(?:run|replay)\s+(?:the\s+)?routine\s+(.+)$/i);
     if (runRoutineMatch && host.runRoutineByName) {
+      const chk = host.security.canControlInput(mode, fg, `instant:${low}`);
+      if (!chk.allowed) return fail('input_blocked', chk.reason || 'Switch to Control or Automate mode.');
       const q = runRoutineMatch[1].replace(/^["']|["']$/g, '').trim();
       const res = await host.runRoutineByName(q);
       if (!res.found) return fail('run_routine', `No saved routine matching "${q}".`);
@@ -340,6 +342,8 @@ export class InstantCommandEngine {
     // 5. Open standard folders or installed applications
     const openMatch = cleaned.match(/^open\s+(?:up\s+)?(?:the\s+)?(.+?)(?:\s+(?:app|application|browser|window|program|folder))?$/i);
     if (openMatch) {
+      const chk = host.security.canControlInput(mode, fg, `instant:${low}`);
+      if (!chk.allowed) return fail('input_blocked', chk.reason || 'Switch to Control or Automate mode.');
       const target = openMatch[1].trim().replace(/^["']|["']$/g, '');
       const tLow = target.toLowerCase();
       const home = os.homedir();
@@ -494,6 +498,18 @@ export class InstantCommandEngine {
       const val = typeMatch[1];
       await host.engine.call('key_type', { text: val });
       return finish('type', `Typed ${val.length} characters.`);
+    }
+
+    // 8. Check semantic button click before generic "press <chord>" so "press the button Submit" doesn't send bogus hotkeys
+    if (host.executeSemantic) {
+      const btnEarly = cleaned.match(/^(?:click|press)\s+(?:the\s+)?(?:button|tab|link|icon)\s+(.+)$/i);
+      if (btnEarly && !/\band\b|\bthen\b/i.test(low)) {
+        const blk = requireInput();
+        if (blk) return blk;
+        const targetBtn = btnEarly[1].replace(/^["']|["']$/g, '').trim();
+        const r = await host.executeSemantic('click_element', { name: targetBtn }, `Click ${targetBtn}`);
+        return r.ok ? finish('click_element', r.detail || `Clicked ${targetBtn}.`) : fail('click_element', r.error || `Could not find "${targetBtn}".`);
+      }
     }
 
     const pressMatch = cleaned.match(/^press\s+([a-z0-9+_ -]+)$/i);

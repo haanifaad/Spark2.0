@@ -100,6 +100,7 @@ const WORKSPACE_PAGES = new Set([
   "server-dashboard",
   "server-marketplace/index",
   "remote-desktop/[serverId]",
+  "screen-dive/[serverId]",
   "browser/[agentId]",
 ]);
 
@@ -496,6 +497,16 @@ function AuthenticatedStack() {
         <Stack.Screen name="browser-tabs/[agentId]" options={formSheet([0.6])} />
         <Stack.Screen
           name="remote-desktop/[serverId]"
+          options={{
+            animation: columnAnimation,
+            contentStyle: { backgroundColor: background },
+            fullScreenGestureEnabled: false,
+            gestureEnabled: true,
+            ...nativeBarOptions,
+          }}
+        />
+        <Stack.Screen
+          name="screen-dive/[serverId]"
           options={{
             animation: columnAnimation,
             contentStyle: { backgroundColor: background },

@@ -89,7 +89,18 @@
   },
   "overrides": [
     {
-      "includes": ["src/renderer/src/styles/app-shell.css", "src/renderer/src/features/conversation/conversation.css"],
+      "includes": [
+        "src/renderer/src/styles/app-frame.css",
+        "src/renderer/src/styles/global-search.css",
+        "src/renderer/src/styles/server-rail.css",
+        "src/renderer/src/styles/panel-resizers.css",
+        "src/renderer/src/styles/sidebar-shell.css",
+        "src/renderer/src/styles/sidebar-agents.css",
+        "src/renderer/src/styles/account-usage-popover.css",
+        "src/renderer/src/styles/sidebar-compact.css",
+        "src/renderer/src/styles/app-shell-theme.css",
+        "src/renderer/src/features/conversation/conversation.css"
+      ],
       "linter": {
         "rules": {
           "style": {

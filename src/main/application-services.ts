@@ -4416,9 +4416,11 @@ export async function createApplicationServices({
   let liveActivityOverSocket: (push: LiveActivityRelayPush) => Effect.Effect<HostLiveActivityResult | null> = () =>
     Effect.succeed(null);
   const geminiLive = geminiLiveHost(service, geminiLiveKeys);
+  let screenDiveRef: ScreenDiveService | undefined;
   const host = new HostService({
     defaultServerDeleted,
     watchRelay,
+    screenDive: () => screenDiveRef,
     pluginCatalogLoaded: () => pluginCatalog.loaded(),
     onMemberUse: (memberId, client) => {
       accountActivity.memberUsed(memberId);
@@ -5558,6 +5560,7 @@ export async function createApplicationServices({
       sendToRenderer(windows.getMainWindow(), IPC_ENDPOINTS.screenDive.event, event);
     },
   });
+  screenDiveRef = screenDive;
   teardown.push(TEARDOWN_ORDER.screenDive, "Screen Dive", () => screenDive.stop());
   const backup = new BackupDesktopService({
     workspaceData,

@@ -49,26 +49,46 @@ export function AnnotationEditor({
   const [dims, setDims] = useState({ w: 1280, h: 720 });
 
   useEffect(() => {
+    let cancelled = false;
     const img = new Image();
     img.onload = () => {
+      if (cancelled) return;
       imgRef.current = img;
       setDims({ w: img.width, h: img.height });
       redraw(img, actions, null);
     };
     img.src = imageUrl;
+    return () => {
+      cancelled = true;
+      img.onload = null;
+    };
   }, [imageUrl]);
 
   useEffect(() => {
     if (imgRef.current) redraw(imgRef.current, actions, drawing);
   }, [actions, drawing]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const redraw = (img: HTMLImageElement, list: DrawAction[], live: DrawAction | null) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    canvas.width = img.width;
-    canvas.height = img.height;
+    if (canvas.width !== img.width || canvas.height !== img.height) {
+      canvas.width = img.width;
+      canvas.height = img.height;
+    }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0);
 
     const drawOne = (a: DrawAction) => {
@@ -138,6 +158,7 @@ export function AnnotationEditor({
   const getCoords = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
     return {
       x: ((e.clientX - rect.left) / rect.width) * canvas.width,
       y: ((e.clientY - rect.top) / rect.height) * canvas.height,
@@ -147,10 +168,8 @@ export function AnnotationEditor({
   const onDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pt = getCoords(e);
     if (tool === 'text') {
-      const txt = window.prompt('Enter callout text:');
-      if (txt) {
-        setActions((prev) => [...prev, { tool: 'text', color, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y, text: txt }]);
-      }
+      const txt = label.trim() || 'Note';
+      setActions((prev) => [...prev, { tool: 'text', color, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y, text: txt }]);
       return;
     }
     setDrawing({
@@ -238,6 +257,8 @@ export function AnnotationEditor({
             {COLORS.map((c) => (
               <button
                 key={c}
+                type="button"
+                aria-label={`Select color ${c}`}
                 onClick={() => setColor(c)}
                 className={`w-5 h-5 rounded-full border-2 cursor-pointer transition ${
                   color === c ? 'border-white scale-110' : 'border-transparent'
@@ -258,7 +279,7 @@ export function AnnotationEditor({
           <Btn variant="primary" size="sm" onClick={handleSave}>
             <Save className="w-3.5 h-3.5" /> Save to Session
           </Btn>
-          <Btn variant="ghost" size="sm" onClick={onClose}>
+          <Btn variant="ghost" size="sm" onClick={onClose} title="Close editor (Esc)">
             <X className="w-4 h-4" />
           </Btn>
         </div>

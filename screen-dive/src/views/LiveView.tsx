@@ -137,7 +137,7 @@ export function LiveView({
   };
 
   const projectToOverlay = async () => {
-    if (ocr && ocr.lines.length > 0) {
+    if (ocr && Array.isArray(ocr.lines) && ocr.lines.length > 0) {
       await window.screenDive.pushOverlayAnnotations(
         ocr.lines.slice(0, 14).map((l, i) => ({
           id: `ocr_${i}_${Date.now()}`,

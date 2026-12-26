@@ -194,7 +194,7 @@ export function InspectorView({ state }: { state: AppSnapshotState | null }) {
             {pixel && (
               <div className="flex items-center gap-4">
                 <div className="grid grid-cols-11 gap-px p-1 rounded-xl bg-[#040a14] border border-[#2ce6f5]/30">
-                  {pixel.patch.flatMap((row, r) =>
+                  {(pixel.patch || []).flatMap((row, r) =>
                     row.map((hex, c) => (
                       <div
                         key={`${r}-${c}`}

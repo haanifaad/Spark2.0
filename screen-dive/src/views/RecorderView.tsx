@@ -34,73 +34,106 @@ export function RecorderView({
   const frameLoopRef = useRef<number | null>(null);
   const activeRef = useRef(false);
 
+  const streamRef = useRef<MediaStream | null>(null);
+
   useEffect(() => {
     return () => {
       activeRef.current = false;
       if (timerRef.current) clearInterval(timerRef.current);
       if (frameLoopRef.current) clearTimeout(frameLoopRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (lastVideoUrl) URL.revokeObjectURL(lastVideoUrl);
+    };
+  }, [lastVideoUrl]);
+
   const startRecording = async () => {
     setNote('');
-    const canvas = document.createElement('canvas');
-    canvas.width = 1280;
-    canvas.height = 720;
-    canvasRef.current = canvas;
-    const ctx = canvas.getContext('2d')!;
-    const stream = canvas.captureStream(5);
-    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
-    const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1800000 });
-    chunksRef.current = [];
-    mr.ondataavailable = (ev) => {
-      if (ev.data.size > 0) chunksRef.current.push(ev.data);
-    };
-    mr.onstop = async () => {
-      const blob = new Blob(chunksRef.current, { type: mime });
-      setLastVideoUrl(URL.createObjectURL(blob));
-      const arr = await blob.arrayBuffer();
-      const saved = await window.screenDive.saveRecordingBlob(arr, mime);
-      setLastVideoPath(saved.path);
-      setNote(`Saved recording: ${saved.filename} (${Math.round(saved.byteSize / 1024)} KB)`);
-    };
-    mr.start(500);
-    mediaRecorderRef.current = mr;
-    activeRef.current = true;
-    setRecording(true);
-    setElapsed(0);
-
-    timerRef.current = window.setInterval(() => setElapsed((e) => e + 1), 1000);
-
-    const captureLoop = async () => {
-      if (!activeRef.current) return;
-      try {
-        const cap = await window.screenDive.captureScreen({
-          monitorIndex: state?.activeMonitorIndex ?? 0,
-          maxWidth: 1280,
-          format: 'jpeg',
-          quality: 74,
-        });
-        if (!cap.redacted && cap.dataUrl) {
-          const img = new Image();
-          await new Promise<void>((res) => {
-            img.onload = () => res();
-            img.onerror = () => res();
-            img.src = cap.dataUrl;
-          });
-          ctx.fillStyle = '#040a14';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
-          const dw = img.width * scale;
-          const dh = img.height * scale;
-          ctx.drawImage(img, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280;
+      canvas.height = 720;
+      canvasRef.current = canvas;
+      const ctx = canvas.getContext('2d')!;
+      const stream = canvas.captureStream(5);
+      streamRef.current = stream;
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+      const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1800000 });
+      chunksRef.current = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      mr.onstop = async () => {
+        try {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(chunksRef.current, { type: mime });
+          setLastVideoUrl(URL.createObjectURL(blob));
+          const arr = await blob.arrayBuffer();
+          const saved = await window.screenDive.saveRecordingBlob(arr, mime);
+          setLastVideoPath(saved.path);
+          setNote(
+            saved.path
+              ? `Saved recording: ${saved.filename} (${Math.round(saved.byteSize / 1024)} KB)`
+              : `Private session: recording not written to disk (${Math.round(saved.byteSize / 1024)} KB)`
+          );
+        } catch (err) {
+          setNote(`Recording save failed: ${err instanceof Error ? err.message : String(err)}`);
         }
-      } catch {
-        // skip
-      }
-      if (activeRef.current) frameLoopRef.current = window.setTimeout(captureLoop, 200);
-    };
-    void captureLoop();
+      };
+      mr.start(500);
+      mediaRecorderRef.current = mr;
+      activeRef.current = true;
+      setRecording(true);
+      setElapsed(0);
+
+      timerRef.current = window.setInterval(() => setElapsed((e) => e + 1), 1000);
+
+      const captureLoop = async () => {
+        if (!activeRef.current) return;
+        try {
+          const cap = await window.screenDive.captureScreen({
+            monitorIndex: state?.activeMonitorIndex ?? 0,
+            maxWidth: 1280,
+            format: 'jpeg',
+            quality: 74,
+          });
+          if (!cap.redacted && cap.dataUrl) {
+            const img = new Image();
+            await new Promise<void>((res) => {
+              img.onload = () => res();
+              img.onerror = () => res();
+              img.src = cap.dataUrl;
+            });
+            if (img.width > 0 && img.height > 0) {
+              ctx.fillStyle = '#040a14';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
+              const dw = img.width * scale;
+              const dh = img.height * scale;
+              ctx.drawImage(img, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+            }
+          }
+        } catch {
+          // skip
+        }
+        if (activeRef.current) frameLoopRef.current = window.setTimeout(captureLoop, 200);
+      };
+      void captureLoop();
+    } catch (err) {
+      setNote(`Could not start recording: ${err instanceof Error ? err.message : String(err)}`);
+      setRecording(false);
+    }
   };
 
   const stopRecording = () => {

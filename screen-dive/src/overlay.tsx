@@ -48,7 +48,7 @@ function OverlayApp() {
         <div
           className="fixed inset-0 pointer-events-none transition-colors duration-300"
           style={{
-            boxShadow: `inset 0 0 0 2px ${borderCol}aa, inset 0 0 28px ${borderCol}33`,
+            boxShadow: `inset 0 0 0 2px ${hexToRgba(borderCol, 0.67, borderCol)}, inset 0 0 28px ${hexToRgba(borderCol, 0.2, borderCol)}`,
           }}
         />
       )}
@@ -59,8 +59,8 @@ function OverlayApp() {
           className="fixed bottom-6 left-6 max-w-[380px] rounded-full px-3.5 py-2 flex items-center gap-2.5 shadow-2xl pointer-events-none"
           style={{
             background: panelBg,
-            border: `1px solid ${state.voice.speaking ? '#60f2b0' : borderCol}cc`,
-            boxShadow: `0 10px 28px rgba(0,0,0,0.65), 0 0 20px ${(state.voice.speaking ? '#60f2b0' : borderCol)}33`,
+            border: `1px solid ${hexToRgba(state.voice.speaking ? '#60f2b0' : borderCol, 0.8, state.voice.speaking ? '#60f2b0' : borderCol)}`,
+            boxShadow: `0 10px 28px rgba(0,0,0,0.65), 0 0 20px ${hexToRgba(state.voice.speaking ? '#60f2b0' : borderCol, 0.2, state.voice.speaking ? '#60f2b0' : borderCol)}`,
           }}
         >
           <div className="flex items-end gap-[2.5px] h-4 shrink-0">
@@ -94,12 +94,28 @@ function OverlayApp() {
       {/* Annotations SVG Layer (lines, arrows, freehand paths) */}
       <svg className="fixed inset-0 w-full h-full pointer-events-none">
         <defs>
-          <marker id="sd-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
-            <path d="M0,0 L0,6 L9,3 z" fill={borderCol} />
-          </marker>
+          {Array.from(
+            new Set(visibleAnnotations.filter((an) => an.kind === 'arrow').map((an) => an.color || borderCol))
+          ).map((c, idx) => (
+            <marker
+              key={c}
+              id={`sd-arrow-${idx}`}
+              markerWidth="10"
+              markerHeight="10"
+              refX="8"
+              refY="3"
+              orient="auto"
+            >
+              <path d="M0,0 L0,6 L9,3 z" fill={c} />
+            </marker>
+          ))}
         </defs>
         {visibleAnnotations.map((an) => {
           const col = an.color || borderCol;
+          const arrowColors = Array.from(
+            new Set(visibleAnnotations.filter((a) => a.kind === 'arrow').map((a) => a.color || borderCol))
+          );
+          const arrowMarkerId = `sd-arrow-${Math.max(0, arrowColors.indexOf(col))}`;
           if ((an.kind === 'arrow' || an.kind === 'line') && an.toX !== undefined && an.toY !== undefined) {
             const p1 = toLocal(an.x, an.y);
             const p2 = toLocal(an.toX, an.toY);
@@ -113,7 +129,7 @@ function OverlayApp() {
                 stroke={col}
                 strokeWidth={3}
                 strokeLinecap="round"
-                markerEnd={an.kind === 'arrow' ? 'url(#sd-arrow)' : undefined}
+                markerEnd={an.kind === 'arrow' ? `url(#${arrowMarkerId})` : undefined}
                 style={{ filter: `drop-shadow(0 0 8px ${col})` }}
               />
             );

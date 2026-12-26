@@ -114,7 +114,7 @@ const api: ScreenDiveApi = {
   saveScreenshot: (label, dataUrl, width, height, monitorIndex) =>
     ipcRenderer.invoke('recorder:saveScreenshot', { label, dataUrl, width, height, monitorIndex }),
   saveRecordingBlob: (arrayBuffer, mimeType) =>
-    ipcRenderer.invoke('recorder:saveRecordingBlob', { buffer: Buffer.from(arrayBuffer), mimeType }),
+    ipcRenderer.invoke('recorder:saveRecordingBlob', { buffer: new Uint8Array(arrayBuffer), mimeType }),
   addBookmark: (label, note, offsetSec) => ipcRenderer.invoke('recorder:addBookmark', { label, note, offsetSec }),
   generateSessionSummary: (sessionId) => ipcRenderer.invoke('recorder:generateSummary', sessionId),
 

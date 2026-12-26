@@ -257,6 +257,7 @@ import {
 import { ROUTINE_RECOVERY_CAPABILITY } from "@spark/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@spark/contracts/team-protocol/routine-results-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@spark/contracts/team-protocol/routines-once-v1";
+import { SCREEN_DIVE_CAPABILITY } from "@spark/contracts/team-protocol/screen-dive-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@spark/contracts/team-protocol/server-audit-v1";
 import { SHARED_TABLES_CAPABILITY } from "@spark/contracts/team-protocol/shared-tables-v1";
 import {
@@ -967,6 +968,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canUseCustomWidgets: (serverId) => has(serverId, CUSTOM_WIDGETS_CAPABILITY),
     canLoadRoutineCalendar: (serverId) => has(serverId, ROUTINE_CALENDAR_CAPABILITY),
     canControlComputer: (serverId) => has(serverId, REMOTE_DESKTOP_CAPABILITY),
+    canControlScreenDive: (serverId) => has(serverId, SCREEN_DIVE_CAPABILITY),
     canSetAgentNotificationLevel: (serverId) => has(serverId, AGENT_NOTIFICATION_LEVELS_CAPABILITY),
     canSetNotificationRules: (serverId) => has(serverId, NOTIFICATION_RULES_CAPABILITY),
     canSetOnlyMyAgents: (serverId) => has(serverId, NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY),

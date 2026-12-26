@@ -8,7 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { AiProviderId, AppSettings, AppSnapshotState } from '../types/screendive';
-import { Btn, GlassCard, Pill, SectionHeader, Toggle } from '../components/ui';
+import { Btn, GlassCard, Pill, SectionHeader, SelectMenu, Toggle } from '../components/ui';
 
 const PROVIDERS: Array<{ id: AiProviderId; label: string; local?: boolean }> = [
   { id: 'ollama', label: 'Ollama (Local)', local: true },
@@ -27,39 +27,56 @@ export function SettingsView({ state }: { state: AppSnapshotState | null }) {
   const [loadingModels, setLoadingModels] = useState(false);
   const [modelFetchError, setModelFetchError] = useState('');
   const [clipboardText, setClipboardText] = useState('');
+  const [blockedAppsText, setBlockedAppsText] = useState(state?.settings?.permissions?.blockedApps?.join(', ') ?? '');
   const [savedNotice, setSavedNotice] = useState('');
 
   useEffect(() => {
-    window.screenDive.getSettings().then(setSettings).catch(() => {});
+    window.screenDive
+      .getSettings()
+      .then((s) => {
+        setSettings(s);
+        setBlockedAppsText((s.permissions.blockedApps || []).join(', '));
+      })
+      .catch(() => {});
     window.screenDive.listOllamaModels().then(setOllamaInfo).catch(() => {});
   }, []);
 
   if (!settings) return null;
 
   const fetchLiveModels = async () => {
+    const requestedProvider = settings.ai.provider;
     setLoadingModels(true);
     setModelFetchError('');
     try {
-      const res = await window.screenDive.listProviderModels(settings.ai.provider, settings.ai.baseUrl, settings.ai.apiKey);
+      const res = await window.screenDive.listProviderModels(requestedProvider, settings.ai.baseUrl, settings.ai.apiKey);
+      if (settings.ai.provider !== requestedProvider) return;
       if (res.ok) {
         setProviderModels(res.models);
       } else {
         setModelFetchError(res.error || 'Could not fetch models');
       }
+    } catch (err) {
+      setModelFetchError(err instanceof Error ? err.message : 'Could not fetch models');
     } finally {
       setLoadingModels(false);
     }
   };
 
   const save = async (next: AppSettings) => {
-    const saved = await window.screenDive.updateSettings(next);
-    setSettings(saved);
-    setSavedNotice('Settings saved locally.');
-    setTimeout(() => setSavedNotice(''), 2000);
+    try {
+      const saved = await window.screenDive.updateSettings(next);
+      setSettings(saved);
+      setSavedNotice('Settings saved locally.');
+      setTimeout(() => setSavedNotice(''), 2000);
+    } catch (err) {
+      setModelFetchError(err instanceof Error ? err.message : 'Failed to save settings');
+    }
   };
 
   const setProvider = (id: AiProviderId) => {
     const pCfg = settings.providers[id];
+    setProviderModels([]);
+    setModelFetchError('');
     setSettings({
       ...settings,
       ai: { provider: id, ...pCfg },
@@ -436,21 +453,22 @@ export function SettingsView({ state }: { state: AppSnapshotState | null }) {
               &ldquo;Only when risky&rdquo; runs multi-step navigation &amp; clicks smoothly while pausing for delete, buy, send, or credentials.
             </div>
           </div>
-          <select
+          <SelectMenu
+            ariaLabel="Ask before acting mode"
+            size="md"
             value={settings.permissions.confirmMode || (settings.permissions.requireActionConfirmation ? 'all' : 'matters')}
-            onChange={(e) => {
-              const v = e.target.value as 'matters' | 'all' | 'never';
+            onChange={(v) => {
               setSettings({
                 ...settings,
                 permissions: { ...settings.permissions, confirmMode: v, requireActionConfirmation: v === 'all' },
               });
             }}
-            className="h-8 px-3 rounded-xl bg-[#050e1c] border border-[#2ce6f5]/30 text-xs text-white"
-          >
-            <option value="matters">Only when risky (Recommended)</option>
-            <option value="all">Every click &amp; keystroke</option>
-            <option value="never">Never (Full autonomy)</option>
-          </select>
+            options={[
+              { value: 'matters', label: 'Only when risky (Recommended)' },
+              { value: 'all', label: 'Every click & keystroke' },
+              { value: 'never', label: 'Never (Full autonomy)' },
+            ]}
+          />
         </div>
 
         <div className="divide-y divide-white/6 text-xs">
@@ -482,13 +500,15 @@ export function SettingsView({ state }: { state: AppSnapshotState | null }) {
           <label className="space-y-1">
             <span className="text-[#8ea7c4]">Blocked Apps (comma-separated process names)</span>
             <input
-              value={settings.permissions.blockedApps.join(', ')}
-              onChange={(e) =>
+              value={blockedAppsText}
+              onChange={(e) => {
+                const raw = e.currentTarget.value;
+                setBlockedAppsText(raw);
                 updatePerm(
                   'blockedApps',
-                  e.target.value.split(',').map((s) => s.trim()).filter(Boolean)
-                )
-              }
+                  raw.split(',').map((s) => s.trim()).filter(Boolean)
+                );
+              }}
               className="w-full h-9 px-3 rounded-xl bg-[#050e1c] border border-white/12 text-white font-mono"
             />
           </label>

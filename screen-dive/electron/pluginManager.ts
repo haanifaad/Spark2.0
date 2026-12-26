@@ -60,6 +60,9 @@ export class PluginManager {
       if (!fs.existsSync(manifestPath)) continue;
       try {
         const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as StoredManifest;
+        if (!m || typeof m.id !== 'string' || !m.id.trim() || typeof m.name !== 'string' || !m.name.trim()) {
+          continue;
+        }
         const enabled = this.enabledMap.has(m.id) ? Boolean(this.enabledMap.get(m.id)) : true;
         out.push({
           id: m.id,

@@ -22,7 +22,15 @@
 @import "./features/onboarding/onboarding.css";
 @import "@spark/ui/features/agents/first-agent-setup.css";
 @import "@spark/ui/features/agents/avatar-editor.css";
-@import "./styles/app-shell.css";
+@import "./styles/app-frame.css";
+@import "./styles/global-search.css";
+@import "./styles/server-rail.css";
+@import "./styles/panel-resizers.css";
+@import "./styles/sidebar-shell.css";
+@import "./styles/sidebar-agents.css";
+@import "./styles/account-usage-popover.css";
+@import "./styles/sidebar-compact.css";
+@import "./styles/app-shell-theme.css";
 @import "@xterm/xterm/css/xterm.css";
 @import "./features/terminal/terminal.css";
 @import "@spark/ui/features/sidebar/sidebar-working-badge.css";
@@ -96,6 +104,7 @@
 @import "@spark/ui/features/settings/profile.css";
 @import "./features/computer-use/computer-use.css";
 @import "./features/screen-ask/screen-ask.css";
+@import "./features/screen-dive/screen-dive.css";
 @import "./features/speech/selection-speech.css";
 @import "./features/servers/empty-workspace.css";
 @import "./features/servers/server-settings-modal.css";

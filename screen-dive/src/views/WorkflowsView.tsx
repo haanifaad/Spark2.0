@@ -57,10 +57,10 @@ export function WorkflowsView({ state }: { state: AppSnapshotState | null }) {
   const [running, setRunning] = useState(false);
   const [addType, setAddType] = useState<WorkflowStep['type']>('wait');
 
-  const load = async () => {
+  const load = async (forceResetSelection = false) => {
     const list = await window.screenDive.listWorkflows();
     setWorkflows(list);
-    if (!selectedId && list.length > 0) {
+    if ((forceResetSelection || !selectedId) && list.length > 0) {
       setSelectedId(list[0].id);
       setDraft(structuredClone(list[0]));
     }
@@ -110,7 +110,7 @@ export function WorkflowsView({ state }: { state: AppSnapshotState | null }) {
     await window.screenDive.deleteWorkflow(draft.id);
     setSelectedId(null);
     setDraft(null);
-    await load();
+    await load(true);
   };
 
   const runDraft = async (dryRun: boolean) => {
@@ -269,7 +269,7 @@ export function WorkflowsView({ state }: { state: AppSnapshotState | null }) {
                     type="number"
                     min={10}
                     value={draft.scheduleIntervalSec ?? 60}
-                    onChange={(e) => setDraft({ ...draft, scheduleIntervalSec: Number(e.target.value) })}
+                    onChange={(e) => setDraft({ ...draft, scheduleIntervalSec: Math.max(10, Number(e.target.value) || 10) })}
                     className="w-20 h-7 px-2 rounded-md bg-[#050e1c] border border-white/12 text-white font-mono text-[11px]"
                   />
                   <span className="text-[11px] text-[#7f98b5]">sec</span>
@@ -304,16 +304,9 @@ export function WorkflowsView({ state }: { state: AppSnapshotState | null }) {
                       </button>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <input
-                        value={JSON.stringify(s.params)}
-                        onChange={(e) => {
-                          try {
-                            updateStep(idx, { params: JSON.parse(e.target.value) });
-                          } catch {
-                            // keep editing
-                          }
-                        }}
-                        className="flex-1 min-w-[200px] h-7 px-2 rounded-lg bg-[#050e1c] border border-white/8 font-mono text-[10.5px] text-[#9deef5]"
+                      <StepParamsInput
+                        value={s.params}
+                        onValidChange={(params) => updateStep(idx, { params })}
                       />
                       <select
                         value={s.onError}
@@ -375,5 +368,46 @@ export function WorkflowsView({ state }: { state: AppSnapshotState | null }) {
         </GlassCard>
       </div>
     </div>
+  );
+}
+
+function StepParamsInput({
+  value,
+  onValidChange,
+}: {
+  value: Record<string, unknown>;
+  onValidChange: (params: Record<string, unknown>) => void;
+}) {
+  const serialized = JSON.stringify(value);
+  const [raw, setRaw] = useState(serialized);
+  const [invalid, setInvalid] = useState(false);
+
+  useEffect(() => {
+    setRaw(serialized);
+    setInvalid(false);
+  }, [serialized]);
+
+  return (
+    <input
+      value={raw}
+      onChange={(e) => {
+        const next = e.target.value;
+        setRaw(next);
+        try {
+          const parsed = JSON.parse(next);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            setInvalid(false);
+            onValidChange(parsed as Record<string, unknown>);
+          } else {
+            setInvalid(true);
+          }
+        } catch {
+          setInvalid(true);
+        }
+      }}
+      className={`flex-1 min-w-[200px] h-7 px-2 rounded-lg bg-[#050e1c] border font-mono text-[10.5px] text-[#9deef5] ${
+        invalid ? 'border-[#ff4d6d]' : 'border-white/8'
+      }`}
+    />
   );
 }

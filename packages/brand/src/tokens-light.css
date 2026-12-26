@@ -32,17 +32,17 @@
   --spark-glass-shadow: transparent;
   --spark-scroll-edge-overlay: rgba(245, 245, 246, 0.72);
 
-  --spark-border: rgba(20, 20, 20, 0.07);
-  --spark-border-strong: rgba(20, 20, 20, 0.1);
+  --spark-border: rgba(20, 20, 20, 0.1);
+  --spark-border-strong: rgba(20, 20, 20, 0.16);
   --spark-image-outline: rgba(20, 20, 20, 0.1);
   --spark-hover: rgba(20, 20, 20, 0.05);
 
   --spark-text-primary: #141414;
   --spark-text-secondary: #3a3a3c;
-  --spark-text-muted: #6b6b70;
-  --spark-text-dim: #8e8e93;
+  --spark-text-muted: #59595e;
+  --spark-text-dim: #636368;
   --spark-text-placeholder: #5c5c61;
-  --spark-text-readable: rgba(20, 20, 20, 0.6);
+  --spark-text-readable: rgba(20, 20, 20, 0.68);
   --spark-settings-text-muted: rgba(20, 20, 20, 0.6);
 
   --spark-surface-light: #1c1c1e;

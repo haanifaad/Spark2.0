@@ -53,11 +53,18 @@ export function AssistantView({
   const inputRef = useRef<HTMLInputElement>(null);
   const speakRef = useRef(speakReplies);
   speakRef.current = speakReplies;
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const handledPromptRef = useRef('');
+
+  const upsertMsg = (next: AssistantMessage) => {
+    setMessages((prev) => (prev.some((x) => x.id === next.id) ? prev : [...prev, next]));
+  };
 
   useEffect(() => {
     window.screenDive.assistantHistory().then(setMessages).catch(() => {});
     const offMsg = window.screenDive.onAssistantUpdate((m) => {
-      setMessages((prev) => [...prev, m]);
+      upsertMsg(m);
     });
     const offSpeech = window.screenDive.onSpeechEvent((ev) => {
       if (ev.type === 'hypothesized') {
@@ -78,19 +85,17 @@ export function AssistantView({
     });
     const offLive = window.screenDive.onLiveEvent((ev) => {
       if (ev.kind === 'reply' && ev.text) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `live_${Date.now()}`,
-            role: 'assistant',
-            text: ev.text!,
-            timestamp: new Date().toISOString(),
-            mode: state?.mode ?? 'observe',
-            provider: state?.liveStream.provider || 'live',
-            model: state?.liveStream.model || 'stream',
-          },
-        ]);
-        if (speakRef.current) void window.screenDive.speakText(ev.text);
+        const curState = stateRef.current;
+        upsertMsg({
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          text: ev.text!,
+          timestamp: new Date().toISOString(),
+          mode: curState?.mode ?? 'observe',
+          provider: curState?.liveStream.provider || 'live',
+          model: curState?.liveStream.model || 'stream',
+        });
+        if (speakRef.current) void window.screenDive.speakText(ev.text).catch(() => {});
       } else if (ev.kind === 'error' && ev.text) {
         setError(ev.text);
       }
@@ -104,11 +109,15 @@ export function AssistantView({
   }, []);
 
   useEffect(() => {
-    if (pendingPrompt) {
-      const p = pendingPrompt;
-      onClearPendingPrompt();
-      void sendPrompt(p);
+    if (!pendingPrompt) {
+      handledPromptRef.current = '';
+      return;
     }
+    if (handledPromptRef.current === pendingPrompt) return;
+    handledPromptRef.current = pendingPrompt;
+    const p = pendingPrompt;
+    onClearPendingPrompt();
+    void sendPrompt(p);
   }, [pendingPrompt]);
 
   useEffect(() => {
@@ -169,9 +178,9 @@ export function AssistantView({
     setSending(true);
     try {
       const reply = await window.screenDive.assistantSend(text, { includeScreenshot: includeShot });
-      setMessages((prev) => [...prev, reply]);
+      upsertMsg(reply);
       if (speakRef.current && reply.text) {
-        void window.screenDive.speakText(reply.text.slice(0, 320));
+        void window.screenDive.speakText(reply.text.slice(0, 320)).catch(() => {});
       }
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);

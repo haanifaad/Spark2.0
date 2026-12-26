@@ -44,6 +44,7 @@ index-*.css
 .claude/settings.local.json
 /build/cloudflared/
 /build/cua-driver/
+/vendor/screen-dive/
 /build/codex/
 /build/claude/
 /build/grok/

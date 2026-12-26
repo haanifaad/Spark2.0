@@ -254,6 +254,7 @@ export { REMOTE_AUTH_EVENT_DELIVERED };
 export const REMOTE_AUTH_EVENT_RETENTION_MS = 24 * 60 * 60_000;
 export const REMOTE_AUTH_EVENT_PAGE_LIMIT = 500;
 const AUTH_EVENT_CLAIM_LIMIT = 50;
+const AUTH_EVENT_MAX_ATTEMPTS = 24;
 const AUTH_EVENT_RETRY_HINTS_KEPT = 64;
 const HOST_APPS_CHANGES_PER_MOVE = 50;
 const ACCOUNT_REVOKE_SWEEP_LIMIT = 50;
@@ -8634,16 +8635,38 @@ const deliverRemoteAuthEvents = Effect.fn("RemoteControlPlane.deliverAuthEvents"
     event: RemoteAuthEventRow,
     failed: readonly string[],
   ) {
+    const nextAttempts = event.attempts + 1;
+    if (nextAttempts >= AUTH_EVENT_MAX_ATTEMPTS) {
+      yield* Effect.sync(() =>
+        console.error("Auth event retry limit reached; stopping retries.", {
+          eventId: event.event_id,
+          attempts: nextAttempts,
+          pendingTargets: failed,
+        }),
+      );
+      yield* remoteCall(() =>
+        input.database
+          .prepare(
+            outboxSql(
+              outbox,
+              "UPDATE remote_auth_events SET attempts = ?, next_attempt_at = ?, attempted_at = ?, pending_targets = ? WHERE event_id = ?",
+            ),
+          )
+          .bind(nextAttempts, REMOTE_AUTH_EVENT_DELIVERED, input.now, JSON.stringify(failed), event.event_id)
+          .run(),
+      );
+      return;
+    }
     const delay = Math.min(AUTH_EVENT_RETRY_MS * 2 ** Math.min(event.attempts, 6), 60 * 60_000);
     yield* remoteCall(() =>
       input.database
         .prepare(
           outboxSql(
             outbox,
-            "UPDATE remote_auth_events SET attempts = attempts + 1, next_attempt_at = ?, attempted_at = ?, pending_targets = ? WHERE event_id = ?",
+            "UPDATE remote_auth_events SET attempts = ?, next_attempt_at = ?, attempted_at = ?, pending_targets = ? WHERE event_id = ?",
           ),
         )
-        .bind(input.now + delay, input.now, JSON.stringify(failed), event.event_id)
+        .bind(nextAttempts, input.now + delay, input.now, JSON.stringify(failed), event.event_id)
         .run(),
     );
     retries.note(input.now + delay);

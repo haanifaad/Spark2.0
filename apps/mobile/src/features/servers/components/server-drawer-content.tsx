@@ -69,6 +69,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  ScanText,
   Settings,
   Sparkles,
   Store,
@@ -729,6 +730,11 @@ function DrawerServerTools({
   const remoteDesktop = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canControlComputer(serverId)),
   );
+  const screenDive = useMobileWorkspaceSelector((current) =>
+    server.role === "owner" || server.role === "admin"
+      ? serverRowState(current, serverId, (checks) => checks.canControlScreenDive(serverId))
+      : "hidden",
+  );
   const workflowsRow = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canUseWorkflows(serverId)),
   );
@@ -743,6 +749,7 @@ function DrawerServerTools({
       library: { pathname: "/server-library", params: { serverId } },
       providers: { pathname: "/server-settings/providers", params: { serverId } },
       remoteDesktop: { pathname: "/remote-desktop/[serverId]", params: { serverId } },
+      screenDive: { pathname: "/screen-dive/[serverId]", params: { serverId } },
       members: { pathname: "/server-settings/members", params: { serverId } },
     }),
     [serverId],
@@ -774,6 +781,10 @@ function DrawerServerTools({
       remoteDesktop === "hidden"
         ? null
         : { icon: Monitor, label: t("mobile.app.route.remoteDesktop"), disabled: remoteDesktop === "disabled" },
+    screenDive:
+      screenDive === "hidden"
+        ? null
+        : { icon: ScanText, label: "ScreenDive", disabled: screenDive === "disabled" },
     members: { icon: UsersRound, label: t("mobile.app.route.members"), value: values.members },
   };
   const available = layout.order.filter((id) => tools[id] !== null);

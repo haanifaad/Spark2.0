@@ -18,10 +18,10 @@
   --spark-bg-sidebar: #1a1a1a;
   --spark-marketplace-detail-bg: #111111;
   --spark-bg-surface: #212121;
-  --spark-bg-surface-raised: #242424;
+  --spark-bg-surface-raised: #29292b;
   --spark-bg-control: #212121;
-  --spark-bg-control-hover: #242424;
-  --spark-bg-control-active: #2a2a2a;
+  --spark-bg-control-hover: #2a2a2d;
+  --spark-bg-control-active: #323236;
   --spark-tabs-bar-bg: #212121;
   --spark-tabs-pill-bg: #2a2a2a;
   --spark-bg-overlay: rgba(26, 26, 26, 0.92);
@@ -96,8 +96,8 @@
   --spark-queue-border: var(--spark-border-strong);
   --spark-queue-text: var(--spark-text-primary);
   --spark-queue-action: var(--spark-text-muted);
-  --spark-border: rgba(255, 255, 255, 0.035);
-  --spark-border-strong: rgba(255, 255, 255, 0.045);
+  --spark-border: rgba(255, 255, 255, 0.08);
+  --spark-border-strong: rgba(255, 255, 255, 0.13);
   --spark-image-outline: rgba(255, 255, 255, 0.1);
   --spark-border-focus: var(--spark-text-muted);
   --spark-text-primary: #ffffff;
@@ -128,9 +128,9 @@
   --spark-onboarding-more: #ff9a5a;
   --spark-onboarding-window: #f3f5f8;
   --spark-text-secondary: #dcdcdc;
-  --spark-text-muted: #979797;
-  --spark-text-dim: #6a6a6a;
-  --spark-text-readable: rgba(255, 255, 255, 0.52);
+  --spark-text-muted: #a1a1a6;
+  --spark-text-dim: #8a8a8a;
+  --spark-text-readable: rgba(255, 255, 255, 0.62);
   --spark-text-muted-on-light: rgba(20, 20, 20, 0.52);
   --spark-text-dim-on-light: rgba(20, 20, 20, 0.36);
   --spark-download-card-muted: rgba(20, 20, 20, 0.68);

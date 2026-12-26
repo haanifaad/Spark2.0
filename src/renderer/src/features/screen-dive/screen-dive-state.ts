@@ -17,6 +17,7 @@ const [screenDiveVoiceNotice, setScreenDiveVoiceNotice] = createSignal<string | 
 
 let initialized = false;
 let unsubscribe: (() => void) | null = null;
+let refreshGeneration = 0;
 
 function upsertMessage(next: ScreenDiveMessage): void {
   setScreenDiveMessages((prev) => {
@@ -63,6 +64,7 @@ export function ensureScreenDiveSynced(): void {
 }
 
 export async function refreshScreenDiveState(): Promise<ScreenDiveState | null> {
+  const gen = ++refreshGeneration;
   try {
     const api = screenDivePort()?.screenDive;
     if (!api) {
@@ -70,13 +72,16 @@ export async function refreshScreenDiveState(): Promise<ScreenDiveState | null> 
       return null;
     }
     const [state, history] = await Promise.all([api.getState(), api.getHistory()]);
+    if (gen !== refreshGeneration) return null;
     setScreenDiveState(state);
-    if (history.length > 0 || screenDiveMessages().length === 0) {
+    if (!screenDiveBusy()) {
       setScreenDiveMessages(history);
     }
     return state;
   } catch (err) {
-    setScreenDiveLocalError(err instanceof Error ? err.message : "Could not connect to Screen Dive.");
+    if (gen === refreshGeneration) {
+      setScreenDiveLocalError(err instanceof Error ? err.message : "Could not connect to Screen Dive.");
+    }
     return null;
   }
 }
@@ -151,10 +156,10 @@ export async function stopScreenDiveAssistant(): Promise<void> {
 
 export async function sendScreenDivePrompt(prompt: string): Promise<boolean> {
   const trimmed = prompt.trim();
-  if (!trimmed) return false;
+  if (!trimmed || screenDiveBusy()) return false;
   setScreenDiveLocalError(null);
   setScreenDiveBusy(true);
-  const optimisticId = `local-${Date.now()}`;
+  const optimisticId = `local-${crypto.randomUUID()}`;
   const mode = screenDiveState()?.mode ?? "observe";
   const optimisticMsg: ScreenDiveMessage = {
     id: optimisticId,
@@ -165,12 +170,15 @@ export async function sendScreenDivePrompt(prompt: string): Promise<boolean> {
   };
   upsertMessage(optimisticMsg);
   try {
-    const reply = await screenDivePort().screenDive.sendPrompt({ prompt: trimmed, includeScreenshot: true });
+    const api = screenDivePort()?.screenDive;
+    if (!api) throw new Error("Screen Dive bridge is unavailable.");
+    const reply = await api.sendPrompt({ prompt: trimmed, includeScreenshot: true });
     upsertMessage(reply);
-    const next = await screenDivePort().screenDive.getState();
+    const next = await api.getState();
     setScreenDiveState(next);
     return true;
   } catch (err) {
+    setScreenDiveMessages((prev) => prev.filter((m) => m.id !== optimisticId));
     setScreenDiveLocalError(errorMessage(err));
     return false;
   } finally {

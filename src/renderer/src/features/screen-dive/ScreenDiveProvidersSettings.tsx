@@ -8,7 +8,7 @@ import type {
   ScreenDiveVoiceMode,
 } from "@spark/contracts/ipc";
 import { Button, ExternalLink, RefreshCw, RotateCcw, ShieldCheck } from "@spark/ui";
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import screenDiveLogo from "./screen-dive-logo.png";
 import { screenDivePort } from "./screen-dive-port";
 import {
@@ -69,6 +69,24 @@ export function ScreenDiveProvidersSettings() {
   const [loadingModels, setLoadingModels] = createSignal(false);
   const [modelFetchError, setModelFetchError] = createSignal<string | null>(null);
   const [savedNotice, setSavedNotice] = createSignal<string | null>(null);
+  let noticeTimer: number | undefined;
+  let disposed = false;
+
+  const showNotice = (msg: string) => {
+    if (noticeTimer !== undefined) window.clearTimeout(noticeTimer);
+    setSavedNotice(msg);
+    noticeTimer = window.setTimeout(() => {
+      noticeTimer = undefined;
+      if (!disposed) setSavedNotice(null);
+    }, 2500);
+  };
+
+  onCleanup(() => {
+    disposed = true;
+    if (noticeTimer !== undefined) window.clearTimeout(noticeTimer);
+  });
+
+  const safeColor = (value: string, fallback: string) => (/^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback);
 
   const loadOllama = async (baseUrl?: string) => {
     try {
@@ -87,10 +105,9 @@ export function ScreenDiveProvidersSettings() {
   onSettled(() => {
     ensureScreenDiveSynced();
     void refreshScreenDiveState().then((st) => {
-      if (st) {
-        setDraft(structuredClone(st.settings));
-        void loadOllama(st.settings.providers.ollama.baseUrl);
-      }
+      if (disposed || !st) return;
+      if (!draft()) setDraft(structuredClone(st.settings));
+      void loadOllama(st.settings.providers.ollama.baseUrl);
     });
   });
 
@@ -150,19 +167,25 @@ export function ScreenDiveProvidersSettings() {
     setLoadingModels(true);
     setModelFetchError(null);
     try {
+      const api = screenDivePort()?.screenDive;
+      if (!api) {
+        setModelFetchError("Screen Dive bridge is unavailable.");
+        return;
+      }
       const id = current.ai.provider;
       const typedKey = keyEdits()[id]?.trim();
-      const res = await screenDivePort().screenDive.listProviderModels({
+      const res = await api.listProviderModels({
         provider: id,
         baseUrl: current.ai.baseUrl,
         ...(typedKey ? { apiKey: typedKey } : {}),
       });
+      if (disposed || activeProvider() !== id) return;
       if (res.ok) setProviderModels(res.models);
       else setModelFetchError(res.error || "Could not fetch models.");
     } catch (err) {
-      setModelFetchError(err instanceof Error ? err.message : "Could not fetch models.");
+      if (!disposed) setModelFetchError(err instanceof Error ? err.message : "Could not fetch models.");
     } finally {
-      setLoadingModels(false);
+      if (!disposed) setLoadingModels(false);
     }
   };
 
@@ -210,8 +233,7 @@ export function ScreenDiveProvidersSettings() {
       setClearedKeys({});
       const latest = screenDiveState();
       if (latest) setDraft(structuredClone(latest.settings));
-      setSavedNotice("Synced with Screen Dive settings.");
-      window.setTimeout(() => setSavedNotice(null), 2500);
+      showNotice("Synced with Screen Dive settings.");
     }
   };
 
@@ -220,10 +242,11 @@ export function ScreenDiveProvidersSettings() {
     if (ok) {
       setKeyEdits({});
       setClearedKeys({});
+      setProviderModels([]);
+      setModelFetchError(null);
       const latest = screenDiveState();
       if (latest) setDraft(structuredClone(latest.settings));
-      setSavedNotice("Reset Screen Dive settings to defaults.");
-      window.setTimeout(() => setSavedNotice(null), 2500);
+      showNotice("Reset Screen Dive settings to defaults.");
     }
   };
 
@@ -343,9 +366,9 @@ export function ScreenDiveProvidersSettings() {
             </div>
 
             <div class="sd-field-grid">
-              <label class="sd-field">
+              <div class="sd-field">
                 <span class="sd-field-label-row">
-                  <span>Model ID</span>
+                  <label for="sd-model-id">Model ID</label>
                   <button
                     type="button"
                     class="sd-link-btn"
@@ -357,6 +380,7 @@ export function ScreenDiveProvidersSettings() {
                   </button>
                 </span>
                 <input
+                  id="sd-model-id"
                   class="sd-input is-mono"
                   value={settings().ai.model}
                   onInput={(e) => updateCurrentAi({ model: e.currentTarget.value })}
@@ -377,23 +401,24 @@ export function ScreenDiveProvidersSettings() {
                     </For>
                   </div>
                 </Show>
-              </label>
+              </div>
 
-              <label class="sd-field">
+              <div class="sd-field">
                 <span class="sd-field-label-row">
-                  <span>Base URL</span>
+                  <label for="sd-base-url">Base URL</label>
                 </span>
                 <input
+                  id="sd-base-url"
                   class="sd-input is-mono"
                   value={settings().ai.baseUrl}
                   onInput={(e) => updateCurrentAi({ baseUrl: e.currentTarget.value })}
                 />
-              </label>
+              </div>
 
               <Show when={activeProvider() !== "ollama"}>
-                <label class="sd-field is-full">
+                <div class="sd-field is-full">
                   <span class="sd-field-label-row">
-                    <span>API Key (stored locally in Screen Dive data only)</span>
+                    <label for="sd-api-key">API Key (stored locally in Screen Dive data only)</label>
                     <Show when={hasSavedKey()}>
                       <button
                         type="button"
@@ -409,6 +434,7 @@ export function ScreenDiveProvidersSettings() {
                     </Show>
                   </span>
                   <input
+                    id="sd-api-key"
                     type="password"
                     class="sd-input is-mono"
                     value={keyEdits()[activeProvider()] ?? ""}
@@ -422,7 +448,7 @@ export function ScreenDiveProvidersSettings() {
                       setKeyEdits((prev) => ({ ...prev, [id]: val }));
                     }}
                   />
-                </label>
+                </div>
               </Show>
             </div>
 
@@ -557,7 +583,7 @@ export function ScreenDiveProvidersSettings() {
                 <input
                   type="color"
                   class="sd-color-picker"
-                  value={settings().accentColor}
+                  value={safeColor(settings().accentColor, "#2ce6f5")}
                   onInput={(e) => setDraft({ ...settings(), accentColor: e.currentTarget.value })}
                 />
                 <span>Accent</span>
@@ -566,7 +592,7 @@ export function ScreenDiveProvidersSettings() {
                 <input
                   type="color"
                   class="sd-color-picker"
-                  value={settings().overlayBgColor}
+                  value={safeColor(settings().overlayBgColor, "#060f1d")}
                   onInput={(e) => setDraft({ ...settings(), overlayBgColor: e.currentTarget.value })}
                 />
                 <span>Overlay BG</span>
@@ -575,7 +601,7 @@ export function ScreenDiveProvidersSettings() {
                 <input
                   type="color"
                   class="sd-color-picker"
-                  value={settings().overlayTextColor}
+                  value={safeColor(settings().overlayTextColor, "#eaf4ff")}
                   onInput={(e) => setDraft({ ...settings(), overlayTextColor: e.currentTarget.value })}
                 />
                 <span>Overlay Text</span>

@@ -70,6 +70,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           bun scripts/install-cua-driver.ts win32 x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix screen-dive --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun run prepare:screen-dive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:SCREENDIVE_DIST_ELECTRON = Join-Path $PWD "vendor/screen-dive/dist-electron"
+          node --test screen-dive/tests/*.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Detect Windows code signing configuration
         id: signing
@@ -230,8 +237,11 @@ jobs:
             "",
             '### Highlights',
             '- Complete SPARK 2.0 branding and Windows x64 Electron + SolidJS desktop packaging (`appId: com.zohinx.spark.desktop`).',
+            '- **Screen Dive** bundled from canonical `screen-dive/` source (`prepare:screen-dive`) including `screendive-native.exe`, command palette, shortcuts modal, and `screen-dive-v1` Team API remote control for SPARK mobile (owner/admin only).',
+            '- **Encrypted Backups** Settings UI (`plans/026`): schedule cadence, local archive list, open folder, and manual AES-256-GCM `.sparkbackup` backup.',
+            '- **Auth & Signing:** Retry cap on auth event outbox delivery (`AUTH_EVENT_MAX_ATTEMPTS = 24`) and parameterized Windows/macOS code signing workflows.',
             '- Core SPARK 2.0 capability modules across Plans 020-026: Command Palette fuzzy matching & recents, Agent Memory recall provenance, Workflow Dry-Run, Git/Shadow Workspace Snapshots & Rollback, Streaming Voice Chunker & Barge-In Session Controller, Unified Smart Inbox Triage, and `.sparkbackup` Streaming Encryption & Atomic Restore.',
-            '- Bundled Windows x64 runtimes: local Voice runtime (`sherpa-onnx`, `onnxruntime`, `silero_vad_v5.onnx`), Remote Desktop runtime (Sunshine + Moonlight Web Stream), and `cua-driver`.',
+            '- Bundled Windows x64 runtimes: local Voice runtime (`sherpa-onnx`, `onnxruntime`, `silero_vad_v5.onnx`), Remote Desktop runtime (Sunshine + Moonlight Web Stream), `cua-driver`, and Screen Dive.',
             "",
             '### SHA-256 Checksums',
             '```text',

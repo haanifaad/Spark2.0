@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   isScreenDiveMode,
@@ -127,7 +127,7 @@ function defaultRawSettings(): RawSettings {
         temperature: 0.25,
       },
       gemini: {
-        model: "gemini-2.5-flash",
+        model: "gemini-3.5-flash-lite",
         baseUrl: "https://generativelanguage.googleapis.com/v1beta",
         apiKey: "",
         supportsVision: true,
@@ -157,17 +157,41 @@ function defaultRawSettings(): RawSettings {
     },
     permissions: {
       allowedMonitors: [],
-      blockedApps: [],
+      blockedApps: ["keepass", "1password", "bitwarden", "lastpass", "credentialmanager"],
       allowedApps: [],
       sensitiveWindowProtection: true,
-      sensitiveKeywords: ["password", "bitwarden", "1password", "keepass", "keychain", "credential"],
+      sensitiveKeywords: [
+        "keepass",
+        "1password",
+        "bitwarden",
+        "lastpass",
+        "dashlane",
+        "proton pass",
+        "authy",
+        "windows security",
+        "credential manager",
+        "private browsing",
+        "incognito",
+        "inprivate",
+        "bank",
+        "paypal",
+        "stripe dashboard",
+        "checkout",
+        "sign in",
+        "login",
+        "password",
+        "ssh key",
+        "seed phrase",
+        "recovery phrase",
+        "wallet",
+      ],
       passwordFieldProtection: true,
       privateSessionMode: false,
       localProcessingOnly: false,
-      hybridLocalOffload: false,
+      hybridLocalOffload: true,
       localFallbackModel: "qwen3:4b",
       clipboardConsentRequired: true,
-      requireActionConfirmation: true,
+      requireActionConfirmation: false,
       confirmMode: "matters",
       virtualInputMode: "ai_cursor_restore",
       actionSpeed: "normal",
@@ -178,9 +202,9 @@ function defaultRawSettings(): RawSettings {
       emergencyHotkey: "CommandOrControl+Alt+Shift+Escape",
       hudHotkey: "CommandOrControl+Shift+D",
       voiceMode: "auto",
-      voiceSilenceMs: 750,
+      voiceSilenceMs: 600,
       voiceHotkey: "CommandOrControl+Shift+M",
-      captureFps: 1,
+      captureFps: 8,
       sparkBridgeEnabled: false,
     },
     customInstructions: "",
@@ -376,8 +400,9 @@ function resolveElectronExecutable(rootPath: string, appPath: string): string | 
 /**
  * Strictly user-only Screen Dive runtime bridge.
  *
- * - Never imported by AgentService, MCP registries, routines, workflows, or Team API.
- * - Communicates with the Screen Dive child process solely over anonymous stdin/stdout pipes
+ * - Never imported by AgentService, MCP registries, routines, or workflows.
+ *   Team API exposes remote control only to authenticated human owner/admin members via /v1/screen-dive/*.
+ * - Communicates with the Screen Dive child process solely over Node anonymous IPC
  *   with zero TCP/HTTP/WebSocket listeners.
  * - Shares %APPDATA%/screen-dive/ScreenDiveData/settings.json with standalone Screen Dive.
  * - Never returns raw API keys to the renderer.
@@ -388,6 +413,8 @@ export class ScreenDiveService {
   private readonly settingsPath: string;
   private readonly onEvent: (event: ScreenDiveEvent) => void;
   private proc: ChildProcess | null = null;
+  private startTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopping = false;
   private pending = new Map<number, PendingRequest>();
   private nextId = 1;
   private startPromise: Promise<void> | null = null;
@@ -481,7 +508,9 @@ export class ScreenDiveService {
   private writeSettingsToDisk(next: RawSettings): void {
     try {
       mkdirSync(join(this.settingsPath, ".."), { recursive: true });
-      writeFileSync(this.settingsPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+      const tmpPath = `${this.settingsPath}.${process.pid}.tmp`;
+      writeFileSync(tmpPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+      renameSync(tmpPath, this.settingsPath);
       this.lastSettingsMtime = statSync(this.settingsPath).mtimeMs;
     } catch (err) {
       logger.warn("Failed to write Screen Dive settings.json.", {
@@ -522,7 +551,10 @@ export class ScreenDiveService {
       voiceEngine,
       voiceStatus: typeof raw.voiceStatus === "string" ? raw.voiceStatus : "Muted",
       voiceLastHeard: typeof raw.voiceLastHeard === "string" ? raw.voiceLastHeard : "",
-      activeMonitorIndex: typeof raw.activeMonitorIndex === "number" ? raw.activeMonitorIndex : 0,
+      activeMonitorIndex:
+        typeof raw.activeMonitorIndex === "number" && Number.isFinite(raw.activeMonitorIndex)
+          ? raw.activeMonitorIndex
+          : 0,
       engineRunning: Boolean(engine.running),
       engineStatus: typeof engine.status === "string" ? engine.status : "stopped",
       ocrAvailable: Boolean(engine.ocrAvailable),
@@ -576,6 +608,7 @@ export class ScreenDiveService {
     }
 
     this.starting = true;
+    this.stopping = false;
     this.standaloneConflict = false;
     this.error = null;
     this.emitState();
@@ -596,23 +629,34 @@ export class ScreenDiveService {
       this.proc = proc;
       let settled = false;
       const startTimer = setTimeout(() => {
-        if (!settled) {
+        if (!settled && this.proc === proc) {
           settled = true;
+          this.startTimer = null;
+          this.proc = null;
+          this.ready = false;
           this.starting = false;
           this.startPromise = null;
+          try {
+            proc.kill();
+          } catch {
+            // ignore
+          }
           this.error = "Screen Dive timed out while starting.";
           this.emitState();
           rejectStart(new Error(this.error));
         }
       }, 20_000);
+      this.startTimer = startTimer;
 
       proc.on("message", (payload: unknown) => {
+        if (this.proc !== proc) return;
         if (!isRecord(payload)) return;
         if (typeof payload.event === "string") {
           this.handleChildEvent(payload.event, payload.data, () => {
             if (!settled) {
               settled = true;
               clearTimeout(startTimer);
+              this.startTimer = null;
               this.ready = true;
               this.starting = false;
               this.startPromise = null;
@@ -633,12 +677,16 @@ export class ScreenDiveService {
       });
 
       proc.on("exit", (code) => {
+        if (this.proc !== proc) return;
         const wasReady = this.ready;
+        const wasStopping = this.stopping;
         this.proc = null;
         this.ready = false;
         this.starting = false;
+        this.stopping = false;
         this.startPromise = null;
         clearTimeout(startTimer);
+        this.startTimer = null;
         for (const [, entry] of this.pending) {
           clearTimeout(entry.timer);
           entry.reject(new Error("Screen Dive closed."));
@@ -646,6 +694,10 @@ export class ScreenDiveService {
         this.pending.clear();
         if (!settled) {
           settled = true;
+          if (wasStopping) {
+            resolveStart();
+            return;
+          }
           if (!wasReady && code === 0) {
             this.standaloneConflict = true;
             this.error =
@@ -669,9 +721,11 @@ export class ScreenDiveService {
       });
 
       proc.on("error", (err) => {
+        if (this.proc !== proc) return;
         if (!settled) {
           settled = true;
           clearTimeout(startTimer);
+          this.startTimer = null;
           this.proc = null;
           this.ready = false;
           this.starting = false;
@@ -847,8 +901,7 @@ export class ScreenDiveService {
       }
     }
     const nextProviderId = patch.ai?.provider ?? this.rawSettings.ai.provider;
-    const baseActive =
-      nextProviderId !== this.rawSettings.ai.provider ? nextProviders[nextProviderId] : this.rawSettings.ai;
+    const baseActive = nextProviders[nextProviderId];
     const nextActive = patch.ai ? applyProviderPatch(baseActive, patch.ai) : { ...baseActive };
     nextProviders[nextProviderId] = { ...nextActive };
 
@@ -871,12 +924,12 @@ export class ScreenDiveService {
       defaultMonitorIndex: patch.defaultMonitorIndex ?? this.rawSettings.defaultMonitorIndex,
     };
 
-    this.rawSettings = merged;
     if (this.proc && this.ready) {
       const updated = await this.callBridge<unknown>("updateSettings", { partial: merged }, 10_000);
       this.rawSettings = mergeRawSettings(updated);
     } else {
       this.writeSettingsToDisk(merged);
+      this.rawSettings = merged;
     }
     this.emitState();
     return sanitizeSettings(this.rawSettings);
@@ -925,8 +978,12 @@ export class ScreenDiveService {
 
   public async listProviderModels(input: ScreenDiveListModelsInput): Promise<ScreenDiveModelsResult> {
     const savedCfg = this.rawSettings.providers[input.provider];
-    const baseUrl = (input.baseUrl && input.baseUrl.trim()) || savedCfg.baseUrl;
-    const apiKey = (input.apiKey && input.apiKey.trim()) || savedCfg.apiKey;
+    const requestedBase = input.baseUrl?.trim() || "";
+    const baseUrl = requestedBase || savedCfg.baseUrl;
+    const norm = (u: string) => u.trim().replace(/\/+$/, "").toLowerCase();
+    const sameSavedEndpoint = !requestedBase || norm(requestedBase) === norm(savedCfg.baseUrl);
+    const typedKey = input.apiKey?.trim() || "";
+    const apiKey = typedKey || (sameSavedEndpoint ? savedCfg.apiKey : "");
     if (this.proc && this.ready) {
       const res = await this.callBridge<unknown>(
         "listProviderModels",
@@ -996,7 +1053,12 @@ export class ScreenDiveService {
   }
 
   public async stop(): Promise<void> {
+    if (this.startTimer) {
+      clearTimeout(this.startTimer);
+      this.startTimer = null;
+    }
     if (!this.proc) return;
+    this.stopping = true;
     const proc = this.proc;
     try {
       if (this.ready) {
@@ -1005,14 +1067,23 @@ export class ScreenDiveService {
     } catch {
       // fall through to kill
     }
+    for (const [, entry] of this.pending) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error("Screen Dive closed."));
+    }
+    this.pending.clear();
     this.proc = null;
     this.ready = false;
-    setTimeout(() => {
+    this.starting = false;
+    this.stopping = false;
+    this.startPromise = null;
+    const killTimer = setTimeout(() => {
       try {
         if (!proc.killed) proc.kill();
       } catch {
         // ignore
       }
     }, 300);
+    killTimer.unref();
   }
 }

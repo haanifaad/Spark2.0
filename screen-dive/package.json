@@ -7,10 +7,11 @@
   "scripts": {
     "build:engine": "powershell -ExecutionPolicy Bypass -File engine/build-engine.ps1",
     "build:renderer": "vite build",
-    "build:electron": "tsc -p tsconfig.electron.json",
+    "build:electron": "node -e \"require('fs').rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json",
     "build": "npm run build:engine && npm run build:renderer && npm run build:electron",
     "dev:renderer": "vite",
     "start": "electron .",
+    "test": "npm run build:electron && node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit"
   },
   "dependencies": {

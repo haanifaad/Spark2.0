@@ -328,7 +328,7 @@ import {
   WrappedDialog,
 } from "../../lazy-views";
 import { PlatformProvider } from "../../platform";
-import { deviceSendShortcut } from "../../send-shortcut-preference";
+import { currentDevicePlatform, deviceSendShortcut } from "../../send-shortcut-preference";
 import { startupLoadingScene } from "../../startup-animation-preference";
 import { WorkspaceFrame } from "../../WorkspaceFrame";
 import {
@@ -4553,7 +4553,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         initialSection={serverSettingsSection()}
                         initialSectionRequest={serverSettingsRequest()}
                         onSectionChange={setServerSettingsShownSection}
-                        platform="darwin"
+                        platform={currentDevicePlatform()}
                         remoteDesktopSupported={false}
                         server={target()}
                         hostStatus={null}

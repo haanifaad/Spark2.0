@@ -111,7 +111,7 @@ export function SessionsView() {
                     <Pill tone={s.mode === 'control' ? 'amber' : s.mode === 'automate' ? 'mint' : 'cyan'}>{s.mode}</Pill>
                   </div>
                   <div className="text-[10px] text-[#6c87a6] mt-1">
-                    {new Date(s.startedAt).toLocaleString()} · {s.events.length} events · {s.screenshots.length} shots
+                    {new Date(s.startedAt).toLocaleString()} · {(s.events || []).length} events · {(s.screenshots || []).length} shots
                   </div>
                 </button>
               ))
@@ -155,9 +155,9 @@ export function SessionsView() {
                   </div>
                 )}
 
-                {selected.screenshots.length > 0 && (
+                {(selected.screenshots || []).length > 0 && (
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
-                    {selected.screenshots.map((sh) => (
+                    {(selected.screenshots || []).map((sh) => (
                       <div key={sh.id} className="rounded-xl overflow-hidden bg-[#050e1c] border border-white/8">
                         {sh.dataUrl && <img src={sh.dataUrl} alt={sh.label} className="w-full aspect-video object-cover" />}
                         <div className="p-2 text-[10.5px] text-[#dcebff] truncate">{sh.label}</div>
@@ -168,10 +168,10 @@ export function SessionsView() {
 
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6cdff0]">
-                    Interaction Timeline ({selected.events.length})
+                    Interaction Timeline ({(selected.events || []).length})
                   </div>
                   <div className="space-y-1 font-mono text-[10.5px]">
-                    {selected.events.map((ev) => (
+                    {(selected.events || []).map((ev) => (
                       <div key={ev.id} className="p-2 rounded-lg bg-[#050e1c] border border-white/6 flex items-center gap-2">
                         <span className="text-[#5c7a9c] shrink-0">{new Date(ev.timestamp).toLocaleTimeString()}</span>
                         <span className="text-[#2ce6f5] shrink-0">[{ev.source}]</span>

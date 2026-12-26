@@ -1,0 +1,69 @@
+.app-frame {
+  --left-header-height: 38px;
+  --server-rail-width: 64px;
+
+  position: relative;
+  display: grid;
+  container-type: inline-size;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  grid-template-columns: var(--left-panel-width, 280px) 0 minmax(0, 1fr);
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--spark-bg-canvas);
+  box-shadow: none;
+  transition: grid-template-columns var(--panel-resize-duration, var(--spark-duration-overlay))
+    cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.app-frame-with-server-rail {
+  grid-template-columns: var(--server-rail-width) var(--left-panel-width, 280px) 0 minmax(0, 1fr);
+}
+
+.app-frame-platform-darwin {
+  --server-rail-width: 72px;
+}
+
+.remote-compatibility-screen {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  grid-column: 3;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: var(--spark-space-6);
+}
+
+.app-frame-with-server-rail .remote-compatibility-screen {
+  grid-column: 4;
+}
+
+.remote-compatibility-alert,
+.remote-compatibility-details {
+  width: min(100%, 520px);
+}
+
+.remote-compatibility-details {
+  display: grid;
+  margin: 0;
+}
+
+.remote-compatibility-details > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spark-space-4);
+  border-bottom: 1px solid var(--spark-border);
+  padding: var(--spark-space-2) 0;
+}
+
+.remote-compatibility-details dt {
+  color: var(--spark-text-muted);
+}
+
+.remote-compatibility-details dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
