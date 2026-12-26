@@ -49,7 +49,7 @@ function consent(response: ServerResponse, grant: McpTaskGrant, redirect: string
     "referrer-policy": "strict-origin",
     "x-content-type-options": "nosniff",
   });
-  response.end(`<!doctype html><html lang="${locale}" dir="auto"><title>OpenBot MCP</title>
+  response.end(`<!doctype html><html lang="${locale}" dir="auto"><title>SPARK MCP</title>
 <h1>OpenBot MCP · ${t("prompt.approval.title.permissions")}</h1>
 <p>${t("server.companySignIn.clientId")} · <bdi>${display(grant.name)}</bdi></p>
 <p>${t("server.companySignIn.redirectUrl")} · <bdi>${display(redirect)}</bdi></p>
