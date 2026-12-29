@@ -240,10 +240,12 @@ async function renameReplacingFile(src: string, dest: string): Promise<void> {
     }
   }
 
-  // On Windows, replacing an existing file can briefly hit EPERM/EBUSY right after copyFile/close.
+  // On Windows, replacing an existing file can briefly hit EPERM/EBUSY right after copyFile/close
+  // or while Windows Defender scans a freshly closed SQLite database in %TEMP%.
   const displaced = `${dest}.spark-displaced-${process.pid}-${Date.now()}.tmp`;
+  const maxAttempts = 12;
   let movedAside = false;
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       if (!movedAside) {
         try {
@@ -264,13 +266,13 @@ async function renameReplacingFile(src: string, dest: string): Promise<void> {
       return;
     } catch (retryError) {
       const code = (retryError as NodeJS.ErrnoException | undefined)?.code;
-      if (attempt === 4 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) {
+      if (attempt === maxAttempts - 1 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) {
         if (movedAside) {
           await rename(displaced, dest).catch(() => undefined);
         }
         throw retryError;
       }
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, 50 * (attempt + 1)));
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.min(500, 50 * (attempt + 1))));
     }
   }
 }
