@@ -85,29 +85,34 @@ describe("Plan 026 — Local Encrypted Backup, Sync Destinations & Atomic Restor
     await mkdir(liveMemoryDir, { recursive: true });
     await writeFile(join(liveMemoryDir, "MEMORY.md"), "# Agent Memory\nAlpha\n", "utf8");
 
-    const db = new DatabaseSync(liveDbPath);
-    db.exec("PRAGMA journal_mode = WAL;");
-    migrateOpenBotDatabase(db);
-    db.prepare("INSERT INTO projection_threads VALUES (?, 'chief', ?, NULL, ?, ?, 1)").run(
-      "thread-bk-1",
-      "Backup Thread",
-      "2026-01-01T00:00:00.000Z",
-      "2026-01-01T00:00:00.000Z",
-    );
+    async function seedAndBackup(): Promise<void> {
+      const db = new DatabaseSync(liveDbPath);
+      db.exec("PRAGMA journal_mode = WAL;");
+      migrateOpenBotDatabase(db);
+      db.prepare("INSERT INTO projection_threads VALUES (?, 'chief', ?, NULL, ?, ?, 1)").run(
+        "thread-bk-1",
+        "Backup Thread",
+        "2026-01-01T00:00:00.000Z",
+        "2026-01-01T00:00:00.000Z",
+      );
 
-    try {
-      const exported = await createEncryptedBackup({
-        db,
-        outputPath: backupFile,
-        auth: { key: Buffer.alloc(32, 0xab) },
-        appVersion: "2.0.0-test",
-        extraDirs: [{ archivePrefix: "memory", localDir: liveMemoryDir }],
-      });
-      expect(exported.manifest.schemaVersion).toBe(LATEST_SCHEMA_VERSION);
-      expect(exported.manifest.files).toHaveLength(1);
-    } finally {
-      db.close();
+      try {
+        const exported = await createEncryptedBackup({
+          db,
+          outputPath: backupFile,
+          auth: { key: Buffer.alloc(32, 0xab) },
+          appVersion: "2.0.0-test",
+          extraDirs: [{ archivePrefix: "memory", localDir: liveMemoryDir }],
+        });
+        expect(exported.manifest.schemaVersion).toBe(LATEST_SCHEMA_VERSION);
+        expect(exported.manifest.files).toHaveLength(1);
+      } finally {
+        db.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE;");
+        db.close();
+      }
     }
+
+    await seedAndBackup();
 
     // Inspect without modifying anything
     const summary = await inspectAndVerifyBackup(backupFile, { key: Buffer.alloc(32, 0xab) });
@@ -115,9 +120,17 @@ describe("Plan 026 — Local Encrypted Backup, Sync Destinations & Atomic Restor
     expect(summary.upgradedFromSchemaVersion).toBeNull();
 
     // Mutate live DB + memory, then restore
-    const liveMutated = new DatabaseSync(liveDbPath);
-    liveMutated.exec("DELETE FROM projection_threads;");
-    liveMutated.close();
+    function mutateLiveDb(): void {
+      const liveMutated = new DatabaseSync(liveDbPath);
+      try {
+        liveMutated.exec("DELETE FROM projection_threads;");
+      } finally {
+        liveMutated.close();
+      }
+    }
+
+    mutateLiveDb();
+    (globalThis as { Bun?: { gc?: (force?: boolean) => void } }).Bun?.gc?.(true);
     await writeFile(join(liveMemoryDir, "MEMORY.md"), "CORRUPTED\n", "utf8");
 
     const restoreResult = await restoreBackupAtomically({

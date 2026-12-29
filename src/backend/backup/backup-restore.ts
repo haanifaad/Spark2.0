@@ -266,23 +266,12 @@ async function renameReplacingFile(src: string, dest: string): Promise<void> {
       return;
     } catch (retryError) {
       const code = (retryError as NodeJS.ErrnoException | undefined)?.code;
-      if (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") {
+      if (attempt === maxAttempts - 1 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) {
         if (movedAside) {
           await rename(displaced, dest).catch(() => undefined);
         }
         throw retryError;
       }
-      if (attempt === maxAttempts - 1) {
-        if (movedAside) {
-          await rename(displaced, dest).catch(() => undefined);
-        }
-        // Last-resort Windows fallback when an external scanner or SQLite handle blocks DELETE/rename disposition.
-        await copyFile(src, dest);
-        await unlink(src).catch(() => undefined);
-        return;
-      }
-      // Under Bun's node:sqlite polyfill on Windows, uncollected StatementSync wrappers can briefly keep the DB handle open after close().
-      (globalThis as { Bun?: { gc?: (force?: boolean) => void } }).Bun?.gc?.(true);
       await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.min(500, 50 * (attempt + 1))));
     }
   }
