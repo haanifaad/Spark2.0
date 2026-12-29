@@ -272,6 +272,8 @@ async function renameReplacingFile(src: string, dest: string): Promise<void> {
         }
         throw retryError;
       }
+      // Under Bun's node:sqlite polyfill on Windows, uncollected StatementSync wrappers can briefly keep the DB handle open after close().
+      (globalThis as { Bun?: { gc?: (force?: boolean) => void } }).Bun?.gc?.(true);
       await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.min(500, 50 * (attempt + 1))));
     }
   }
