@@ -24,6 +24,9 @@ export const DashboardScreen = lazy(() =>
 export const EmailPage = lazy(() =>
   import("./features/email/EmailPage").then((module) => ({ default: module.EmailPage })),
 );
+export const SmartInboxView = lazy(() =>
+  import("./features/smart-inbox/SmartInboxPage").then((module) => ({ default: module.SmartInboxPage })),
+);
 export const EmailScreen = lazy(() =>
   import("./features/email/EmailScreen").then((module) => ({ default: module.EmailScreen })),
 );

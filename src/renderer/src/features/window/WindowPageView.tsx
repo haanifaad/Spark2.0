@@ -1,6 +1,14 @@
 import { useText } from "@spark/ui/text";
 import { Loading, Match, Show, Switch } from "solid-js";
-import { AgentUsagePanel, CrmPage, DashboardPage, EmailPage, LibraryPanel, WorkflowsPage } from "../../lazy-views";
+import {
+  AgentUsagePanel,
+  CrmPage,
+  DashboardPage,
+  EmailPage,
+  LibraryPanel,
+  SmartInboxView,
+  WorkflowsPage,
+} from "../../lazy-views";
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
 import type { FollowUpSearch } from "../follow-ups/FollowUps";
 import { SchedulePanel } from "../schedule/SchedulePanel";
@@ -77,6 +85,11 @@ export function WindowPageView(props: { followUps: FollowUpSearch | undefined })
               <Match when={usage.state.view === "email"}>
                 <Loading>
                   <EmailPage serverId={serverId()} />
+                </Loading>
+              </Match>
+              <Match when={usage.state.view === "inbox"}>
+                <Loading>
+                  <SmartInboxView serverId={serverId()} />
                 </Loading>
               </Match>
             </Switch>

@@ -310,6 +310,7 @@ export interface AgentThreadViewProps {
   selectionActions?: AgentThreadSelectionActions | undefined;
   failureText?: ((error: string) => string) | undefined;
   subagents?: AgentThreadSubagents | undefined;
+  messageFooter?: ((message: AgentMessage) => JSX.Element | undefined) | undefined;
 }
 
 export interface AgentThreadSubagents {
@@ -1207,6 +1208,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                       {card()}
                     </Show>
                   </Show>
+                  {props.messageFooter?.(message())}
                   <Show when={branchDividerAfter(message().id)}>{(source) => <BranchDivider source={source()} />}</Show>
                 </div>
               );

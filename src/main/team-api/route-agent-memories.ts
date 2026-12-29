@@ -14,6 +14,13 @@ import {
   AGENT_MEMORY_ARCHIVED_PAGE_SIZE,
   AGENT_MEMORY_RESTORE_ROUTE,
 } from "@spark/contracts/team-protocol/agent-memory-archive-v1";
+import {
+  AGENT_MEMORY_PROVENANCE_CAPABILITY,
+  AGENT_MEMORY_PROVENANCE_ROUTES,
+  parseExportAgentMemoriesInput,
+  parseImportAgentMemoriesInput,
+  parseListTurnMemoryRecallsInput,
+} from "@spark/contracts/team-protocol/agent-memory-provenance-v1";
 import { sourceText } from "@spark/i18n/source";
 import { AgentMemorySelectionError } from "../../backend/agent-memory-store";
 import { parseSetAgentMemoryInclusion } from "../ipc/agent-inputs";
@@ -182,4 +189,37 @@ export async function routeAgentMemoryArchive(
     throw error;
   }
   return json(200, {});
+}
+
+export async function routeAgentMemoryProvenance(
+  context: TeamApiRequestContext,
+  agents: Pick<TeamApiAgents, "listAgents" | "listTurnRecalls" | "exportMemories" | "importMemories">,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, capabilities, request, json } = context;
+  if (
+    method !== "POST" ||
+    (url.pathname !== AGENT_MEMORY_PROVENANCE_ROUTES.recalls &&
+      url.pathname !== AGENT_MEMORY_PROVENANCE_ROUTES.exportMemories &&
+      url.pathname !== AGENT_MEMORY_PROVENANCE_ROUTES.importMemories) ||
+    !capabilities.has(AGENT_MEMORY_PROVENANCE_CAPABILITY)
+  ) {
+    return "unmatched";
+  }
+  const body = await readJson(request);
+  const agentId = stringField(body, "agentId");
+  if (hiddenAgentIds.has(agentId) || !agents.listAgents().some((agent) => agent.id === agentId)) {
+    throw new HttpError(404, sourceText("error.team.agentNotFound"));
+  }
+  if (url.pathname === AGENT_MEMORY_PROVENANCE_ROUTES.recalls) {
+    const input = parseListTurnMemoryRecallsInput(body);
+    return json(200, agents.listTurnRecalls(input.agentId, input.threadId, input.turnId));
+  }
+  if (url.pathname === AGENT_MEMORY_PROVENANCE_ROUTES.exportMemories) {
+    const input = parseExportAgentMemoriesInput(body);
+    return json(200, agents.exportMemories(input.agentId, input.format));
+  }
+  requireAgentLevel(context, agentId, "manage");
+  const input = parseImportAgentMemoriesInput(body);
+  return json(200, agents.importMemories(input.agentId, input.content));
 }

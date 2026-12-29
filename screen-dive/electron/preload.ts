@@ -98,6 +98,7 @@ const api: ScreenDiveApi = {
   listProviderModels: (provider, baseUrl, apiKey) => ipcRenderer.invoke('ai:listProviderModels', { provider, baseUrl, apiKey }),
   assistantSend: (prompt, opts) => ipcRenderer.invoke('ai:send', { prompt, opts }),
   assistantRedirect: (instruction) => ipcRenderer.invoke('ai:redirect', instruction),
+  coachAdvance: () => ipcRenderer.invoke('ai:coachAdvance'),
   assistantExecuteAction: (action) => ipcRenderer.invoke('ai:executeAction', action),
   assistantPause: (paused) => ipcRenderer.invoke('ai:pause', paused),
   assistantStop: () => ipcRenderer.invoke('ai:stop'),

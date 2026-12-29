@@ -42,6 +42,7 @@ import type { MailboxStore } from "../../backend/mailbox-store";
 import type { MessagingService } from "../../backend/messaging/messaging-service";
 import type { RoutineFlowsHandle } from "../../backend/routine-flows/routine-flows";
 import type { SidebarLayoutStore } from "../../backend/sidebar-layout-store";
+import type { SmartInboxService } from "../../backend/smart-inbox/inbox-service";
 import type { StorageUsageService } from "../../backend/storage-usage";
 import type { TeamChatStore } from "../../backend/team-chat-store";
 import type { WorkflowsHandle } from "../../backend/workflows/workflows";
@@ -169,6 +170,19 @@ type TeamApiAgentMethods = Pick<
   | "listArchivedMemories"
   | "archiveMemory"
   | "restoreMemory"
+  | "listTurnRecalls"
+  | "exportMemories"
+  | "importMemories"
+  | "getTurnDiff"
+  | "listThreadDiffs"
+  | "revertWorkspaceFile"
+  | "revertWorkspaceTurn"
+  | "guardrails"
+  | "modelRouter"
+  | "knowledge"
+  | "exportSparkRecipe"
+  | "previewSparkRecipe"
+  | "importSparkRecipe"
   | "listRoutines"
   | "mainChatRoutineIds"
   | "createRoutine"
@@ -501,6 +515,8 @@ export type TeamApiWorkflows = Pick<
   | "restoreVersion"
   | "versionGraph"
   | "startRun"
+  | "dryRun"
+  | "testTrigger"
   | "runStep"
   | "stopStep"
   | "stopRun"
@@ -855,6 +871,7 @@ export interface TeamApiOptions {
   workflowBuilder?: TeamApiWorkflowBuilder;
   crm?: TeamApiCrm;
   email?: TeamApiEmail;
+  smartInbox?: SmartInboxService | undefined;
   hiddenAgents?: TeamApiHiddenAgents;
   routineRunPlaces?: TeamApiRoutineRunPlaces;
   agentNotificationLevels?: TeamApiAgentNotificationLevels;

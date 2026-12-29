@@ -37,6 +37,7 @@ import { useThreadNearPaymentCard } from "./NearPaymentThreadCard";
 import { classicThreadRows, naturalThreadRows, questionContextRows } from "./narration-rows";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
 import { threadReadingPlaces } from "./reading-places";
+import { TurnExtrasFooter } from "./TurnExtrasFooter";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { withQuestionContext } from "./stores/scroll-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
@@ -412,6 +413,15 @@ export function ConversationThread() {
             awaiting={awaiting()}
             selectionActions={selectionActions(current().threads)}
             subagents={{ selectedId: shownSubagentId(), onOpen: toggleSubagentPanel }}
+            messageFooter={(message) => (
+              <TurnExtrasFooter
+                agentId={current().agent.id}
+                threadId={current().threads.open?.id}
+                message={message}
+                server={props.server}
+                isWebRuntime={Boolean(props.runtime)}
+              />
+            )}
           />
         </>
       )}

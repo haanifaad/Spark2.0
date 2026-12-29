@@ -23,6 +23,7 @@ import {
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@spark/contracts/team-protocol/attachment-preview-v1";
 import { WORKFLOWS_SYNC_COLLECTION } from "@spark/contracts/team-protocol/sync-collections";
 import { WORKFLOW_BUILDER_CAPABILITY } from "@spark/contracts/team-protocol/workflow-builder-v1";
+import { WORKFLOWS_DRY_RUN_CAPABILITY } from "@spark/contracts/team-protocol/workflows-dry-run-v1";
 import { WORKFLOW_FOLDERS_CAPABILITY } from "@spark/contracts/team-protocol/workflow-folders-v1";
 import {
   WORKFLOW_PRESENCE_CAPABILITY,
@@ -99,6 +100,7 @@ export interface WorkflowHost {
   pauseSupported(): boolean;
   concurrencySupported(): boolean;
   portableSupported(): boolean;
+  dryRunSupported?(): boolean;
   foldersSupported(): boolean;
   folders(): Promise<WorkflowFoldersSnapshot>;
   folderAction(action: WorkflowFolderAction): Promise<WorkflowFoldersSnapshot>;
@@ -269,6 +271,8 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       mediaPrice: (input) => api().mediaPrice(input, serverId),
       folders: () => api().folders(serverId),
       folderAction: (action) => api().folderAction(action, serverId),
+      dryRun: (input) => api().dryRun(input, serverId),
+      testTrigger: (input) => api().testTrigger(input, serverId),
       setSpot: (input) => api().setSpot(input, serverId),
       builderOpen: (input) => api().builderOpen(input, serverId),
       builderSend: (input) => api().builderSend(input, serverId),
@@ -450,6 +454,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     pauseSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_PAUSE_CAPABILITY),
     concurrencySupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_CONCURRENCY_CAPABILITY),
     portableSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_PORTABLE_CAPABILITY),
+    dryRunSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_DRY_RUN_CAPABILITY),
     mediaUrl,
     mediaPreviewUrl,
     get githubConnector() {

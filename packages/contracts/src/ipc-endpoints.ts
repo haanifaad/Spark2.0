@@ -116,6 +116,7 @@ import type {
   AgentMemoryArchiveInput,
   AgentMemoryLimitPreference,
   AgentMemorySelectionState,
+  AgentMemoryTurnRecall,
   ArchivedAgentMemory,
   CreateAgentMemoryInput,
   DeleteAgentMemoryInput,
@@ -125,6 +126,13 @@ import type {
   SetAgentMemoryInclusionInput,
   UpdateAgentMemoryInput,
 } from "./ipc-agent-memories";
+import type {
+  ExportAgentMemoriesInput,
+  ExportAgentMemoriesResult,
+  ImportAgentMemoriesInput,
+  ImportAgentMemoriesResult,
+  ListTurnMemoryRecallsInput,
+} from "./team-protocol/agent-memory-provenance-v1";
 import type { AgentMemorySourceSettings, UpdateAgentMemorySourceInput } from "./ipc-agent-memory-source";
 import type { AgentNotificationLevelsSnapshot, SetAgentNotificationLevelInput } from "./ipc-agent-notification-levels";
 import type {
@@ -708,7 +716,17 @@ import type {
   ScreenAskTarget,
   ScreenAskWorkspace,
 } from "./ipc-screen-ask";
-import type { BackupConfigureInput, BackupRunResult, BackupStatus } from "./ipc-backup";
+import type {
+  BackupConfigureInput,
+  BackupCreateInput,
+  BackupPreviewInput,
+  BackupPreviewResult,
+  BackupRestoreInput,
+  BackupRestoreOutcome,
+  BackupRunResult,
+  BackupStatus,
+  BackupTestResult,
+} from "./ipc-backup";
 import type {
   ScreenDiveEvent,
   ScreenDiveListModelsInput,
@@ -862,6 +880,55 @@ import type {
 } from "./ipc-workflow-builder";
 import type { WorkflowFileSaveResult } from "./ipc-workflow-file";
 import type { WorkflowFolderAction, WorkflowFoldersSnapshot } from "./ipc-workflow-folders";
+import type {
+  InboxSnapshot,
+  InboxTriageInput,
+  SmartInboxFilter,
+} from "./team-protocol/smart-inbox-v1";
+import type {
+  AddKnowledgeDocumentInput,
+  AgentGuardrailConfig,
+  AttachKnowledgeCollectionInput,
+  ClassifyPromptRouteInput,
+  CreateKnowledgeCollectionInput,
+  DoctorReportView,
+  EmailTriageItemInput,
+  EmailTriageResult,
+  ExportRecipeInput,
+  GetAgentGuardrailInput,
+  ImportRecipeInput,
+  KnowledgeCollection,
+  KnowledgeDocument,
+  KnowledgeSearchHit,
+  ListTurnAuditsInput,
+  ModelRouteDecision,
+  ModelRoutingPolicy,
+  RecipeImportResult,
+  RecipePreviewResult,
+  RoutingFailoverEvent,
+  SearchKnowledgeInput,
+  SentinelScanView,
+  SetAgentGuardrailInput,
+  SetModelRoutingPolicyInput,
+  SparkRecipeBundle,
+  SwarmTeamPreset,
+  TurnActionAuditEntry,
+} from "./team-protocol/spark-features-v1";
+import type {
+  GetTurnDiffInput,
+  ListThreadDiffsInput,
+  RevertOutcome,
+  RevertTurnFileInput,
+  RevertTurnInput,
+  TurnDiffDetail,
+  TurnSnapshotSummary,
+} from "./team-protocol/workspace-diff-v1";
+import type {
+  WorkflowDryRunInput,
+  WorkflowDryRunResult,
+  WorkflowTestTriggerInput,
+  WorkflowTestTriggerResult,
+} from "./team-protocol/workflows-dry-run-v1";
 import type {
   WorkflowGitHubCatalog,
   WorkflowGitHubHistory,
@@ -1268,8 +1335,12 @@ export const IPC_ENDPOINTS = {
   backup: {
     getStatus: request<undefined, BackupStatus>()("backup:get-status"),
     configure: request<BackupConfigureInput, BackupStatus>()("backup:configure"),
-    runNow: request<undefined, BackupRunResult>()("backup:run-now"),
+    runNow: request<BackupCreateInput | undefined, BackupRunResult>()("backup:run-now"),
     openFolder: request<undefined, void>()("backup:open-folder"),
+    chooseArchive: request<undefined, string | null>()("backup:choose-archive"),
+    previewArchive: request<BackupPreviewInput, BackupPreviewResult>()("backup:preview-archive"),
+    restoreArchive: request<BackupRestoreInput, BackupRestoreOutcome>()("backup:restore-archive"),
+    testDestination: request<undefined, BackupTestResult>()("backup:test-destination"),
   },
   macAutomation: {
     request: request<readonly MacAutomationTarget[], MacAutomationResult[]>()("mac-automation:request"),
@@ -2106,6 +2177,11 @@ export const IPC_ENDPOINTS = {
     listArchivedMemories: scopedRequest<string, ArchivedAgentMemory[]>()("agent:list-archived-memories"),
     archiveMemory: scopedRequest<AgentMemoryArchiveInput, void>()("agent:archive-memory"),
     restoreMemory: scopedRequest<AgentMemoryArchiveInput, void>()("agent:restore-memory"),
+    listTurnRecalls: scopedRequest<ListTurnMemoryRecallsInput, AgentMemoryTurnRecall[]>()(
+      "agent:list-turn-memory-recalls",
+    ),
+    exportMemories: scopedRequest<ExportAgentMemoriesInput, ExportAgentMemoriesResult>()("agent:export-memories"),
+    importMemories: scopedRequest<ImportAgentMemoriesInput, ImportAgentMemoriesResult>()("agent:import-memories"),
   },
   sharedTables: {
     listTables: scopedQuery<SharedTable[]>()("shared:list-tables"),
@@ -2194,6 +2270,8 @@ export const IPC_ENDPOINTS = {
     mediaPrice: scopedRequest<WorkflowMediaPriceRequest, WorkflowMediaPrice>()("workflows:media-price"),
     folders: scopedQuery<WorkflowFoldersSnapshot>()("workflows:folders"),
     folderAction: scopedRequest<WorkflowFolderAction, WorkflowFoldersSnapshot>()("workflows:folder-action"),
+    dryRun: scopedRequest<WorkflowDryRunInput, WorkflowDryRunResult>()("workflows:dry-run"),
+    testTrigger: scopedRequest<WorkflowTestTriggerInput, WorkflowTestTriggerResult>()("workflows:test-trigger"),
     setSpot: scopedRequest<WorkflowSpotInput, void>()("workflows:set-spot"),
     builderOpen: scopedRequest<OpenWorkflowBuilderInput, WorkflowBuilderSession>()("workflows:builder-open"),
     builderSend: scopedRequest<SendWorkflowBuilderInput, AgentTask>()("workflows:builder-send"),
@@ -2248,6 +2326,41 @@ export const IPC_ENDPOINTS = {
     scheduleSend: scopedRequest<EmailScheduleInput, EmailScheduleResult>()("email:schedule-send"),
     cancelScheduled: scopedRequest<EmailScheduledRef, EmailSaveResult>()("email:cancel-scheduled"),
     sendScheduledNow: scopedRequest<EmailScheduledRef, EmailSendResult>()("email:send-scheduled-now"),
+  },
+  smartInbox: {
+    list: scopedRequest<SmartInboxFilter, InboxSnapshot>()("smart-inbox:list"),
+    triage: scopedRequest<InboxTriageInput, void>()("smart-inbox:triage"),
+  },
+  workspaceDiff: {
+    getTurnDiff: scopedRequest<GetTurnDiffInput, TurnDiffDetail | null>()("workspace-diff:turn"),
+    listThreadDiffs: scopedRequest<ListThreadDiffsInput, TurnSnapshotSummary[]>()("workspace-diff:thread"),
+    revertFile: scopedRequest<RevertTurnFileInput, RevertOutcome>()("workspace-diff:revert-file"),
+    revertTurn: scopedRequest<RevertTurnInput, RevertOutcome>()("workspace-diff:revert-turn"),
+  },
+  sparkFeatures: {
+    getGuardrail: scopedRequest<GetAgentGuardrailInput, AgentGuardrailConfig>()("spark:guardrails:get"),
+    setGuardrail: scopedRequest<SetAgentGuardrailInput, AgentGuardrailConfig>()("spark:guardrails:set"),
+    listTurnAudits: scopedRequest<ListTurnAuditsInput, TurnActionAuditEntry[]>()("spark:guardrails:audits"),
+    getRouterPolicy: scopedQuery<ModelRoutingPolicy>()("spark:router:get-policy"),
+    setRouterPolicy: scopedRequest<SetModelRoutingPolicyInput, ModelRoutingPolicy>()("spark:router:set-policy"),
+    classifyPrompt: scopedRequest<ClassifyPromptRouteInput, ModelRouteDecision>()("spark:router:classify"),
+    listFailovers: scopedQuery<RoutingFailoverEvent[]>()("spark:router:failovers"),
+    listCollections: scopedQuery<KnowledgeCollection[]>()("spark:knowledge:collections"),
+    createCollection: scopedRequest<CreateKnowledgeCollectionInput, KnowledgeCollection>()("spark:knowledge:create-collection"),
+    deleteCollection: scopedRequest<{ collectionId: string }, void>()("spark:knowledge:delete-collection"),
+    listDocuments: scopedRequest<{ collectionId: string }, KnowledgeDocument[]>()("spark:knowledge:list-documents"),
+    addDocument: scopedRequest<AddKnowledgeDocumentInput, KnowledgeDocument>()("spark:knowledge:add-document"),
+    removeDocument: scopedRequest<{ documentId: string }, void>()("spark:knowledge:remove-document"),
+    attachCollection: scopedRequest<AttachKnowledgeCollectionInput, string[]>()("spark:knowledge:attach-agent"),
+    listAgentCollections: scopedRequest<GetAgentGuardrailInput, string[]>()("spark:knowledge:agent-collections"),
+    searchKnowledge: scopedRequest<SearchKnowledgeInput, KnowledgeSearchHit[]>()("spark:knowledge:search"),
+    exportRecipe: scopedRequest<ExportRecipeInput, SparkRecipeBundle>()("spark:recipes:export"),
+    previewRecipe: scopedRequest<ImportRecipeInput, RecipePreviewResult>()("spark:recipes:preview"),
+    importRecipe: scopedRequest<ImportRecipeInput, RecipeImportResult>()("spark:recipes:import"),
+    listSwarmPresets: scopedQuery<SwarmTeamPreset[]>()("spark:swarm:presets"),
+    triageEmail: scopedRequest<EmailTriageItemInput[], EmailTriageResult[]>()("spark:email:triage"),
+    runDoctor: scopedQuery<DoctorReportView>()("spark:diagnostics:doctor"),
+    runSentinel: scopedQuery<SentinelScanView>()("spark:diagnostics:sentinel"),
   },
   routineResults: {
     options: scopedQuery<RoutineResultConnectionOption[], "required">()("routine-results:options"),
@@ -2682,6 +2795,9 @@ export const IPC_GROUP_PATHS = {
   workflows: "workflows",
   crm: "crm",
   email: "email",
+  smartInbox: "smartInbox",
+  workspaceDiff: "workspaceDiff",
+  sparkFeatures: "sparkFeatures",
   routineResults: "routineResults",
   billing: "billing",
   referral: "referral",

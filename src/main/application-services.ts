@@ -559,6 +559,7 @@ import type { UncleanExitProperties } from "./run-marker";
 import { ScreenAskWindowController } from "./screen-ask-window";
 import { ScreenCapturer } from "./screen-capture";
 import { BackupDesktopService } from "./backup-desktop-service";
+import { SmartInboxService } from "../backend/smart-inbox/inbox-service";
 import { ScreenDiveService } from "./screen-dive-service";
 import type { SecretStorageCipher } from "./secret-storage-cipher";
 import { selectedText, watchSelectedText } from "./selected-text";
@@ -1009,6 +1010,7 @@ export interface ApplicationServices {
   screenAsk: ScreenAskWindowController;
   screenDive: ScreenDiveService;
   backup: BackupDesktopService;
+  smartInbox: SmartInboxService;
   selectionSpeech: SelectionSpeech;
   hyprlandWorkAreas: HyprlandWorkAreas | null;
   agentTerminals: AgentTerminals;
@@ -4417,10 +4419,16 @@ export async function createApplicationServices({
     Effect.succeed(null);
   const geminiLive = geminiLiveHost(service, geminiLiveKeys);
   let screenDiveRef: ScreenDiveService | undefined;
+  let hostRef: HostService | undefined;
+  const smartInbox = new SmartInboxService(store.database, {
+    canAccessAgent: (memberId, agentId) =>
+      agentAccessRank(hostRef ? hostRef.channelPersonAgentLevel(memberId, agentId) : "chat") >= agentAccessRank("chat"),
+  });
   const host = new HostService({
     defaultServerDeleted,
     watchRelay,
     screenDive: () => screenDiveRef,
+    smartInbox,
     pluginCatalogLoaded: () => pluginCatalog.loaded(),
     onMemberUse: (memberId, client) => {
       accountActivity.memberUsed(memberId);
@@ -4838,6 +4846,7 @@ export async function createApplicationServices({
         catch: (cause) => new RemoteWorkflowError({ cause }),
       }),
   });
+  hostRef = host;
   teardown.push(TEARDOWN_ORDER.host, "the local host", () => runCauseEffect(host.shutdown()));
   providerAccountsHost.watchChanges(service, () => host.providerAccountsListening());
   const hostLive = ManagedRuntime.make(
@@ -5565,6 +5574,12 @@ export async function createApplicationServices({
   const backup = new BackupDesktopService({
     workspaceData,
     getDb: () => store.database.connection,
+    liveDbPath: store.database.path,
+    closeDatabase,
+    relaunch: () => {
+      if (app.isPackaged) relaunchApp(app, [...process.argv.slice(1), ...windowsGpuRelaunchArguments()]);
+      app.quit();
+    },
     appVersion: app.getVersion(),
   });
   if (!hostedServer && !serverModeEnvironment && !localServerChild) {
@@ -5984,6 +5999,7 @@ export async function createApplicationServices({
     workflowGitHub,
     crm,
     email,
+    smartInbox,
     routineResults: routineResultRuntime,
     providerRuntimes,
     closeDatabase,

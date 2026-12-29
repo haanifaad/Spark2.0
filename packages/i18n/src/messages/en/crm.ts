@@ -7,6 +7,7 @@ export const messages = defineMessages("crm", {
   "crm.page.loadFailed": "The CRM could not be loaded.",
   "crm.tabs.label": "CRM views",
   "crm.tab.customers": "Customers",
+  "crm.tab.pipeline": "Pipeline",
   "crm.tab.payments": "Payments",
   "crm.search": "Search CRM",
   "crm.new.button": "New",

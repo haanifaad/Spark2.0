@@ -13,10 +13,11 @@ import {
 import type { VoicePhase, VoiceTalkMode } from "@spark/ui/features/conversation/VoicePill";
 import { currentText } from "@spark/ui/text";
 import { encodePcm16, recordingToSamples, recordingToWav } from "@spark/ui/voice-recording";
-import { createEffect, createStore, onCleanup } from "solid-js";
+import { createEffect, createSignal, createStore, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { holdSpeech, releaseSpeech, SPEECH_LEVEL_COUNT, speechReading } from "../../speech/speech-playback";
 import { speechPort } from "../../speech/speech-port";
+import { VoiceSessionController, type VoiceSessionSnapshot } from "../../speech/voice-session-controller";
 import {
   dropDictatedReply,
   forgetDictatedMessage,
@@ -982,6 +983,28 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     const current = speechReading();
     return current?.serverId === deps.serverId && current.agentId === deps.agentId ? current : null;
   };
+  const [sessionSnapshot, setSessionSnapshot] = createSignal<VoiceSessionSnapshot>({
+    phase: "idle",
+    triggerMode: "hands-free-vad",
+    sttProvider: "local-sherpa",
+    ttsProvider: "local-supertonic",
+    epoch: 0,
+    talking: false,
+    transcript: "",
+    activeSentence: null,
+    queuedSentences: 0,
+    error: null,
+    levels: quietLevels(),
+  });
+  const sessionController = new VoiceSessionController({
+    stt: { providerId: "local-sherpa", transcribe: async () => "" },
+    tts: { providerId: "local-supertonic", speak: async () => undefined, stop: () => dropReply() },
+    dispatcher: { sendTranscript: async () => undefined, abortTurn: () => dropReply() },
+    triggerMode: "hands-free-vad",
+    continuousHandsFree: true,
+  });
+  const stopSessionSub = sessionController.subscribe(setSessionSnapshot);
+
   function phase(): VoicePhase {
     if (state.offline) return "offline";
     if (state.phase === "starting" || state.phase === "listening") return state.phase;
@@ -991,8 +1014,14 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
 
   void start();
 
+  onCleanup(() => {
+    stopSessionSub();
+    void sessionController.dispose();
+  });
+
   return {
     phase,
+    sessionSnapshot,
     muted: () => state.muted,
     talking: () => state.talking,
     error: () => state.error,
@@ -1000,10 +1029,16 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     downloadProgress: () => state.downloadProgress,
     levels: () => (phase() === "speaking" ? (reading()?.levels ?? state.levels) : state.levels),
     toggleMute,
-    setTalkMode,
+    setTalkMode: (mode: VoiceTalkMode) => {
+      sessionController.setTriggerMode(mode === "push" ? "push-to-talk" : "hands-free-vad", mode !== "push");
+      setTalkMode(mode);
+    },
     startTalking,
     stopTalking,
     cancelTalking,
-    interrupt,
+    interrupt: () => {
+      void sessionController.bargeIn();
+      interrupt();
+    },
   };
 }

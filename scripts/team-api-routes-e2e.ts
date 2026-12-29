@@ -2170,6 +2170,40 @@ const fakeAgents: TeamApiAgents = {
     deleteFailure === null
       ? Effect.sync(() => record("deleteAgent", agentId))
       : Effect.fail(new AgentLifecycleFailed({ operation: "deleteAgent", cause: new Error(deleteFailure) })),
+  listTurnRecalls: (agentId, threadId, turnId) => {
+    record("listTurnRecalls", agentId, threadId, turnId);
+    return [];
+  },
+  exportMemories: (agentId, format) => {
+    record("exportMemories", agentId, format);
+    return { format, content: format === "json" ? "[]" : "", count: 0 };
+  },
+  importMemories: (agentId, content) => {
+    record("importMemories", agentId, content);
+    return { imported: 0, skipped: 0 };
+  },
+  getTurnDiff: (agentId, turnId) => {
+    record("getTurnDiff", agentId, turnId);
+    return null;
+  },
+  listThreadDiffs: (agentId, threadId, limit) => {
+    record("listThreadDiffs", agentId, threadId, limit);
+    return [];
+  },
+  revertWorkspaceFile: async (agentId, turnId, relPath) => {
+    record("revertWorkspaceFile", agentId, turnId, relPath);
+    return { status: "not-found" };
+  },
+  revertWorkspaceTurn: async (agentId, turnId) => {
+    record("revertWorkspaceTurn", agentId, turnId);
+    return { status: "not-found" };
+  },
+  guardrails: unused("guardrails") as never,
+  modelRouter: unused("modelRouter") as never,
+  knowledge: unused("knowledge") as never,
+  exportSparkRecipe: unused("exportSparkRecipe"),
+  previewSparkRecipe: unused("previewSparkRecipe"),
+  importSparkRecipe: unused("importSparkRecipe"),
   getRuntimeSnapshot: () => ({
     agents: [],
     activeTurns: [],

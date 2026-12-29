@@ -284,6 +284,7 @@ import {
   WORKFLOWS_AGENT_FILES_CAPABILITY,
   WORKFLOWS_ANSWERS_CAPABILITY,
   WORKFLOWS_CAPABILITY,
+  WORKFLOWS_DRY_RUN_CAPABILITY,
   WORKFLOWS_CHANNELS_CAPABILITY,
   WORKFLOWS_CHATS_CAPABILITY,
   WORKFLOWS_CREDIT_MEDIA_CAPABILITY,
@@ -518,6 +519,7 @@ import { WATCH_RELAY_TEAM_CAPABILITY } from "@spark/contracts/team-protocol/watc
 import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@spark/contracts/team-protocol/whatsapp-agent-connector-v1";
 import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@spark/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@spark/contracts/team-protocol/whatsapp-read-only-v1";
+import { SMART_INBOX_CAPABILITY } from "@spark/contracts/team-protocol/smart-inbox-v1";
 import { WORKFLOW_BUILDER_CAPABILITY } from "@spark/contracts/team-protocol/workflow-builder-v1";
 import {
   WORKFLOW_PRESENCE_CAPABILITY,
@@ -608,7 +610,7 @@ import { routeAgentHidden, visibleSnapshot } from "./team-api/route-agent-hidden
 import { routeAgentImport } from "./team-api/route-agent-import";
 import { routeAgentInstall } from "./team-api/route-agent-install";
 import { routeAgentInstructions } from "./team-api/route-agent-instructions";
-import { routeAgentMemoryArchive, routeAgentMemoryPage } from "./team-api/route-agent-memories";
+import { routeAgentMemoryArchive, routeAgentMemoryPage, routeAgentMemoryProvenance } from "./team-api/route-agent-memories";
 import { routeAgentMemoryLimit } from "./team-api/route-agent-memory-limit";
 import { routeAgentNotificationLevels } from "./team-api/route-agent-notification-levels";
 import { routeAgentPendingRuntime } from "./team-api/route-agent-pending-runtime";
@@ -667,6 +669,8 @@ import { routeDirect } from "./team-api/route-direct";
 import { routeDiscordAccess } from "./team-api/route-discord-access";
 import { routeEmail } from "./team-api/route-email";
 import { routeEvents } from "./team-api/route-events";
+import { routeSmartInbox } from "./team-api/route-smart-inbox";
+import { routeSparkFeatures } from "./team-api/route-spark-features";
 import { routeFeedbackWithdraw } from "./team-api/route-feedback-withdraw";
 import { routeFiles } from "./team-api/route-files";
 import { routeFocusUse } from "./team-api/route-focus-use";
@@ -779,6 +783,7 @@ import { routeWhatsAppWorkingMessage } from "./team-api/route-whatsapp-working-m
 import { routeWorkflowBuilder } from "./team-api/route-workflow-builder";
 import { routeWorkflowFolders } from "./team-api/route-workflow-folders";
 import { routeWorkflows } from "./team-api/route-workflows";
+import { routeWorkspaceDiff } from "./team-api/route-workspace-diff";
 import { routeWorkspaceDirectory } from "./team-api/route-workspace-directory";
 import { type TeamSyncViewer, teamSyncCollections, teamSyncViewer } from "./team-api/sync-collections";
 import { SyncHub, type SyncHubViewer } from "./team-api/sync-hub";
@@ -2092,6 +2097,10 @@ export class TeamApiServer {
       if ((await routeConversationUnreadFrom(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentMemoryPage(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentMemoryArchive(context, this.#options.agents, hidden)) === "handled") return;
+      if ((await routeAgentMemoryProvenance(context, this.#options.agents, hidden)) === "handled") return;
+      if ((await routeWorkspaceDiff(context, this.#options.agents, hidden)) === "handled") return;
+      if ((await routeSmartInbox(context, this.#options.smartInbox)) === "handled") return;
+      if ((await routeSparkFeatures(context, this.#options.agents)) === "handled") return;
       if ((await routeWorkspaceDirectory(context, this.#options.agents, hidden)) === "handled") return;
       if (
         (await routeSpreadsheetCells(context, { agents: this.#options.agents, hiddenAgentIds: hidden })) === "handled"
@@ -4301,6 +4310,7 @@ export class TeamApiServer {
         if (capability === ROUTINE_FLOWS_CAPABILITY) return this.#options.routineFlows !== undefined;
         if (capability === ROUTINE_FLOW_STOP_CAPABILITY) return this.#options.routineFlows !== undefined;
         if (capability === WORKFLOWS_CAPABILITY) return this.#options.workflows !== undefined;
+        if (capability === WORKFLOWS_DRY_RUN_CAPABILITY) return this.#options.workflows !== undefined;
         if (capability === ROUTINE_CALENDAR_WORKFLOWS_CAPABILITY) return this.#options.workflows !== undefined;
         if (capability === WORKFLOW_PRESENCE_CAPABILITY) return this.#options.workflows !== undefined;
         if (capability === WORKFLOW_FOLDERS_CAPABILITY)
@@ -4369,6 +4379,7 @@ export class TeamApiServer {
           return this.#options.notificationRules !== undefined;
         if (capability === WATCH_RELAY_TEAM_CAPABILITY) return this.#options.watchRelay?.available() === true;
         if (capability === SCREEN_DIVE_CAPABILITY) return this.#options.screenDive?.() !== undefined;
+        if (capability === SMART_INBOX_CAPABILITY) return this.#options.smartInbox !== undefined;
         if (capability === PLUGIN_CATALOG_CAPABILITY) return this.#options.pluginCatalogLoaded?.() === true;
         return true;
       },

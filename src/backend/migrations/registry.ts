@@ -81,6 +81,8 @@ import { migration as migration0087 } from "./0087-budget-guardrails";
 import { migration as migration0088 } from "./0088-agent-memory-recall-provenance";
 import { migration as migration0089 } from "./0089-smart-inbox-triage";
 import { migration as migration0090 } from "./0090-workspace-snapshots";
+import { migration as migration0091 } from "./0091-guardrails-router-audit";
+import { migration as migration0092 } from "./0092-knowledge-collections";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -168,4 +170,6 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   migration0088,
   migration0089,
   migration0090,
+  migration0091,
+  migration0092,
 ];

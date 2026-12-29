@@ -177,6 +177,7 @@ import {
   sendOutlookDraft,
 } from "../outlook-drafts";
 import { PASSWORD_MANAGER_BRANDS } from "../password-vault";
+import type { KnowledgeSearchHit } from "@spark/contracts/team-protocol/spark-features-v1";
 import {
   type AppServerRequest,
   type DynamicToolCallParams,
@@ -707,6 +708,7 @@ export interface OpenBotToolRouterOptions {
   clientBrowser?: ClientBrowser | null | undefined;
   clientComputer?: ClientComputer | null | undefined;
   fromChrome?: ((deliveryId: string) => boolean) | undefined;
+  knowledgeSearch?: ((agentId: string, query: string, limit?: number) => KnowledgeSearchHit[]) | undefined;
   hooks: OpenBotToolRouterHooks;
 }
 
@@ -814,6 +816,7 @@ export class OpenBotToolRouter {
   readonly #passwordManagerConnected: (manager: PasswordManagerId) => boolean;
   readonly #feedbackFacts: FeedbackFacts | null;
   readonly #feedback: AgentFeedback | null;
+  readonly #knowledgeSearch: ((agentId: string, query: string, limit?: number) => KnowledgeSearchHit[]) | null;
   readonly #feedbackWithdrawal: FeedbackWithdrawal | null;
   readonly #toolFailures = new Map<
     string,
@@ -903,6 +906,7 @@ export class OpenBotToolRouter {
     this.#passwordManagerConnected = options.passwordManagerConnected ?? (() => false);
     this.#feedbackFacts = options.feedbackFacts ?? null;
     this.#feedback = options.feedback ?? null;
+    this.#knowledgeSearch = options.knowledgeSearch ?? null;
     this.#feedbackWithdrawal = options.feedbackWithdrawal ?? null;
     this.#serverClaims = options.serverClaims ?? null;
     this.#browserProfiles = options.browserProfiles ?? (() => null);
@@ -3512,6 +3516,16 @@ export class OpenBotToolRouter {
 
     const tableResult = yield* handleDataTool(params.tool, params.arguments, senderAgentId, this.#tables);
     if (tableResult) return tableResult;
+
+    if (params.tool === "search_knowledge") {
+      const args = params.arguments;
+      if (!isRecord(args) || !isString(args.query) || !args.query.trim()) {
+        return openBotToolFailure("query is required to search local knowledge collections.");
+      }
+      const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? Math.min(20, Math.max(1, Math.floor(args.limit))) : 6;
+      const hits = this.#knowledgeSearch ? this.#knowledgeSearch(senderAgentId, args.query.trim(), limit) : [];
+      return openBotToolResult({ query: args.query.trim(), count: hits.length, hits });
+    }
 
     if (params.tool === "suggest_marketplace_app") {
       const args = params.arguments;

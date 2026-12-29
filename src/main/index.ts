@@ -101,6 +101,9 @@ import { channelRoutineIpcHandlers } from "./ipc/channel-routine-handlers";
 import { computerUseIpcHandlers } from "./ipc/computer-use-handlers";
 import { creditsIpcHandlers } from "./ipc/credits-handlers";
 import { crmIpcHandlers } from "./ipc/crm-handlers";
+import { smartInboxIpcHandlers } from "./ipc/smart-inbox-handlers";
+import { sparkFeaturesIpcHandlers } from "./ipc/spark-features-handlers";
+import { workspaceDiffIpcHandlers } from "./ipc/workspace-diff-handlers";
 import { customAgentIpcHandlers } from "./ipc/custom-agent-handlers";
 import { customProviderIpcHandlers } from "./ipc/custom-provider-handlers";
 import { registerIpcGroups } from "./ipc/define-ipc-group";
@@ -966,6 +969,7 @@ function registerIpcHandlers({
   workflowGitHub,
   crm,
   email,
+  smartInbox,
   routineResults,
 }: ApplicationServices): void {
   const getDialogParent = () =>
@@ -1219,6 +1223,9 @@ function registerIpcHandlers({
     }),
     ...crmIpcHandlers({ crm, remoteServers }),
     ...emailIpcHandlers({ email, remoteServers, getMainWindow: getDialogParent, translate: language.translate }),
+    ...smartInboxIpcHandlers({ smartInbox, host, remoteServers }),
+    ...workspaceDiffIpcHandlers({ service, remoteServers }),
+    ...sparkFeaturesIpcHandlers({ service, remoteServers }),
     ...routineResultIpcHandlers({ routineResults, remoteServers }),
     ...channelMemoryIpcHandlers({ service, remoteServers }),
     ...channelRoutineIpcHandlers({ service, remoteServers }),

@@ -75,8 +75,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: 6px;
+  padding: 10px 10px 10px 12px;
   border-bottom: 1px solid var(--spark-border);
   background: var(--spark-bg-surface-raised);
 }
@@ -84,13 +84,14 @@
 .screen-dive-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex: 1;
   min-width: 0;
 }
 
 .screen-dive-logo {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: var(--spark-radius-md);
   flex-shrink: 0;
 }
@@ -100,18 +101,23 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex: 1;
 }
 
 .screen-dive-title-row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: nowrap;
 }
 
 .screen-dive-title {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--spark-text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .screen-dive-badge {
@@ -123,6 +129,8 @@
   background: var(--spark-accent-soft);
   border: 1px solid var(--spark-accent-strong);
   letter-spacing: 0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .screen-dive-status {
@@ -177,7 +185,7 @@
 .screen-dive-header-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   flex-shrink: 0;
 }
 
@@ -863,9 +871,18 @@
 
 .screen-dive-stop-banner {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.screen-dive-stop-banner > span,
+.screen-dive-stop-banner > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .screen-dive-inline-cta {
@@ -873,6 +890,7 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+  white-space: nowrap;
   padding: 3px 8px;
   border-radius: var(--spark-radius-sm);
   border: 1px solid currentColor;

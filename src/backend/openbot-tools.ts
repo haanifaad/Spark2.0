@@ -1025,6 +1025,15 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     },
   },
   {
+    name: "search_knowledge",
+    description:
+      "Search the user's local SQLite FTS knowledge collections attached to this agent (docs, runbooks, references, notes). Returns ranked snippets and document titles.",
+    shape: {
+      query: z.string().min(1).max(400).describe("Keywords or question to look up in local knowledge collections."),
+      limit: z.number().int().min(1).max(20).describe("Maximum chunks to return (default 6).").optional(),
+    },
+  },
+  {
     name: "send_message",
     description:
       "Queue an asynchronous message and optional local files for one or more OpenBot agents. On a reply, pass the original message id as replyToMessageId.",

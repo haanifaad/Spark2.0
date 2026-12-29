@@ -61,6 +61,10 @@ import {
   WORKFLOWS_SUNRA_ROUTES,
 } from "@spark/contracts/team-protocol/workflows-sunra-v1";
 import {
+  WORKFLOWS_DRY_RUN_CAPABILITY,
+  WORKFLOWS_DRY_RUN_ROUTES,
+} from "@spark/contracts/team-protocol/workflows-dry-run-v1";
+import {
   WORKFLOW_RUN_STEP_LIMIT,
   WORKFLOW_STEP_TEXT_LIMIT,
   WORKFLOWS_CAPABILITY,
@@ -80,6 +84,8 @@ import {
   parseSetWorkflowConcurrency,
   parseSetWorkflowPaused,
   parseStartWorkflowRun,
+  parseWorkflowDryRunInput,
+  parseWorkflowTestTriggerInput,
   parseWorkflowGitHubLastEvent,
   parseWorkflowGitHubRepository,
   parseWorkflowMediaPrice,
@@ -114,6 +120,7 @@ const WORKFLOW_STEP_SETTINGS_PATHS = new Set<string>(Object.values(WORKFLOWS_STE
 const WORKFLOW_PAUSE_PATHS = new Set<string>(Object.values(WORKFLOWS_PAUSE_ROUTES));
 const WORKFLOW_CONCURRENCY_PATHS = new Set<string>(Object.values(WORKFLOWS_CONCURRENCY_ROUTES));
 const WORKFLOW_PORTABLE_PATHS = new Set<string>(Object.values(WORKFLOWS_PORTABLE_ROUTES));
+const WORKFLOW_DRY_RUN_PATHS = new Set<string>(Object.values(WORKFLOWS_DRY_RUN_ROUTES));
 
 function serviceCatalog(catalog: WorkflowMediaCatalog): WorkflowMediaCatalog {
   return { models: catalog.models.filter((model) => model.provider !== "openbot") };
@@ -184,6 +191,7 @@ export async function routeWorkflows(
   const pausePath = WORKFLOW_PAUSE_PATHS.has(path);
   const concurrencyPath = WORKFLOW_CONCURRENCY_PATHS.has(path);
   const portablePath = WORKFLOW_PORTABLE_PATHS.has(path);
+  const dryRunPath = WORKFLOW_DRY_RUN_PATHS.has(path);
   if (
     method !== "POST" ||
     !(
@@ -200,6 +208,7 @@ export async function routeWorkflows(
       pausePath ||
       concurrencyPath ||
       portablePath ||
+      dryRunPath ||
       WORKFLOW_PATHS.has(path)
     )
   )
@@ -228,6 +237,8 @@ export async function routeWorkflows(
   if (settingsPath && !capabilities.has(WORKFLOWS_STEP_SETTINGS_CAPABILITY))
     throw new HttpError(400, sourceText("error.workflow.serverTooOld"));
   if (pausePath && !capabilities.has(WORKFLOWS_PAUSE_CAPABILITY))
+    throw new HttpError(400, sourceText("error.workflow.serverTooOld"));
+  if (dryRunPath && !capabilities.has(WORKFLOWS_DRY_RUN_CAPABILITY))
     throw new HttpError(400, sourceText("error.workflow.serverTooOld"));
   if (concurrencyPath && !capabilities.has(WORKFLOWS_CONCURRENCY_CAPABILITY))
     throw new HttpError(400, sourceText("error.workflow.serverTooOld"));
@@ -454,6 +465,16 @@ export async function routeWorkflows(
   if (path === WORKFLOWS_PORTABLE_ROUTES.export && files) {
     const detail = await usableDetail(stringField(body, "workflowId"), "manage");
     return json(200, fitted(await run(files.source(detail))));
+  }
+  if (path === WORKFLOWS_DRY_RUN_ROUTES.dryRun) {
+    const input = parse(parseWorkflowDryRunInput, body);
+    await visibleDetail(input.workflowId);
+    return json(200, fitted(await run(workflows.dryRun(input))));
+  }
+  if (path === WORKFLOWS_DRY_RUN_ROUTES.testTrigger) {
+    const input = parse(parseWorkflowTestTriggerInput, body);
+    await visibleDetail(input.workflowId);
+    return json(200, fitted(await run(workflows.testTrigger(input))));
   }
   if (path === WORKFLOWS_STEP_SETTINGS_ROUTES.read) {
     const stepId = stringField(body, "stepId");

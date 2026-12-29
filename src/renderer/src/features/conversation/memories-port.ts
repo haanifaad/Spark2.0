@@ -1,11 +1,16 @@
 import { INPUT_LIMITS } from "@spark/contracts/input-limits";
 import type {
+  AgentMemoryExportFormat,
   AgentMemorySelectionState,
   ArchivedAgentMemory,
   MemoryEntry,
   OpenBotDesktopApi,
   SetAgentMemoryInclusionInput,
 } from "@spark/contracts/ipc";
+import type {
+  ExportAgentMemoriesResult,
+  ImportAgentMemoriesResult,
+} from "@spark/contracts/team-protocol/agent-memory-provenance-v1";
 
 export interface MemoriesPort {
   ownerId: string;
@@ -22,6 +27,8 @@ export interface MemoriesPort {
     archive: (memoryId: string) => Promise<void>;
     restore: (memoryId: string) => Promise<void>;
   };
+  exportMemories?: (format: AgentMemoryExportFormat) => Promise<ExportAgentMemoriesResult>;
+  importMemories?: (content: string) => Promise<ImportAgentMemoriesResult>;
   create: (text: string) => Promise<void>;
   update: (memoryId: string, text: string) => Promise<void>;
   remove: (memoryId: string) => Promise<void>;
@@ -41,6 +48,8 @@ export type AgentMemoriesApi = Pick<
   | "listArchivedMemories"
   | "archiveMemory"
   | "restoreMemory"
+  | "exportMemories"
+  | "importMemories"
   | "onEvent"
 >;
 
@@ -70,6 +79,8 @@ export function agentMemoriesPort(
           },
         }
       : {}),
+    exportMemories: (format) => api.exportMemories({ agentId, format }),
+    importMemories: (content) => api.importMemories({ agentId, content }),
     create: async (text) => {
       await api.createMemory({ agentId, text });
     },

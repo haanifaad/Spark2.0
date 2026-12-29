@@ -1832,6 +1832,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         lastError: null,
         lastRemoteKey: null,
         destinationDir: "/mock/spark/backups",
+        destinationKind: "local",
+        s3: null,
+        webdav: null,
         encryptionReady: false,
         archives: [],
       }),
@@ -1843,6 +1846,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         lastError: null,
         lastRemoteKey: null,
         destinationDir: "/mock/spark/backups",
+        destinationKind: patch.destinationKind ?? "local",
+        s3: null,
+        webdav: null,
         encryptionReady: false,
         archives: [],
       }),
@@ -1850,6 +1856,14 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         throw new Error("Encrypted backups are unavailable in preview mode.");
       },
       openFolder: async () => undefined,
+      chooseArchive: async () => null,
+      previewArchive: async () => {
+        throw new Error("Encrypted backups are unavailable in preview mode.");
+      },
+      restoreArchive: async () => {
+        throw new Error("Encrypted backups are unavailable in preview mode.");
+      },
+      testDestination: async () => ({ ok: false, error: "Preview mode" }),
     },
     screenDive: (() => {
       const makeProvider = (model: string, baseUrl: string, supportsVision: boolean, temperature = 0.25) => ({
@@ -2296,10 +2310,138 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         (workflowId) => emitAgentEvent({ type: "workflows-changed", workflowId }),
         () => emitAgentEvent({ type: "workflow-folders-changed" }),
       );
-      return { ...workflows, ...workflowBuilder(workflows) };
+      return {
+        ...workflows,
+        ...workflowBuilder(workflows),
+        dryRun: async (_input) => ({
+          status: "done",
+          pausedAtNodeId: null,
+          steps: [],
+          diagnostics: [],
+          sideEffectsExecuted: 0,
+        }),
+        testTrigger: async () => ({
+          matched: true,
+          previewOutput: "[mock trigger payload]",
+          extractedFieldCount: 0,
+          extractedFields: {},
+        }),
+      };
     })(),
     crm: mockCrm(options.crm ?? {}, () => emitAgentEvent({ type: "crm-changed" })),
     email: mockEmail(options.email ?? mockEmailDemo(), (type) => emitAgentEvent({ type })),
+    smartInbox: {
+      list: async () => ({ items: [], unreadCount: 0, urgentCount: 0 }),
+      triage: async () => undefined,
+    },
+    workspaceDiff: {
+      getTurnDiff: async () => null,
+      listThreadDiffs: async () => [],
+      revertFile: async () => ({ status: "not-found" }),
+      revertTurn: async () => ({ status: "not-found" }),
+    },
+    sparkFeatures: {
+      getGuardrail: async (input) => ({
+        agentId: input.agentId,
+        profile: "workspace-safe",
+        maxCommandsPerTurn: null,
+        allowNetwork: true,
+        updatedAt: "",
+      }),
+      setGuardrail: async (input) => ({
+        agentId: input.agentId,
+        profile: input.profile,
+        maxCommandsPerTurn: input.maxCommandsPerTurn ?? null,
+        allowNetwork: input.allowNetwork ?? true,
+        updatedAt: new Date().toISOString(),
+      }),
+      listTurnAudits: async () => [],
+      getRouterPolicy: async () => ({
+        enabled: false,
+        fastModel: null,
+        codingModel: null,
+        reasoningModel: null,
+        preferFallbackOn429: true,
+        monthlySpendAlertUsd: null,
+        updatedAt: "",
+      }),
+      setRouterPolicy: async (input) => ({
+        enabled: input.enabled,
+        fastModel: input.fastModel ?? null,
+        codingModel: input.codingModel ?? null,
+        reasoningModel: input.reasoningModel ?? null,
+        preferFallbackOn429: input.preferFallbackOn429 ?? true,
+        monthlySpendAlertUsd: input.monthlySpendAlertUsd ?? null,
+        updatedAt: new Date().toISOString(),
+      }),
+      classifyPrompt: async () => ({
+        tier: "coding",
+        selectedModel: null,
+        rationale: "Mock router",
+        confidence: 0.8,
+      }),
+      listFailovers: async () => [],
+      listCollections: async () => [],
+      createCollection: async (input) => ({
+        id: "col-mock",
+        name: input.name,
+        description: input.description ?? "",
+        documentCount: 0,
+        chunkCount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }),
+      deleteCollection: async () => undefined,
+      listDocuments: async () => [],
+      addDocument: async (input) => ({
+        id: "doc-mock",
+        collectionId: input.collectionId,
+        title: input.title,
+        sourcePath: input.sourcePath ?? null,
+        byteLength: input.content.length,
+        chunkCount: 1,
+        createdAt: new Date().toISOString(),
+      }),
+      removeDocument: async () => undefined,
+      attachCollection: async () => [],
+      listAgentCollections: async () => [],
+      searchKnowledge: async () => [],
+      exportRecipe: async (input) => ({
+        schemaVersion: 1,
+        name: input.agentId,
+        description: "Mock recipe",
+        exportedAt: new Date().toISOString(),
+        agent: {
+          name: input.agentId,
+          title: "",
+          description: "",
+          provider: "codex",
+          model: "gpt-5.4",
+          reasoningEffort: "medium",
+          instructions: "",
+          access: "workspace",
+          guardrailProfile: "workspace-safe",
+        },
+        skills: [],
+        workflows: [],
+        mcpServers: [],
+      }),
+      previewRecipe: async () => ({
+        valid: true,
+        name: "Mock recipe",
+        description: "",
+        agentName: "Mock",
+        skillCount: 0,
+        workflowCount: 0,
+        mcpCount: 0,
+        warnings: [],
+      }),
+      importRecipe: async () => ({ agentId: "mock-agent", agentName: "Mock", workflowsCreated: 0 }),
+      listSwarmPresets: async () => [],
+      triageEmail: async () => [],
+      runDoctor: async () => ({ ok: true, checkedAt: new Date().toISOString(), dataDir: "/mock/spark", checks: [] }),
+      runSentinel: async () => ({ scannedAt: Date.now(), outDir: "/mock/spark-sentinel", newOccurrences: 0, totalIssues: 0, issues: [] }),
+    },
     routineResults: mockRoutineResults(routines, options, (agentId) =>
       emitAgentEvent({ type: "routines-changed", agentId }),
     ),
@@ -3831,6 +3973,14 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         memories.set(agentId, [...(memories.get(agentId) ?? []), memory]);
         emitAgentEvent({ type: "memories-changed", agentId });
       },
+      listTurnRecalls: async () => [],
+      exportMemories: async ({ agentId, format }) => {
+        const list = memories.get(agentId) ?? [];
+        const content =
+          format === "markdown" ? list.map((m) => `- ${m.text}`).join("\n") : JSON.stringify(list, null, 2);
+        return { format, content, count: list.length };
+      },
+      importMemories: async () => ({ imported: 0, skipped: 0 }),
       listTables: async () => clone(tables),
       deleteTable: async (input) => {
         tables = tables.filter((table) => table.name !== input.name);

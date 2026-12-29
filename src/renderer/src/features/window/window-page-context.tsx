@@ -19,6 +19,7 @@ export type WindowPage =
   | "library"
   | "crm"
   | "email"
+  | "inbox"
   | "dashboard"
   | "marketplace"
   | "settings"
@@ -260,6 +261,11 @@ const context = createSimpleContext({
         leavePricing();
         const serverId = activeServerId();
         if (serverId) usage.openDashboard(serverId, source);
+      },
+      openInbox(source: HTMLElement | null) {
+        leavePricing();
+        const serverId = activeServerId();
+        if (serverId) usage.openInbox(serverId, source);
       },
       openSettings(source: HTMLElement | null) {
         leavePricing();

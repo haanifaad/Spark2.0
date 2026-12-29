@@ -1,0 +1,177 @@
+import { Badge, Button } from "@spark/ui";
+import { useText } from "@spark/ui/text";
+import { createMemo, For, Show } from "solid-js";
+import { payState } from "./crm-model";
+import type { CrmViewModel } from "./crm-state";
+
+export function CrmKanban(props: { crm: CrmViewModel }) {
+  const { t } = useText();
+  const statuses = () => props.crm.statuses();
+
+  const latePaymentsByCustomer = createMemo(() => {
+    const map = new Map<string, (typeof props.crm.data extends () => infer D ? D extends { open: readonly (infer P)[] } ? P : never : never)[]>();
+    const today = props.crm.today();
+    for (const payment of props.crm.data().open) {
+      if (payState(payment, today) === "late") {
+        const list = map.get(payment.customerId) ?? [];
+        list.push(payment);
+        map.set(payment.customerId, list);
+      }
+    }
+    return map;
+  });
+
+  const filteredCustomers = createMemo(() => {
+    const q = props.crm.view.query.trim().toLowerCase();
+    return props.crm.customers().filter((customer) => {
+      if (!q) return true;
+      return `${customer.name} ${customer.contactEmail ?? ""} ${customer.domain ?? ""} ${customer.notes ?? ""}`.toLowerCase().includes(q);
+    });
+  });
+
+  const ungroupedCustomers = createMemo(() => {
+    const known = new Set(statuses().map((s) => s.id));
+    return filteredCustomers().filter((c) => !c.statusId || !known.has(c.statusId));
+  });
+
+  async function moveCustomer(customerId: string, statusId: string): Promise<void> {
+    const customer = props.crm.customer(customerId);
+    if (!customer || customer.statusId === statusId) return;
+    await props.crm.updateCustomer(customer, { statusId });
+  }
+
+  return (
+    <div style={{ padding: "16px", overflow: "auto", height: "100%" }}>
+      <div
+        style={{
+          display: "grid",
+          "grid-template-columns": "repeat(auto-fit, minmax(250px, 1fr))",
+          gap: "12px",
+          "align-items": "start",
+        }}
+      >
+        <For each={statuses()}>
+          {(status) => {
+            const items = createMemo(() => filteredCustomers().filter((c) => c.statusId === status.id));
+            return (
+              <div
+                style={{
+                  border: "1px solid var(--border, rgba(255,255,255,0.1))",
+                  "border-radius": "10px",
+                  background: "var(--surface-1, rgba(255,255,255,0.02))",
+                  padding: "10px",
+                  display: "grid",
+                  gap: "8px",
+                }}
+              >
+                <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center" }}>
+                  <span style={{ "font-weight": 600, "font-size": "13px" }}>
+                    {props.crm.statusText(status.id) || status.label}
+                  </span>
+                  <Badge variant="outline">{items().length}</Badge>
+                </div>
+
+                <For each={items()}>
+                  {(customer) => {
+                    const lateList = () => latePaymentsByCustomer().get(customer.id) ?? [];
+                    return (
+                      <div
+                        style={{
+                          padding: "10px",
+                          "border-radius": "8px",
+                          border: "1px solid var(--border, rgba(255,255,255,0.08))",
+                          background: "var(--surface-2, rgba(255,255,255,0.04))",
+                          display: "grid",
+                          gap: "6px",
+                        }}
+                      >
+                        <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "6px" }}>
+                          <span style={{ "font-weight": 600, "font-size": "13px" }}>{customer.name}</span>
+                          <Show when={lateList().length > 0}>
+                            <Badge variant="default">{lateList().length} late</Badge>
+                          </Show>
+                        </div>
+                        <Show when={customer.contactEmail}>
+                          {(email) => <span style={{ "font-size": "11px", opacity: 0.7 }}>{email()}</span>}
+                        </Show>
+                        <div style={{ display: "flex", gap: "4px", "flex-wrap": "wrap", "align-items": "center" }}>
+                          <select
+                            aria-label={`Stage for ${customer.name}`}
+                            value={customer.statusId ?? ""}
+                            onChange={(e) => {
+                              const next = e.currentTarget.value;
+                              if (next) void moveCustomer(customer.id, next);
+                            }}
+                            style={{
+                              height: "24px",
+                              "font-size": "11px",
+                              "border-radius": "6px",
+                              border: "1px solid var(--border, rgba(255,255,255,0.14))",
+                              background: "transparent",
+                              color: "inherit",
+                              padding: "0 4px",
+                            }}
+                          >
+                            <For each={statuses()}>
+                              {(option) => <option value={option.id}>{option.label}</option>}
+                            </For>
+                          </select>
+                          <Show when={lateList()[0]}>
+                            {(latePayment) => (
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="secondary"
+                                onClick={() => void props.crm.draftReminder(latePayment())}
+                              >
+                                {t("crm.tab.payments")} follow-up
+                              </Button>
+                            )}
+                          </Show>
+                        </div>
+                      </div>
+                    );
+                  }}
+                </For>
+              </div>
+            );
+          }}
+        </For>
+
+        <Show when={ungroupedCustomers().length > 0}>
+          <div
+            style={{
+              border: "1px solid var(--border, rgba(255,255,255,0.1))",
+              "border-radius": "10px",
+              padding: "10px",
+              display: "grid",
+              gap: "8px",
+            }}
+          >
+            <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center" }}>
+              <span style={{ "font-weight": 600, "font-size": "13px" }}>Unassigned</span>
+              <Badge variant="outline">{ungroupedCustomers().length}</Badge>
+            </div>
+            <For each={ungroupedCustomers()}>
+              {(customer) => (
+                <div style={{ padding: "8px", "border-radius": "6px", border: "1px solid var(--border, rgba(255,255,255,0.08))" }}>
+                  <div style={{ "font-weight": 600, "font-size": "13px" }}>{customer.name}</div>
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      if (e.currentTarget.value) void moveCustomer(customer.id, e.currentTarget.value);
+                    }}
+                    style={{ "margin-top": "4px", "font-size": "11px" }}
+                  >
+                    <option value="">Assign stage…</option>
+                    <For each={statuses()}>{(s) => <option value={s.id}>{s.label}</option>}</For>
+                  </select>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
+    </div>
+  );
+}

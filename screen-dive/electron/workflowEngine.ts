@@ -179,8 +179,28 @@ export class WorkflowEngine {
       case 'double_click':
       case 'right_click': {
         await requireControl();
-        const x = Number(interpolate(p.x ?? 0, vars));
-        const y = Number(interpolate(p.y ?? 0, vars));
+        let x = Number(interpolate(p.x ?? step.anchor?.fallbackX ?? 0, vars));
+        let y = Number(interpolate(p.y ?? step.anchor?.fallbackY ?? 0, vars));
+        if (step.anchor?.uiaName) {
+          const found = await host.engine
+            .call<Array<{ bounds?: { x: number; y: number; width: number; height: number } }>>('uia_find', {
+              query: interpolate(step.anchor.uiaName, vars),
+            })
+            .catch(() => []);
+          const b = found[0]?.bounds;
+          if (b && b.width > 0 && b.height > 0) {
+            x = Math.round(b.x + b.width / 2);
+            y = Math.round(b.y + b.height / 2);
+          }
+        } else if (step.anchor?.ocrText) {
+          const ocr = await host.engine.call<OcrResult>('ocr_screen', { monitorIndex: monIdx }).catch(() => null);
+          const needle = interpolate(step.anchor.ocrText, vars).toLowerCase();
+          const line = ocr?.lines?.find((l) => l.text.toLowerCase().includes(needle));
+          if (line?.bounds && line.bounds.width > 0 && line.bounds.height > 0) {
+            x = Math.round(line.bounds.x + line.bounds.width / 2);
+            y = Math.round(line.bounds.y + line.bounds.height / 2);
+          }
+        }
         const button = step.type === 'right_click' ? 'right' : 'left';
         const dbl = step.type === 'double_click';
         host.pushAnnotations([{ id: crypto.randomUUID(), kind: 'ripple', x, y, color: '#60f2b0', expiresAt: Date.now() + 1200 }]);

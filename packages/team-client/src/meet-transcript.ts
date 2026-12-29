@@ -67,6 +67,61 @@ export function meetCode(text: string) {
     return match[1]?.toLowerCase();
 }
 
+export type MeetingPlatform = "google-meet" | "microsoft-teams" | "jitsi";
+
+export interface ParsedMeetingLink {
+  platform: MeetingPlatform;
+  url: string;
+  code: string;
+  guestName: (botName: string) => string;
+}
+
+const TEAMS_INVITE = /(?:^|\s)(https:\/\/teams\.(?:microsoft|live)\.com\/l\/meetup-join\/[^\s<>]+)/iu;
+const JITSI_INVITE = /(?:^|\s)(https:\/\/meet\.jit\.si\/([a-zA-Z0-9_-]{3,128})(?:[?#]\S*)?)/iu;
+
+export function parseMultiPlatformMeetingLink(text: string): ParsedMeetingLink | null {
+  const gmeet = meetCode(text);
+  if (gmeet) {
+    return {
+      platform: "google-meet",
+      url: `https://meet.google.com/${gmeet}`,
+      code: gmeet,
+      guestName: (botName) => `${botName} (notes)`,
+    };
+  }
+  const teamsMatch = TEAMS_INVITE.exec(text);
+  if (teamsMatch?.[1]) {
+    return {
+      platform: "microsoft-teams",
+      url: teamsMatch[1].replace(/[.,]+$/, ""),
+      code: "teams",
+      // Teams rejects parentheses in guest display names.
+      guestName: (botName) => `${botName} notes`,
+    };
+  }
+  const jitsiMatch = JITSI_INVITE.exec(text);
+  if (jitsiMatch?.[1] && jitsiMatch[2]) {
+    return {
+      platform: "jitsi",
+      url: jitsiMatch[1].replace(/[.,]+$/, ""),
+      code: jitsiMatch[2],
+      guestName: (botName) => `${botName} (notes)`,
+    };
+  }
+  return null;
+}
+
+export type MeetNotesChatCommand = { kind: "stop" } | { kind: "question"; question: string };
+
+export function parseMeetNotesCommand(text: string): MeetNotesChatCommand | null {
+  const trimmed = text.trim();
+  const match = /^@notes(?:\s+([\s\S]+))?$/i.exec(trimmed);
+  if (!match) return null;
+  const body = (match[1] ?? "").trim();
+  if (!body || /^stop$/i.test(body)) return { kind: "stop" };
+  return { kind: "question", question: body };
+}
+
 export function meetCommand(input: {
   text: string;
   taskId?: string | null | undefined;

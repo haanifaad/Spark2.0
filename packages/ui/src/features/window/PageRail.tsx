@@ -255,6 +255,7 @@ function MediaCreditsButton(props: { row: MediaCreditsRailRow; onOpen: (button: 
 
 export type PageRailPage =
   | "agents"
+  | "inbox"
   | "dashboard"
   | "workflows"
   | "tasks"
@@ -269,6 +270,7 @@ export type PageRailPage =
   | "settings";
 
 export const PAGE_RAIL_PINNABLE_PAGES = [
+  "inbox",
   "dashboard",
   "workflows",
   "tasks",
@@ -297,6 +299,7 @@ export interface PageRailProps {
   mediaCredits?: readonly MediaCreditsRailRow[] | undefined;
   onMediaCredits?: ((provider: MediaCreditsRailRow["provider"]) => void) | undefined;
   onAgents: () => void;
+  onInbox?: ((button: HTMLElement) => void) | undefined;
   onDashboard?: ((button: HTMLElement) => void) | undefined;
   onDashboardWindow?: (() => void) | undefined;
   onWorkflows?: (() => void) | undefined;
@@ -530,7 +533,10 @@ export function PageRail(props: PageRailProps) {
   });
   const pages = createMemo((): RailPage[] => {
     const list: RailPage[] = [];
-    const { onWorkflows, onTasks, onSchedule } = props;
+    const { onWorkflows, onTasks, onSchedule, onInbox } = props;
+    if (onInbox) {
+      list.push({ id: "inbox", label: t("app.rail.inbox"), open: onInbox });
+    }
     const onDashboard = props.onDashboard;
     if (onDashboard) {
       const onDashboardWindow = props.onDashboardWindow;

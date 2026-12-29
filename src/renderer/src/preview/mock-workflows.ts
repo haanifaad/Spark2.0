@@ -831,5 +831,18 @@ export function mockWorkflows(
       githubTriggerOf(input.workflowId, input.nodeId);
       return beginRun({ workflowId: input.workflowId, requestId: input.requestId, fromNodeId: input.nodeId }, "github");
     },
+    dryRun: async () => ({
+      status: "done",
+      pausedAtNodeId: null,
+      steps: [],
+      diagnostics: [],
+      sideEffectsExecuted: 0,
+    }),
+    testTrigger: async () => ({
+      matched: true,
+      previewOutput: "[mock trigger payload]",
+      extractedFieldCount: 0,
+      extractedFields: {},
+    }),
   };
 }

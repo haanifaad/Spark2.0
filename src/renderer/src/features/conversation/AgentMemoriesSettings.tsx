@@ -1,4 +1,5 @@
 import type {
+  AgentMemoryExportFormat,
   AgentMemorySelectionChange,
   AgentMemorySelectionState,
   ArchivedAgentMemory,
@@ -272,6 +273,41 @@ export function AgentMemoriesSettings(props: AgentMemoriesSettingsProps) {
   const restoreAction = () =>
     archiveShown() ? (memory: MemoryEntry) => void moveMemory(memory, "restore") : undefined;
 
+  async function handleExport(format: AgentMemoryExportFormat): Promise<void> {
+    if (!props.port.exportMemories) return;
+    try {
+      const result = await props.port.exportMemories(format);
+      const ext = format === "markdown" ? "md" : "json";
+      const blob = new Blob([result.content], {
+        type: format === "markdown" ? "text/markdown;charset=utf-8" : "application/json;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${props.port.ownerLabel.replaceAll(/[^a-z0-9-_]/gi, "_")}-memories.${ext}`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${result.count} memories.`);
+    } catch (caught) {
+      toast.error(errorMessage(caught, "Could not export memories."));
+    }
+  }
+
+  async function handleImport(content: string) {
+    if (!props.port.importMemories) return { imported: 0, skipped: 0 };
+    try {
+      const result = await props.port.importMemories(content);
+      toast.success(`Imported ${result.imported} memories (${result.skipped} skipped).`);
+      await loadMemories(false);
+      return result;
+    } catch (caught) {
+      const message = errorMessage(caught, "Could not import memories.");
+      setError(message);
+      toast.error(message);
+      return { imported: 0, skipped: 0 };
+    }
+  }
+
   const pageError = () => (clearConfirmation() ? null : error());
 
   return (
@@ -300,6 +336,8 @@ export function AgentMemoriesSettings(props: AgentMemoriesSettingsProps) {
           onLetAgentDecide={(memory) => void setInclusion(memory, "automatic")}
           onArchive={archiveAction()}
           onRestore={restoreAction()}
+          onExport={props.port.exportMemories ? handleExport : undefined}
+          onImport={props.port.importMemories ? handleImport : undefined}
           onClearAll={() => setClearConfirmation(true)}
         />
       </Show>

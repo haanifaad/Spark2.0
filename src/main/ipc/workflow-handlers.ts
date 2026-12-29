@@ -75,6 +75,10 @@ import {
   WORKFLOWS_SUNRA_CAPABILITY,
   WORKFLOWS_SUNRA_ROUTES,
 } from "@spark/contracts/team-protocol/workflows-sunra-v1";
+import {
+  WORKFLOWS_DRY_RUN_CAPABILITY,
+  WORKFLOWS_DRY_RUN_ROUTES,
+} from "@spark/contracts/team-protocol/workflows-dry-run-v1";
 import { WORKFLOWS_CAPABILITY, WORKFLOWS_ROUTES } from "@spark/contracts/team-protocol/workflows-v1";
 import type { AppTranslate } from "@spark/i18n";
 import { sourceText } from "@spark/i18n/source";
@@ -114,6 +118,10 @@ import {
   workflowMediaProvidersOf,
 } from "@spark/team-client/workflow-decoding";
 import type { Effect } from "effect";
+import {
+  decodeWorkflowDryRunResult,
+  decodeWorkflowTestTriggerResult,
+} from "../../preload/workflow-decoding";
 import { app, type BrowserWindow, dialog, type SaveDialogOptions, type WebContents } from "electron";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -143,6 +151,8 @@ import {
   parseSetWorkflowConcurrency,
   parseSetWorkflowPaused,
   parseStartWorkflowRun,
+  parseWorkflowDryRunInput,
+  parseWorkflowTestTriggerInput,
   parseWorkflowDraftId,
   parseWorkflowGitHubLastEvent,
   parseWorkflowGitHubRepository,
@@ -174,6 +184,7 @@ interface WorkflowRemoteServers {
       | typeof WORKFLOWS_PAUSE_CAPABILITY
       | typeof WORKFLOWS_CONCURRENCY_CAPABILITY
       | typeof WORKFLOWS_PORTABLE_CAPABILITY
+      | typeof WORKFLOWS_DRY_RUN_CAPABILITY
       | typeof WORKFLOW_FOLDERS_CAPABILITY
       | typeof WORKFLOW_BUILDER_CAPABILITY,
   ): boolean;
@@ -369,6 +380,22 @@ export function workflowIpcHandlers({
       startRun: scopedHandler(parseStartWorkflowRun, {
         local: (input) => runCauseEffect(workflows.startRun(input)),
         remote: (input, serverId) => remote(serverId, WORKFLOWS_ROUTES.startRun, decodeRemoteWorkflowRunDetail, input),
+      }),
+      dryRun: scopedHandler(parseWorkflowDryRunInput, {
+        local: (input) => runCauseEffect(workflows.dryRun(input)),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, WORKFLOWS_DRY_RUN_CAPABILITY))
+            throw new Error(sourceText("error.workflow.serverTooOld"));
+          return remote(serverId, WORKFLOWS_DRY_RUN_ROUTES.dryRun, decodeWorkflowDryRunResult, input);
+        },
+      }),
+      testTrigger: scopedHandler(parseWorkflowTestTriggerInput, {
+        local: (input) => runCauseEffect(workflows.testTrigger(input)),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, WORKFLOWS_DRY_RUN_CAPABILITY))
+            throw new Error(sourceText("error.workflow.serverTooOld"));
+          return remote(serverId, WORKFLOWS_DRY_RUN_ROUTES.testTrigger, decodeWorkflowTestTriggerResult, input);
+        },
       }),
       runStep: scopedHandler(parseRunWorkflowStep, {
         local: (input) => runCauseEffect(workflows.runStep(input)),

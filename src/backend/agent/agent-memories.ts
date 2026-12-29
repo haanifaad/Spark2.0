@@ -1,10 +1,13 @@
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@spark/contracts/agent-memory-context";
 import { INPUT_LIMITS } from "@spark/contracts/input-limits";
+import { agentMemoryEnabled } from "@spark/contracts/ipc";
 import type {
   AgentEvent,
   AgentMemory,
   AgentMemoryArchiveInput,
+  AgentMemoryExportFormat,
   AgentMemorySelectionState,
+  AgentMemoryTurnRecall,
   ArchivedAgentMemory,
   ConversationMemoryChange,
   CreateAgentMemoryInput,
@@ -12,6 +15,10 @@ import type {
   SetAgentMemoryInclusionInput,
   UpdateAgentMemoryInput,
 } from "@spark/contracts/ipc";
+import type {
+  ExportAgentMemoriesResult,
+  ImportAgentMemoriesResult,
+} from "@spark/contracts/team-protocol/agent-memory-provenance-v1";
 import { isString } from "@spark/contracts/runtime-values";
 import { sourceText } from "@spark/i18n/source";
 import { redactSecrets } from "@spark/logging";
@@ -21,6 +28,7 @@ import {
   type AgentMemorySearchResult,
   AgentMemorySelectionError,
   AgentMemoryStore,
+  formatMemoriesExport,
 } from "../agent-memory-store";
 import type { AgentStore } from "../agent-store";
 import { normalizeMemorySite, normalizeMemoryText } from "../memory-store";
@@ -202,6 +210,63 @@ export class AgentMemories {
     if (this.#memories.clear(agentId) > 0) this.stateChanged(agentId);
   }
 
+  recordEssentialTurnRecalls(agentId: string, threadId: string, turnId: string): void {
+    const agent = this.#conversation.requireKnownAgent(agentId);
+    if (!agentMemoryEnabled(agent)) return;
+    const essentials = this.essentialFor(agentId);
+    if (essentials.length === 0) return;
+    this.#memories.recordTurnRecalls(
+      agentId,
+      threadId,
+      turnId,
+      essentials.map((memory) => ({
+        memoryId: memory.id,
+        reason: "essential" as const,
+        bytes: Buffer.byteLength(memory.text, "utf8"),
+      })),
+    );
+  }
+
+  listTurnRecalls(agentId: string, threadId: string, turnId: string): AgentMemoryTurnRecall[] {
+    this.#conversation.requireKnownAgent(agentId);
+    return this.#memories.listTurnRecalls(agentId, threadId, turnId);
+  }
+
+  exportMemories(agentId: string, format: AgentMemoryExportFormat): ExportAgentMemoriesResult {
+    this.#conversation.requireKnownAgent(agentId);
+    const list = this.#memories.list(agentId);
+    return {
+      format,
+      content: formatMemoriesExport(list, format),
+      count: list.length,
+    };
+  }
+
+  importMemories(agentId: string, content: string): ImportAgentMemoriesResult {
+    this.#conversation.requireKnownAgent(agentId);
+    const entries = parseImportedMemoryEntries(content);
+    const existing = new Set(this.#memories.list(agentId).map((m) => normalizeMemoryText(m.text)));
+    const limit = this.#memories.limit();
+    let imported = 0;
+    let skipped = 0;
+    for (const entry of entries) {
+      const normalized = normalizeMemoryText(entry.text);
+      if (!normalized || existing.has(normalized) || existing.size >= limit) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        this.#memories.createManual(agentId, entry.text.slice(0, INPUT_LIMITS.agentMemoryText), entry.site ?? null);
+        existing.add(normalized);
+        imported += 1;
+      } catch {
+        skipped += 1;
+      }
+    }
+    if (imported > 0) this.stateChanged(agentId);
+    return { imported, skipped };
+  }
+
   duplicate(sourceAgentId: string, targetAgentId: string): void {
     this.#memories.duplicate(sourceAgentId, targetAgentId);
   }
@@ -314,10 +379,21 @@ export class AgentMemories {
             ? sourceText("error.backend.memorySearchQuery")
             : `${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`,
         );
-      const result = memoryRecallResult(
-        this.#restoreFound(senderAgentId, this.#memories.search(senderAgentId, parsed.data.query, parsed.data.limit)),
-        redact,
-      );
+      const found = this.#restoreFound(senderAgentId, this.#memories.search(senderAgentId, parsed.data.query, parsed.data.limit));
+      const result = memoryRecallResult(found, redact);
+      if (params.turnId && found.memories.length > 0) {
+        const publicThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
+        this.#memories.recordTurnRecalls(
+          senderAgentId,
+          publicThreadId,
+          params.turnId,
+          found.memories.slice(0, result.count).map((memory) => ({
+            memoryId: memory.id,
+            reason: memory.site ? ("site-match" as const) : ("search-match" as const),
+            bytes: Buffer.byteLength(memory.text, "utf8"),
+          })),
+        );
+      }
       this.#emitRecallProgress(params, senderAgentId, result.count);
       return result.response;
     }
@@ -913,4 +989,35 @@ function addChanges(
 function reviewSite(site: string | null | undefined): { site?: string } {
   const normalized = site ? normalizeMemorySite(site) : null;
   return normalized ? { site: normalized } : {};
+}
+
+function parseImportedMemoryEntries(content: string): Array<{ text: string; site?: string }> {
+  const trimmed = content.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      const list = Array.isArray(parsed) ? parsed : [parsed];
+      const out: Array<{ text: string; site?: string }> = [];
+      for (const item of list) {
+        if (typeof item === "string" && item.trim()) {
+          out.push({ text: item.trim() });
+        } else if (item && typeof item === "object" && "text" in item && typeof item.text === "string" && item.text.trim()) {
+          const site = "site" in item && typeof item.site === "string" && item.site.trim() ? item.site.trim() : undefined;
+          out.push(site ? { text: item.text.trim(), site } : { text: item.text.trim() });
+        }
+      }
+      return out;
+    } catch {
+      // fall through to line/markdown parsing
+    }
+  }
+  const out: Array<{ text: string; site?: string }> = [];
+  for (const rawLine of trimmed.split(/\r?\n/u)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("_")) continue;
+    const bullet = line.replace(/^[-*]\s+/u, "").trim();
+    if (bullet) out.push({ text: bullet });
+  }
+  return out;
 }

@@ -31,6 +31,7 @@ const DIRECT_NAMES = new Set([
   "message_task",
   "close_task",
   "search_memories",
+  "search_knowledge",
   "routine_no_update",
   "routine_report_failure",
   "remember",

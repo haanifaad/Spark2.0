@@ -74,6 +74,9 @@ export async function refreshScreenDiveState(): Promise<ScreenDiveState | null> 
     const [state, history] = await Promise.all([api.getState(), api.getHistory()]);
     if (gen !== refreshGeneration) return null;
     setScreenDiveState(state);
+    if (state.installed && !state.error) {
+      setScreenDiveLocalError(null);
+    }
     if (!screenDiveBusy()) {
       setScreenDiveMessages(history);
     }

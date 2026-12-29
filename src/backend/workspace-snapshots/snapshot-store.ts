@@ -224,6 +224,25 @@ export class WorkspaceSnapshotStore {
     });
   }
 
+  listThreadSnapshots(agentId: string, threadId: string, limit = this.maxPerAgent): TurnSnapshotSummary[] {
+    const rows = databaseRows(
+      cachedStatement(
+        this.db,
+        `SELECT turn_id, agent_id, thread_id, workspace_root, mode, base_ref,
+                files_changed, additions, deletions, created_at
+         FROM workspace_turn_snapshots
+         WHERE agent_id = ? AND thread_id = ?
+         ORDER BY created_at DESC, rowid DESC
+         LIMIT ?`,
+      ).all(agentId, threadId, Math.max(1, limit)),
+    );
+    return rows.map((row) => {
+      const parsed = decodeSummaryRow(row);
+      if (!parsed) throw new Error("Failed to decode workspace snapshot summary.");
+      return parsed;
+    });
+  }
+
   referencedBlobHashes(): Set<string> {
     const rows = databaseRows(
       cachedStatement(

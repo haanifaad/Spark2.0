@@ -1357,6 +1357,20 @@ export function createWorkflowsController(
         return queued(() => host.workflows.exportFile(workflowId));
       };
     },
+    get onDryRun() {
+      if (host.dryRunSupported && !host.dryRunSupported()) return undefined;
+      return (input: Parameters<typeof host.workflows.dryRun>[0]) => {
+        flush();
+        return queued(() => host.workflows.dryRun(input));
+      };
+    },
+    get onTestTrigger() {
+      if (host.dryRunSupported && !host.dryRunSupported()) return undefined;
+      return (input: Parameters<typeof host.workflows.testTrigger>[0]) => {
+        flush();
+        return queued(() => host.workflows.testTrigger(input));
+      };
+    },
     onDelete: removeWorkflow,
   };
 

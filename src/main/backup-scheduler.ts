@@ -109,8 +109,9 @@ export async function pruneBackupsBeyondRetention(
 export interface BackupSchedulerOptions {
   statePath: string;
   getDb: () => DatabaseSync;
-  getAuth: () => BackupAuth;
+  getAuth: () => BackupAuth | Promise<BackupAuth>;
   destination: BackupDestinationAdapter;
+  getDestination?: () => BackupDestinationAdapter;
   appVersion: string;
   extraDirs?: readonly BackupExtraDirSpec[];
   remotePrefix?: string;
@@ -140,9 +141,9 @@ export class BackupScheduler {
     return next;
   }
 
-  async runOnce(now = new Date()): Promise<BackupScheduleState> {
+  async runOnce(now = new Date(), authOverride?: BackupAuth): Promise<BackupScheduleState> {
     if (this.inFlight) return await this.inFlight;
-    this.inFlight = this.executeRun(now).finally(() => {
+    this.inFlight = this.executeRun(now, authOverride).finally(() => {
       this.inFlight = null;
     });
     return await this.inFlight;
@@ -171,25 +172,27 @@ export class BackupScheduler {
     this.timer = null;
   }
 
-  private async executeRun(now: Date): Promise<BackupScheduleState> {
+  private async executeRun(now: Date, authOverride?: BackupAuth): Promise<BackupScheduleState> {
     const current = await this.getState();
     const tempDir = await mkdtemp(join(tmpdir(), "spark-sched-backup-"));
     const stamp = now.toISOString().replaceAll(":", "-").replaceAll(".", "-");
     const prefix = (this.options.remotePrefix ?? "backups").replace(/^\/+|\/+$/gu, "");
     const remoteKey = prefix ? `${prefix}/spark-${stamp}.sparkbackup` : `spark-${stamp}.sparkbackup`;
     const localTempArchive = join(tempDir, "archive.sparkbackup");
+    const activeDestination = this.options.getDestination?.() ?? this.options.destination;
 
     try {
+      const auth = authOverride ?? (await this.options.getAuth());
       await createEncryptedBackup({
         db: this.options.getDb(),
         outputPath: localTempArchive,
-        auth: this.options.getAuth(),
+        auth,
         appVersion: this.options.appVersion,
         extraDirs: this.options.extraDirs,
       });
 
-      await this.options.destination.upload(remoteKey, localTempArchive);
-      await pruneBackupsBeyondRetention(this.options.destination, prefix, current.retentionCount);
+      await activeDestination.upload(remoteKey, localTempArchive);
+      await pruneBackupsBeyondRetention(activeDestination, prefix, current.retentionCount);
 
       const okState: BackupScheduleState = {
         ...current,

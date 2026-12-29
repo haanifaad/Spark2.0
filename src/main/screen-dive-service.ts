@@ -380,21 +380,37 @@ function resolveScreenDiveRoot(options: ScreenDiveServiceOptions): string {
 }
 
 function resolveElectronExecutable(rootPath: string, appPath: string): string | null {
-  const rel =
+  const bundledRel =
+    process.platform === "win32"
+      ? ["runtime", "electron.exe"]
+      : process.platform === "darwin"
+        ? ["runtime", "Electron.app", "Contents", "MacOS", "Electron"]
+        : ["runtime", "electron"];
+  const nmRel =
     process.platform === "win32"
       ? ["node_modules", "electron", "dist", "electron.exe"]
       : process.platform === "darwin"
         ? ["node_modules", "electron", "dist", "Electron.app", "Contents", "MacOS", "Electron"]
         : ["node_modules", "electron", "dist", "electron"];
   const candidates = [
-    join(rootPath, ...rel),
-    join(appPath, ...rel),
-    resolve(appPath, "..", "Screen dive", ...rel),
+    join(rootPath, ...bundledRel),
+    join(rootPath, ...nmRel),
+    join(appPath, "screen-dive", ...nmRel),
+    join(appPath, ...nmRel),
+    resolve(appPath, "..", "Screen dive", ...nmRel),
   ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
   }
   return null;
+}
+
+function isMissingRuntimeError(message: string | null): boolean {
+  return (
+    message !== null &&
+    (message.startsWith("Screen Dive runtime not found") ||
+      message.startsWith("Screen Dive Electron runtime not found"))
+  );
 }
 
 /**
@@ -443,14 +459,23 @@ export class ScreenDiveService {
     );
   }
 
+  private missingRuntimeMessage(): string {
+    if (!existsSync(join(this.rootPath, "dist-electron", "electron", "main.js"))) {
+      return `Screen Dive runtime not found at ${this.rootPath}.`;
+    }
+    const exeName = process.platform === "win32" ? "electron.exe" : "electron";
+    return `Screen Dive Electron runtime not found under ${this.rootPath} (expected runtime/${exeName}).`;
+  }
+
   private createBaseState(): ScreenDiveState {
+    const installed = this.isInstalled();
     return {
-      installed: this.isInstalled(),
+      installed,
       running: false,
       starting: false,
       standaloneConflict: false,
       windowVisible: false,
-      error: this.isInstalled() ? null : `Screen Dive runtime not found at ${this.rootPath}.`,
+      error: installed ? null : this.missingRuntimeMessage(),
       mode: "observe",
       sessionActive: false,
       emergencyStopped: false,
@@ -582,9 +607,15 @@ export class ScreenDiveService {
 
   public getState(): ScreenDiveState {
     this.syncSettingsFromDiskIfChanged();
+    const installed = this.isInstalled();
+    if (installed && isMissingRuntimeError(this.error)) {
+      this.error = null;
+    } else if (!installed && !this.error) {
+      this.error = this.missingRuntimeMessage();
+    }
     return {
       ...this.snapshot,
-      installed: this.isInstalled(),
+      installed,
       running: this.proc !== null && this.ready,
       starting: this.starting,
       standaloneConflict: this.standaloneConflict,
@@ -602,7 +633,7 @@ export class ScreenDiveService {
     if (this.startPromise) return this.startPromise;
     const electronExe = resolveElectronExecutable(this.rootPath, this.appPath);
     if (!electronExe || !existsSync(join(this.rootPath, "dist-electron", "electron", "main.js"))) {
-      this.error = `Screen Dive runtime not found at ${this.rootPath}.`;
+      this.error = this.missingRuntimeMessage();
       this.emitState();
       throw new Error(this.error);
     }

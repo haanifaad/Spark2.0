@@ -1,21 +1,23 @@
 import type { CrmCustomer } from "@spark/contracts/ipc";
-import { buttonVariants, CreditCard, DropdownMenu, IconButton, Plug, Plus, SlidingTabs, UsersRound } from "@spark/ui";
+import { buttonVariants, CreditCard, DropdownMenu, IconButton, Plug, Plus, SlidingTabs, Sparkles, UsersRound } from "@spark/ui";
 import { FileSearch } from "@spark/ui/features/files/FileList";
 import { useText } from "@spark/ui/text";
 import { createEffect, createMemo, For, Show } from "solid-js";
 import { CrmCustomerPanel } from "./CrmCustomerPanel";
 import { CrmCustomers } from "./CrmCustomers";
+import { CrmKanban } from "./CrmKanban";
 import { CrmDialog } from "./CrmDialog";
 import { CrmPayments } from "./CrmPayments";
 import { ReviewButton, ReviewPanel } from "./CrmReview";
 import { CRM_TABS, type CrmTab, payState } from "./crm-model";
 import { type CrmForm, type CrmViewModel, type CrmViewProps, createCrmView } from "./crm-state";
 
-const TAB_ICON = { customers: UsersRound, payments: CreditCard } satisfies Record<CrmTab, typeof UsersRound>;
-const TAB_KEY = { customers: "crm.tab.customers", payments: "crm.tab.payments" } as const satisfies Record<
-  CrmTab,
-  string
->;
+const TAB_ICON = { customers: UsersRound, pipeline: Sparkles, payments: CreditCard } satisfies Record<CrmTab, typeof UsersRound>;
+const TAB_KEY = {
+  customers: "crm.tab.customers",
+  pipeline: "crm.tab.pipeline",
+  payments: "crm.tab.payments",
+} as const satisfies Record<CrmTab, string>;
 
 function isTab(value: string): value is CrmTab {
   return CRM_TABS.some((tab) => tab === value);
@@ -132,6 +134,9 @@ export function CrmView(props: CrmViewProps) {
         <SlidingTabs.ContentSlot class="crm-views">
           <SlidingTabs.Content value="customers" class="crm-view">
             <CrmCustomers crm={crm} />
+          </SlidingTabs.Content>
+          <SlidingTabs.Content value="pipeline" class="crm-view">
+            <CrmKanban crm={crm} />
           </SlidingTabs.Content>
           <SlidingTabs.Content value="payments" class="crm-view">
             <CrmPayments crm={crm} />

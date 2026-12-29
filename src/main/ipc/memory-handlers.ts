@@ -1,6 +1,13 @@
 import { TEAM_API_ROUTES } from "@spark/contracts/team-api-routes";
 import { AGENT_MEMORIES_CAPABILITY } from "@spark/contracts/team-protocol/agent-memories-v1";
 import { AGENT_MEMORY_ARCHIVE_CAPABILITY } from "@spark/contracts/team-protocol/agent-memory-archive-v1";
+import {
+  AGENT_MEMORY_PROVENANCE_CAPABILITY,
+  AGENT_MEMORY_PROVENANCE_ROUTES,
+  parseExportAgentMemoriesInput,
+  parseImportAgentMemoriesInput,
+  parseListTurnMemoryRecallsInput,
+} from "@spark/contracts/team-protocol/agent-memory-provenance-v1";
 import { sourceText } from "@spark/i18n/source";
 import {
   archiveAgentMemory,
@@ -13,6 +20,11 @@ import {
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { decodeAgentMemory } from "../remote-agent-decoding";
+import {
+  decodeExportAgentMemoriesResult,
+  decodeImportAgentMemoriesResult,
+  decodeTurnMemoryRecalls,
+} from "../../preload/agent-decoding";
 import { decodeVoid } from "../remote-host-decoding";
 import type { RemoteServerManager } from "../remote-server-manager";
 import {
@@ -142,6 +154,52 @@ export function memoryIpcHandlers({
             restoreAgentMemory(
               (method, path, decode, body) => remoteServers.request(serverId, path, decode, { method, body }),
               input,
+            ),
+          );
+        },
+      }),
+      listTurnRecalls: scopedHandler(parseListTurnMemoryRecallsInput, {
+        local: (input) => service.listTurnRecalls(input.agentId, input.threadId, input.turnId),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_MEMORY_PROVENANCE_CAPABILITY)) return [];
+          return runCauseEffect(
+            remoteServers.request(
+              serverId,
+              AGENT_MEMORY_PROVENANCE_ROUTES.recalls,
+              decodeTurnMemoryRecalls,
+              { method: "POST", body: input },
+            ),
+          );
+        },
+      }),
+      exportMemories: scopedHandler(parseExportAgentMemoriesInput, {
+        local: (input) => service.exportMemories(input.agentId, input.format),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_MEMORY_PROVENANCE_CAPABILITY)) {
+            throw new Error(sourceText("error.team.agentMemoryArchiveUnsupported"));
+          }
+          return runCauseEffect(
+            remoteServers.request(
+              serverId,
+              AGENT_MEMORY_PROVENANCE_ROUTES.exportMemories,
+              decodeExportAgentMemoriesResult,
+              { method: "POST", body: input },
+            ),
+          );
+        },
+      }),
+      importMemories: scopedHandler(parseImportAgentMemoriesInput, {
+        local: (input) => service.importMemories(input.agentId, input.content),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_MEMORY_PROVENANCE_CAPABILITY)) {
+            throw new Error(sourceText("error.team.agentMemoryArchiveUnsupported"));
+          }
+          return runCauseEffect(
+            remoteServers.request(
+              serverId,
+              AGENT_MEMORY_PROVENANCE_ROUTES.importMemories,
+              decodeImportAgentMemoriesResult,
+              { method: "POST", body: input },
             ),
           );
         },

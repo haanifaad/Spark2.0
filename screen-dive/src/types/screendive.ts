@@ -45,6 +45,7 @@ export interface CaptureResult {
   timestamp: string;
   redacted?: boolean;
   redactReason?: string;
+  redactedRegions?: Bounds[];
 }
 
 export interface WindowInfo {
@@ -318,6 +319,14 @@ export interface AssistantMessage {
   isFinal?: boolean;
 }
 
+export interface WorkflowStepAnchor {
+  uiaName?: string;
+  ocrText?: string;
+  windowTitle?: string;
+  fallbackX?: number;
+  fallbackY?: number;
+}
+
 export interface WorkflowStep {
   id: string;
   type:
@@ -353,6 +362,7 @@ export interface WorkflowStep {
     | 'notify';
   label: string;
   params: Record<string, unknown>;
+  anchor?: WorkflowStepAnchor;
   onError: 'abort' | 'skip' | 'retry';
   retries: number;
   disabled?: boolean;
@@ -467,6 +477,8 @@ export interface PermissionSettings {
   voiceSilenceMs?: number;
   voiceHotkey?: string;
   captureFps: number;
+  coachMode?: boolean;
+  privacyZones?: Array<{ id: string; label: string; x: number; y: number; width: number; height: number }>;
   sparkBridgeEnabled: false; // Strictly locked to user-only, never agent-accessible
 }
 
@@ -530,6 +542,7 @@ export interface AppSnapshotState {
   settings: AppSettings;
   activeWindow: WindowInfo | null;
   monitors: MonitorInfo[];
+  coachPendingStep?: { id: string; reply: string; turnNumber: number } | null;
 }
 
 export interface ScreenDiveApi {
@@ -637,6 +650,7 @@ export interface ScreenDiveApi {
   assistantStop: () => Promise<void>;
   assistantHistory: () => Promise<AssistantMessage[]>;
   assistantClear: () => Promise<void>;
+  coachAdvance: () => Promise<{ ok: boolean }>;
 
   // Workflows
   listWorkflows: () => Promise<WorkflowDefinition[]>;

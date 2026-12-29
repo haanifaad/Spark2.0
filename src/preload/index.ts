@@ -160,6 +160,32 @@ import { decodeChannelCompactAvailability } from "@spark/contracts/team-protocol
 import { composerFilePreview } from "@spark/ui/features/conversation/composer-file-preview";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
+  decodeInboxSnapshot,
+  decodeOptionalTurnDiffDetail,
+  decodeRevertOutcome,
+  decodeTurnSnapshotSummaryList,
+} from "./smart-inbox-decoding";
+import {
+  decodeAgentGuardrailConfig,
+  decodeDoctorReportView,
+  decodeEmailTriageResultList,
+  decodeSentinelScanView,
+  decodeKnowledgeCollection,
+  decodeKnowledgeCollectionList,
+  decodeKnowledgeDocument,
+  decodeKnowledgeDocumentList,
+  decodeKnowledgeSearchHitList,
+  decodeModelRouteDecision,
+  decodeModelRoutingPolicy,
+  decodeRecipeImportResult,
+  decodeRecipePreviewResult,
+  decodeRoutingFailoverList,
+  decodeSparkRecipeBundle,
+  decodeStringList,
+  decodeSwarmTeamPresetList,
+  decodeTurnActionAuditList,
+} from "./spark-features-decoding";
+import {
   decodeAccountUsageFromMain,
   decodeAgent,
   decodeAgentAnalyticsFromMain,
@@ -174,6 +200,7 @@ import {
   decodeAssistanceFromMain,
   decodeAutomationRunCommand,
   decodeDuplicateAgentResultFromMain,
+  decodeExportAgentMemoriesResult,
   decodeFollowUpServerStatusFromMain,
   decodeFollowUpStatusFromMain,
   decodeFollowUpsFromMain,
@@ -181,6 +208,7 @@ import {
   decodeHostAnalyticsFromMain,
   decodeHostDefaultProviderFromMain,
   decodeHostProviderAccountsFromMain,
+  decodeImportAgentMemoriesResult,
   decodeMeetModelSettingsFromMain,
   decodeMemories,
   decodeMemory,
@@ -205,6 +233,7 @@ import {
   decodeSidebarPinsFromMain,
   decodeSideQuestionAnswer,
   decodeTables,
+  decodeTurnMemoryRecalls,
 } from "./agent-decoding";
 import {
   decodeAgentDockAction,
@@ -344,7 +373,14 @@ import {
   decodeComputerUseState,
   decodeScreenRecordingAccess,
 } from "./computer-use-decoding";
-import { decodeBackupRunResult, decodeBackupStatus } from "./backup-decoding";
+import {
+  decodeBackupArchivePath,
+  decodeBackupPreviewResult,
+  decodeBackupRestoreOutcome,
+  decodeBackupRunResult,
+  decodeBackupStatus,
+  decodeBackupTestResult,
+} from "./backup-decoding";
 import {
   decodeScreenDiveEvent,
   decodeScreenDiveHistory,
@@ -516,6 +552,7 @@ import { decodeVaultCodes, decodeVaultImportResult, decodeVaultSecret, decodeVau
 import {
   decodeWorkflowBuilderSession,
   decodeWorkflowDetail,
+  decodeWorkflowDryRunResult,
   decodeWorkflowFileSaveResult,
   decodeWorkflowFoldersSnapshotFromMain,
   decodeWorkflowGitHubCatalog,
@@ -538,6 +575,7 @@ import {
   decodeWorkflowStoppedAll,
   decodeWorkflowSummaries,
   decodeWorkflowSummary,
+  decodeWorkflowTestTriggerResult,
   decodeWorkflowVersions,
   decodeWorkflowWebhookSecret,
 } from "./workflow-decoding";
@@ -1132,6 +1170,10 @@ const openbotApi: OpenBotDesktopApi = {
     configure: decodeBackupStatus,
     runNow: decodeBackupRunResult,
     openFolder: decodeVoid,
+    chooseArchive: decodeBackupArchivePath,
+    previewArchive: decodeBackupPreviewResult,
+    restoreArchive: decodeBackupRestoreOutcome,
+    testDestination: decodeBackupTestResult,
   }),
   macAutomation: bridgeGroup(IPC_ENDPOINTS.macAutomation, {
     request: decodeMacAutomationResults,
@@ -1195,6 +1237,8 @@ const openbotApi: OpenBotDesktopApi = {
     mediaPrice: decodeWorkflowMediaPrice,
     folders: decodeWorkflowFoldersSnapshotFromMain,
     folderAction: decodeWorkflowFoldersSnapshotFromMain,
+    dryRun: decodeWorkflowDryRunResult,
+    testTrigger: decodeWorkflowTestTriggerResult,
     setSpot: decodeVoid,
     builderOpen: decodeWorkflowBuilderSession,
     builderSend: decodeAgentTask,
@@ -1247,6 +1291,41 @@ const openbotApi: OpenBotDesktopApi = {
     saveAttachment: decodeEmailAttachmentSaved,
     previewPdf: decodeOptionalFilePreviewPageUrl,
     inlinePicture: decodeEmailInlinePicture,
+  }),
+  smartInbox: bridgeGroup(IPC_ENDPOINTS.smartInbox, {
+    list: decodeInboxSnapshot,
+    triage: decodeVoid,
+  }),
+  workspaceDiff: bridgeGroup(IPC_ENDPOINTS.workspaceDiff, {
+    getTurnDiff: decodeOptionalTurnDiffDetail,
+    listThreadDiffs: decodeTurnSnapshotSummaryList,
+    revertFile: decodeRevertOutcome,
+    revertTurn: decodeRevertOutcome,
+  }),
+  sparkFeatures: bridgeGroup(IPC_ENDPOINTS.sparkFeatures, {
+    getGuardrail: decodeAgentGuardrailConfig,
+    setGuardrail: decodeAgentGuardrailConfig,
+    listTurnAudits: decodeTurnActionAuditList,
+    getRouterPolicy: decodeModelRoutingPolicy,
+    setRouterPolicy: decodeModelRoutingPolicy,
+    classifyPrompt: decodeModelRouteDecision,
+    listFailovers: decodeRoutingFailoverList,
+    listCollections: decodeKnowledgeCollectionList,
+    createCollection: decodeKnowledgeCollection,
+    deleteCollection: decodeVoid,
+    listDocuments: decodeKnowledgeDocumentList,
+    addDocument: decodeKnowledgeDocument,
+    removeDocument: decodeVoid,
+    attachCollection: decodeStringList,
+    listAgentCollections: decodeStringList,
+    searchKnowledge: decodeKnowledgeSearchHitList,
+    exportRecipe: decodeSparkRecipeBundle,
+    previewRecipe: decodeRecipePreviewResult,
+    importRecipe: decodeRecipeImportResult,
+    listSwarmPresets: decodeSwarmTeamPresetList,
+    triageEmail: decodeEmailTriageResultList,
+    runDoctor: decodeDoctorReportView,
+    runSentinel: decodeSentinelScanView,
   }),
   routineResults: bridgeGroup(IPC_ENDPOINTS.routineResults, {
     options: decodeRoutineResultOptions,
@@ -1790,6 +1869,9 @@ const openbotApi: OpenBotDesktopApi = {
       listArchivedMemories: decodeArchivedMemories,
       archiveMemory: decodeVoid,
       restoreMemory: decodeVoid,
+      listTurnRecalls: decodeTurnMemoryRecalls,
+      exportMemories: decodeExportAgentMemoriesResult,
+      importMemories: decodeImportAgentMemoriesResult,
     }),
     ...bridgeGroup(IPC_ENDPOINTS.sharedTables, {
       listTables: decodeTables,

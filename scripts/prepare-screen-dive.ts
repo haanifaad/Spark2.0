@@ -25,6 +25,12 @@ const RUNTIME_ENTRIES = [
 ] as const;
 
 const NATIVE_ENGINE_REL = join("engine", "screendive-native.exe");
+const ELECTRON_EXE_REL =
+  process.platform === "win32"
+    ? "electron.exe"
+    : process.platform === "darwin"
+      ? join("Electron.app", "Contents", "MacOS", "Electron")
+      : "electron";
 
 function resolveDepsRoot(): string | null {
   const candidates = [
@@ -66,7 +72,7 @@ function runBuildIn(cwd: string, depsRoot: string): void {
   runNodeTool(cwd, tscBin, ["-p", "tsconfig.electron.json"]);
 }
 
-function copyRuntimeArtifacts(builtRoot: string, destinationRoot: string): void {
+function copyRuntimeArtifacts(builtRoot: string, destinationRoot: string, depsRoot: string): void {
   rmSync(destinationRoot, { recursive: true, force: true });
   mkdirSync(destinationRoot, { recursive: true });
 
@@ -85,6 +91,19 @@ function copyRuntimeArtifacts(builtRoot: string, destinationRoot: string): void 
     cpSync(engineSrc, join(destinationRoot, NATIVE_ENGINE_REL));
   } else {
     console.warn(`Warning: ${engineSrc} not found; run 'npm run build:engine' on Windows if needed.`);
+  }
+
+  // Bundle Screen Dive's Electron runtime into vendor/screen-dive/runtime so packaged SPARK
+  // builds (which set runAsNode: false and onlyLoadAppFromAsar: true) can launch Screen Dive.
+  const electronDistSrc = join(depsRoot, "node_modules", "electron", "dist");
+  const electronExeSrc = join(electronDistSrc, ELECTRON_EXE_REL);
+  if (existsSync(electronExeSrc)) {
+    cpSync(electronDistSrc, join(destinationRoot, "runtime"), { recursive: true });
+    console.log(`Bundled Electron runtime from ${electronDistSrc} into ${join(destinationRoot, "runtime")}.`);
+  } else {
+    throw new Error(
+      `Screen Dive Electron runtime not found at ${electronExeSrc}. Run 'npm ci --prefix screen-dive' (or extract the matching Electron zip into node_modules/electron/dist).`,
+    );
   }
 
   // Ensure no stale top-level .js files slipped into dist-electron/.
@@ -111,7 +130,7 @@ function main(): void {
   const hasLocalDeps = depsRoot === SOURCE_ROOT;
   if (hasLocalDeps) {
     runBuildIn(SOURCE_ROOT, depsRoot);
-    copyRuntimeArtifacts(SOURCE_ROOT, VENDOR_ROOT);
+    copyRuntimeArtifacts(SOURCE_ROOT, VENDOR_ROOT, depsRoot);
     console.log(`Generated ${VENDOR_ROOT} from canonical source ${SOURCE_ROOT}.`);
     return;
   }
@@ -134,7 +153,7 @@ function main(): void {
     linkCreated = true;
 
     runBuildIn(stageDir, depsRoot);
-    copyRuntimeArtifacts(stageDir, VENDOR_ROOT);
+    copyRuntimeArtifacts(stageDir, VENDOR_ROOT, depsRoot);
     console.log(`Generated ${VENDOR_ROOT} from canonical source ${SOURCE_ROOT} (deps: ${depsRoot}).`);
   } finally {
     if (linkCreated && existsSync(linkPath)) {

@@ -24,6 +24,10 @@ import {
   isWorkflowWebhookSecret,
   type WorkflowFoldersSnapshot,
 } from "@spark/contracts/ipc";
+import {
+  isWorkflowDryRunResult,
+  isWorkflowTestTriggerResult,
+} from "@spark/contracts/team-protocol/workflows-dry-run-v1";
 import { guardedDecoder, guardedListDecoder } from "@spark/contracts/ipc-decoding";
 
 export const decodeWorkflowSummaries = guardedListDecoder(isWorkflowSummary, "workflow list response");
@@ -68,3 +72,9 @@ export function decodeWorkflowPictureId(value: unknown): string {
 export function decodeWorkflowFoldersSnapshotFromMain(value: unknown): WorkflowFoldersSnapshot {
   return decodeWorkflowFoldersSnapshot(value);
 }
+
+export const decodeWorkflowDryRunResult = guardedDecoder(isWorkflowDryRunResult, "workflow dry-run response");
+export const decodeWorkflowTestTriggerResult = guardedDecoder(
+  isWorkflowTestTriggerResult,
+  "workflow trigger test response",
+);

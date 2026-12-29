@@ -3,7 +3,8 @@ import path from 'path';
 import readline from 'readline';
 import { EventEmitter } from 'events';
 import fs from 'fs';
-import { EngineStatus } from '../src/types/screendive';
+import { desktopCapturer, screen } from 'electron';
+import { CaptureResult, EngineStatus, MonitorInfo, WindowInfo } from '../src/types/screendive';
 
 interface PendingReq {
   resolve: (val: unknown) => void;
@@ -38,6 +39,16 @@ export class EngineClient extends EventEmitter {
       return;
     }
     if (!fs.existsSync(this.exePath)) {
+      if (process.platform !== 'win32') {
+        this.lastStatus = {
+          running: true,
+          status: 'ok',
+          version: 'observe-fallback-1.0',
+          ocrAvailable: false,
+          ocrLanguage: 'cross-platform-observe',
+        };
+        return;
+      }
       this.lastStatus = { running: false, status: 'missing_binary' };
       throw new Error(`Native engine missing at ${this.exePath}. Run npm run build:engine.`);
     }
@@ -183,6 +194,9 @@ export class EngineClient extends EventEmitter {
   }
 
   public async call<T = unknown>(cmd: string, params: Record<string, unknown> = {}, timeoutMs = 20000): Promise<T> {
+    if ((!this.proc || this.proc.killed) && !fs.existsSync(this.exePath) && process.platform !== 'win32') {
+      return (await this.callCrossPlatformFallback(cmd, params)) as T;
+    }
     if (!this.proc || this.proc.killed) {
       await this.start();
     }
@@ -234,5 +248,78 @@ export class EngineClient extends EventEmitter {
       }
     }, 300);
     t.unref();
+  }
+
+  private async callCrossPlatformFallback(cmd: string, params: Record<string, unknown>): Promise<unknown> {
+    if (cmd === 'get_monitors') {
+      const displays = screen.getAllDisplays();
+      const primaryId = screen.getPrimaryDisplay().id;
+      return displays.map<MonitorInfo>((d, idx) => ({
+        index: idx,
+        deviceName: d.label || `Display ${idx + 1}`,
+        primary: d.id === primaryId,
+        bounds: d.bounds,
+        workingArea: d.workArea,
+        logicalBounds: d.bounds,
+        dpiX: Math.round(96 * d.scaleFactor),
+        dpiY: Math.round(96 * d.scaleFactor),
+        dpiScale: d.scaleFactor,
+      }));
+    }
+    if (cmd === 'capture_screen') {
+      const displays = screen.getAllDisplays();
+      const monIdx = Number(params.monitorIndex ?? 0);
+      const display = displays[monIdx] ?? displays[0];
+      const width = display?.size.width ?? 1440;
+      const height = display?.size.height ?? 900;
+      const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: Math.min(1920, width), height: Math.min(1080, height) },
+      });
+      const source = sources[monIdx] ?? sources[0];
+      const format = params.format === 'png' ? 'png' : 'jpeg';
+      const dataUrl = source
+        ? format === 'png'
+          ? source.thumbnail.toDataURL()
+          : `data:image/jpeg;base64,${source.thumbnail.toJPEG(Number(params.quality ?? 78)).toString('base64')}`
+        : '';
+      return {
+        dataUrl,
+        format,
+        width: source?.thumbnail.getSize().width ?? width,
+        height: source?.thumbnail.getSize().height ?? height,
+        originalWidth: width,
+        originalHeight: height,
+        captureBounds: display?.bounds ?? { x: 0, y: 0, width, height },
+        monitorIndex: monIdx,
+        dpiScale: display?.scaleFactor ?? 1,
+        byteSize: dataUrl.length,
+        timestamp: new Date().toISOString(),
+      } satisfies CaptureResult;
+    }
+    if (cmd === 'list_windows' || cmd === 'get_active_window') {
+      const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1, height: 1 } });
+      const wins: WindowInfo[] = sources.map((s, idx) => ({
+        hwnd: s.id,
+        title: s.name,
+        processName: s.name.split(' - ').pop() || s.name,
+        pid: idx + 1,
+        exePath: '',
+        className: 'CrossPlatformWindow',
+        bounds: screen.getPrimaryDisplay().bounds,
+        state: 'normal',
+        isForeground: idx === 0,
+        zOrder: idx,
+      }));
+      return cmd === 'get_active_window' ? wins[0] ?? null : wins;
+    }
+    if (cmd === 'ocr_screen') {
+      return { available: false, fullText: '', lines: [], lineCount: 0 };
+    }
+    if (cmd === 'get_cursor') {
+      const pt = screen.getCursorScreenPoint();
+      return { x: pt.x, y: pt.y, logicalX: pt.x, logicalY: pt.y, dpiScale: 1 };
+    }
+    throw new Error(`Command '${cmd}' requires native Windows input control; macOS/Linux fallback supports Observe mode.`);
   }
 }

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   AGENT_PROVIDERS,
   agentProviderDescriptor,
@@ -12,6 +12,22 @@ import {
 import { sortConversationMessages } from "@spark/contracts/conversation-order";
 import { CREDIT_MEDIA_PREFERRED_MODELS } from "@spark/contracts/credit-media";
 import { developmentStartingModel } from "@spark/contracts/development-defaults";
+import type {
+  ExportAgentMemoriesResult,
+  ImportAgentMemoriesResult,
+} from "@spark/contracts/team-protocol/agent-memory-provenance-v1";
+import type {
+  ExportRecipeInput,
+  ImportRecipeInput,
+  RecipeImportResult,
+  RecipePreviewResult,
+  SparkRecipeBundle,
+} from "@spark/contracts/team-protocol/spark-features-v1";
+import type {
+  RevertOutcome,
+  TurnDiffDetail,
+  TurnSnapshotSummary,
+} from "@spark/contracts/team-protocol/workspace-diff-v1";
 import type { FeedbackFacts } from "@spark/contracts/feedback";
 import { INPUT_LIMITS } from "@spark/contracts/input-limits";
 import {
@@ -28,7 +44,9 @@ import type {
   AgentEvent,
   AgentMemory,
   AgentMemoryArchiveInput,
+  AgentMemoryExportFormat,
   AgentMemorySelectionState,
+  AgentMemoryTurnRecall,
   AgentModelId,
   AgentModelOption,
   AgentPendingRuntime,
@@ -421,6 +439,12 @@ import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-c
 import { runAccountOf, toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/usage-limit-gate";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
+import { GuardrailStore } from "./guardrails/guardrail-store";
+import { KnowledgeService } from "./knowledge/knowledge-service";
+import { buildRecipeBundle, importRecipeBundle, previewRecipeBundle } from "./recipes/recipe-bundle";
+import { ModelRouterService } from "./router/model-router";
+import { revertSnapshotFile, revertSnapshotTurn } from "./workspace-snapshots/rollback";
+import { type PendingTurnSnapshot, WorkspaceSnapshotStore } from "./workspace-snapshots/snapshot-store";
 import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webhook-routine-tool";
 import {
   workflowGenerationError,
@@ -838,6 +862,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #threadsWithoutGitHub = new Map<string, number>();
   readonly #codexIdleSessions: CodexIdleSessions;
   readonly #memoryHold: MemoryHold;
+  readonly guardrails: GuardrailStore;
+  readonly modelRouter: ModelRouterService;
+  readonly knowledge: KnowledgeService;
+  readonly #workspaceSnapshots: WorkspaceSnapshotStore;
+  readonly #pendingSnapshots = new Map<string, PendingTurnSnapshot>();
   readonly #usageLimits: UsageLimitGate;
   readonly #drain: DrainScheduler;
   readonly #sessionSettings: SessionSettings;
@@ -986,6 +1015,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#routineFlowTools = routineFlowTools;
     this.#workflowTools = workflowTools;
     this.#store = store;
+    this.guardrails = new GuardrailStore(store.database.connection);
+    this.modelRouter = new ModelRouterService(store.database.connection);
+    this.knowledge = new KnowledgeService(store.database.connection);
+    this.#workspaceSnapshots = new WorkspaceSnapshotStore(
+      store.database.connection,
+      join(dirname(store.database.path), "workspace-snapshot-blobs"),
+    );
     store.database.usage.setOnRecorded((agentId) => this.#onUsageRecorded(agentId));
     this.#mcp = new McpGateway({
       servers: new McpServerStore(store.database),
@@ -2614,6 +2650,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         emit: (event) => this.#emit(event),
         emitError: (code, error, agentId, context, link) =>
           this.#emitError(code, error, agentId, context, link, this.#retryOffer(agentId, context?.turnId)),
+        beginTurnSnapshot: async (agentId, threadId, turnId, workspaceRoot) => {
+          const pending = await this.#workspaceSnapshots.beginTurnSnapshot({
+            turnId,
+            agentId,
+            threadId,
+            workspaceRoot,
+          });
+          this.#pendingSnapshots.set(turnId, pending);
+        },
+        finishTurnSnapshot: async (turnId) => {
+          const pending = this.#pendingSnapshots.get(turnId);
+          this.#pendingSnapshots.delete(turnId);
+          if (!pending) return;
+          await this.#workspaceSnapshots.finishTurnSnapshot(pending);
+        },
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
         steerAgentMessage: (recipientAgentId, deliveryId) =>
@@ -2632,7 +2683,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         awaitsChannelResult: (agentId, taskId, turnIds) =>
           this.#channelRequestReturns.awaitsResult(agentId, taskId, turnIds),
         briefedTaskWorks: (agentId, taskId, turnIds) => this.#tasks.briefedTaskWorks(agentId, taskId, turnIds),
-        emitToolUsage: (usage) => this.emit("toolUsage", usage),
+        emitToolUsage: (usage) => {
+          try {
+            this.guardrails.recordAction({
+              agentId: usage.agentId,
+              threadId: this.#store.get(usage.agentId)?.threadId ?? "",
+              turnId: usage.turnId,
+              toolName: usage.tool ?? usage.kind,
+              category: usage.kind,
+              targetSummary: usage.server ? `${usage.server}:${usage.tool ?? usage.kind}` : (usage.tool ?? usage.kind),
+              status: usage.failed ? "failed" : "completed",
+            });
+          } catch {
+            // Audit logging is best-effort metadata.
+          }
+          this.emit("toolUsage", usage);
+        },
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
         turnAccount: (agentId, turnId) => this.#drain.accountForTurn(agentId, turnId),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
@@ -2859,6 +2925,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       apiKeys: options.agentApiKeys ?? null,
       vaultItems: options.vaultItems ?? null,
       codexSubagentParent: (childThreadId) => this.#turn.codexSubagentParent(childThreadId),
+      knowledgeSearch: (agentId, query, limit) => this.knowledge.search({ agentId, query, limit }),
       hooks: {
         listAgents: () => this.listAgents(),
         listModels: () => this.listModels(),
@@ -3460,6 +3527,94 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   restoreMemory(input: AgentMemoryArchiveInput): void {
     this.#memories.restore(input);
+  }
+
+  listTurnRecalls(agentId: string, threadId: string, turnId: string): AgentMemoryTurnRecall[] {
+    return this.#memories.listTurnRecalls(agentId, threadId, turnId);
+  }
+
+  exportMemories(agentId: string, format: AgentMemoryExportFormat): ExportAgentMemoriesResult {
+    return this.#memories.exportMemories(agentId, format);
+  }
+
+  importMemories(agentId: string, content: string): ImportAgentMemoriesResult {
+    return this.#memories.importMemories(agentId, content);
+  }
+
+  getTurnDiff(agentId: string, turnId: string): TurnDiffDetail | null {
+    this.#conversation.requireKnownAgent(agentId);
+    const detail = this.#workspaceSnapshots.getTurnDiff(turnId);
+    return detail && detail.summary.agentId === agentId ? detail : null;
+  }
+
+  listThreadDiffs(agentId: string, threadId: string, limit?: number): TurnSnapshotSummary[] {
+    this.#conversation.requireKnownAgent(agentId);
+    return this.#workspaceSnapshots.listThreadSnapshots(agentId, threadId, limit);
+  }
+
+  async revertWorkspaceFile(
+    agentId: string,
+    turnId: string,
+    relPath: string,
+    force = false,
+  ): Promise<RevertOutcome> {
+    this.#conversation.requireKnownAgent(agentId);
+    const detail = this.#workspaceSnapshots.getTurnDiff(turnId);
+    if (!detail || detail.summary.agentId !== agentId) return { status: "not-found" };
+    return await revertSnapshotFile(this.#workspaceSnapshots, { turnId, relPath, force });
+  }
+
+  async revertWorkspaceTurn(agentId: string, turnId: string, force = false): Promise<RevertOutcome> {
+    this.#conversation.requireKnownAgent(agentId);
+    const detail = this.#workspaceSnapshots.getTurnDiff(turnId);
+    if (!detail || detail.summary.agentId !== agentId) return { status: "not-found" };
+    return await revertSnapshotTurn(this.#workspaceSnapshots, { turnId, force });
+  }
+
+  exportSparkRecipe(input: ExportRecipeInput): SparkRecipeBundle {
+    this.#conversation.requireKnownAgent(input.agentId);
+    return buildRecipeBundle(
+      {
+        getAgent: (id) => this.#store.get(id),
+        getGuardrail: (id) => this.guardrails.getProfile(id),
+        listMcpServers: (id) => this.enabledMcpServers(id),
+      },
+      input,
+    );
+  }
+
+  previewSparkRecipe(bundleJson: string): RecipePreviewResult {
+    return previewRecipeBundle(bundleJson);
+  }
+
+  async importSparkRecipe(input: ImportRecipeInput): Promise<RecipeImportResult> {
+    return await importRecipeBundle(
+      {
+        createAgent: async (spec) => {
+          const fallbackProvider = this.preferredProvider();
+          const provider =
+            spec.provider && isKnownAgentProvider(spec.provider as AgentProvider)
+              ? (spec.provider as AgentProvider)
+              : fallbackProvider;
+          const created = await Effect.runPromise(
+            this.createAgent({
+              name: spec.name,
+              description: spec.description,
+              avatarSeed: spec.name.toLowerCase().replace(/[^a-z0-9]/g, "") || randomUUID().slice(0, 8),
+              avatarHue: null,
+              initialMessage: "",
+              provider,
+              ...(spec.model ? { model: spec.model } : {}),
+            }),
+          );
+          if (spec.guardrailProfile) {
+            this.guardrails.setProfile({ agentId: created.id, profile: spec.guardrailProfile });
+          }
+          return { agentId: created.id, agentName: created.name };
+        },
+      },
+      input,
+    );
   }
 
   listTables(): Effect.Effect<SharedTable[], AgentLifecycleFailed> {
@@ -10153,6 +10308,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #reportFailure(code: string, error: unknown, agentId?: string, context?: FailureContext): string {
     const causeCode = context?.causeCode ?? classifyFailure(error);
+    if ((causeCode === "rate_limit" || causeCode === "usage_limit") && context?.provider && context?.model) {
+      try {
+        if (this.modelRouter.getPolicy().preferFallbackOn429) {
+          this.modelRouter.recordFailover({
+            agentId: agentId ?? null,
+            fromProvider: context.provider,
+            fromModel: context.model,
+            toProvider: null,
+            toModel: null,
+            reason: causeCode,
+          });
+        }
+      } catch {
+        // Failover telemetry is best-effort.
+      }
+    }
     this.emit("failure", {
       ...context,
       code,
@@ -10218,6 +10389,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (event.type === "turn-started") {
       this.#skipStartedWelcome(event.agentId, event.threadId, event.turnId);
       this.#steerAfterTurnStart(event.agentId, event.threadId);
+      try {
+        this.#memories.recordEssentialTurnRecalls(event.agentId, event.threadId, event.turnId);
+      } catch {
+        // Turn recall logging is best-effort provenance metadata.
+      }
     }
     if (event.type === "turn-completed") this.#sessionSettings?.turnCompleted(event.agentId);
     if (this.channels?.event(event) || this.messaging?.event(event, this.#scope) || this.#tasks?.event(event)) return;

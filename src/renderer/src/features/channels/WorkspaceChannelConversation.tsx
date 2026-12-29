@@ -32,6 +32,7 @@ import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
 import { useWindowPage } from "../window/window-page-context";
 import { ChannelErrorNotice } from "./ChannelConversationParts";
+import { SwarmBoardBar } from "../spark-features/SparkControlPanels";
 import { createChannelConversation } from "./channel-conversation";
 import { useChannels } from "./channels-context";
 
@@ -134,7 +135,10 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     scope.loaded() ? agentStatus() : { ...agentStatus(), phase: "starting" };
   const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
   return (
-    <Conversation
+    <div style={{ display: "flex", "flex-direction": "column", height: "100%" }}>
+      <SwarmBoardBar serverId={activeServerId() ?? ""} memberCount={channels.state.page?.channel.members.length ?? 0} />
+      <div style={{ flex: 1, "min-height": 0 }}>
+        <Conversation
       channel={view.source}
       notice={<ChannelErrorNotice />}
       platform={platform.appInfo()?.platform}
@@ -238,6 +242,8 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
         return known?.serverId === activeServer()?.id && known?.states[mcpServerId]?.signedIn === true;
       }}
       refreshMcpSignIns={() => refreshMcpSignIns(activeServer()?.id)}
-    />
+        />
+      </div>
+    </div>
   );
 }

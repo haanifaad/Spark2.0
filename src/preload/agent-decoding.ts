@@ -2,6 +2,7 @@ import {
   type AccountUsage,
   type AgentMemory,
   type AgentMemorySelectionState,
+  type AgentMemoryTurnRecall,
   type AgentNotificationLevelsSnapshot,
   type AgentProviderId,
   type AgentRuntimeSnapshot,
@@ -69,6 +70,13 @@ import {
   isFollowUpSnapshot,
   isFollowUpStatus,
 } from "@spark/contracts/team-protocol/follow-ups-v1";
+import {
+  type ExportAgentMemoriesResult,
+  type ImportAgentMemoriesResult,
+  isAgentMemoryTurnRecallList,
+  isExportAgentMemoriesResult,
+  isImportAgentMemoriesResult,
+} from "@spark/contracts/team-protocol/agent-memory-provenance-v1";
 import {
   type AssistanceSnapshot,
   isAssistanceSnapshot,
@@ -233,6 +241,21 @@ export function decodeMemories(value: unknown): AgentMemory[] {
 export function decodeArchivedMemories(value: unknown): ArchivedAgentMemory[] {
   if (!Array.isArray(value) || !value.every(isArchivedAgentMemory))
     throw new Error("Invalid archived agent memories response.");
+  return value;
+}
+
+export function decodeTurnMemoryRecalls(value: unknown): AgentMemoryTurnRecall[] {
+  if (!isAgentMemoryTurnRecallList(value)) throw new Error("Invalid turn memory recalls response.");
+  return value;
+}
+
+export function decodeExportAgentMemoriesResult(value: unknown): ExportAgentMemoriesResult {
+  if (!isExportAgentMemoriesResult(value)) throw new Error("Invalid memory export response.");
+  return value;
+}
+
+export function decodeImportAgentMemoriesResult(value: unknown): ImportAgentMemoriesResult {
+  if (!isImportAgentMemoriesResult(value)) throw new Error("Invalid memory import response.");
   return value;
 }
 

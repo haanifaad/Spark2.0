@@ -1,6 +1,7 @@
 import { isUpdateActivePhase } from "@spark/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@spark/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@spark/contracts/team-protocol/crm-v1";
+import { SMART_INBOX_CAPABILITY } from "@spark/contracts/team-protocol/smart-inbox-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@spark/contracts/team-protocol/machine-resources-v1";
 import { createRailCreditMove, creditsRailMenu, serverCreditPayment } from "@spark/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@spark/ui/features/credits/MoveCreditsDialog";
@@ -153,6 +154,13 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   function dashboardRailAction(): ((button: HTMLElement) => void) | undefined {
     return serverHasDashboard(activeServer()) ? windowPage.openDashboard : undefined;
   }
+  function inboxRailAction(): ((button: HTMLElement) => void) | undefined {
+    const server = activeServer();
+    if (server && server.kind === "remote" && !serverSupportsCapability(server, SMART_INBOX_CAPABILITY)) {
+      return undefined;
+    }
+    return windowPage.openInbox;
+  }
   function dashboardWindowAction(): (() => void) | undefined {
     const server = activeServer();
     if (!server || !dashboardRailAction() || !platform.appInfo() || platform.secondaryWindow) return undefined;
@@ -233,6 +241,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         if (layout.sidebarClosed()) layout.setSidebarClosed(false);
       }}
       onDashboard={dashboardRailAction()}
+      onInbox={inboxRailAction()}
       onDashboardWindow={dashboardWindowAction()}
       onWorkflows={() => windowPage.openWorkflows(null)}
       onPreloadWorkflows={() => void WorkflowsPage.preload()}

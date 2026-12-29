@@ -13,6 +13,7 @@ import {
 } from "./email-link-requests";
 import type { EmailFeatures, EmailHost, EmailLinkTarget } from "./email-port";
 import { createEmailVoice } from "./email-voice";
+import { EmailTriageToolbar } from "../spark-features/SparkControlPanels";
 import { senderPictures } from "./sender-pictures";
 
 export function EmailScreen(props: {
@@ -72,19 +73,22 @@ export function EmailScreen(props: {
   );
   const pendingCompose = () => (model.data.overview === null ? null : emailComposeRequest(props.serverId));
   return (
-    <div class="email-window-page">
-      <EmailView
-        model={model}
-        voice={voice}
-        sendShortcut={props.sendShortcut}
-        senderPictures={pictures}
-        onOpenWindow={props.onOpenWindow}
-        composePrefill={pendingCompose()}
-        onComposePrefillHandled={() => {
-          const request = pendingCompose();
-          if (request) takeEmailComposeRequest(request);
-        }}
-      />
+    <div class="email-window-page" style={{ display: "flex", "flex-direction": "column" }}>
+      <EmailTriageToolbar serverId={props.serverId} />
+      <div style={{ flex: 1, "min-height": 0 }}>
+        <EmailView
+          model={model}
+          voice={voice}
+          sendShortcut={props.sendShortcut}
+          senderPictures={pictures}
+          onOpenWindow={props.onOpenWindow}
+          composePrefill={pendingCompose()}
+          onComposePrefillHandled={() => {
+            const request = pendingCompose();
+            if (request) takeEmailComposeRequest(request);
+          }}
+        />
+      </div>
     </div>
   );
 }

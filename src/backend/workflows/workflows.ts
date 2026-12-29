@@ -68,6 +68,12 @@ import {
   workflowMediaModel,
   workflowMediaSpecs,
 } from "@spark/contracts/ipc";
+import type {
+  WorkflowDryRunInput,
+  WorkflowDryRunResult,
+  WorkflowTestTriggerInput,
+  WorkflowTestTriggerResult,
+} from "@spark/contracts/team-protocol/workflows-dry-run-v1";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@spark/contracts/runtime-values";
 import { sourceText } from "@spark/i18n/source";
 import { createOpenBotLogger } from "@spark/logging";
@@ -171,6 +177,13 @@ import {
   withRunAnswerSpec,
   workflowAnswerJsonSchema,
 } from "./workflow-answers";
+import {
+  type DryRunMockNodeResult,
+  previewWorkflowTrigger,
+  runWorkflowDryRun,
+  type TriggerPreviewSample,
+  validateWorkflowGraph,
+} from "./workflow-dry-run";
 import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubApi } from "./workflow-github-api";
 import type { WaitingGitHubDelivery, WorkflowGitHubStore } from "./workflow-github-store";
 import { nodeTimezone } from "./workflow-graph";
@@ -452,6 +465,8 @@ interface WorkflowsShape {
   restoreVersion(input: WorkflowVersionInput): Effect.Effect<WorkflowDetail, WorkflowFailed>;
   versionGraph(input: WorkflowVersionInput): Effect.Effect<WorkflowGraph, WorkflowFailed>;
   startRun(input: StartWorkflowRunInput, runInput?: string): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
+  dryRun(input: WorkflowDryRunInput): Effect.Effect<WorkflowDryRunResult, WorkflowFailed>;
+  testTrigger(input: WorkflowTestTriggerInput): Effect.Effect<WorkflowTestTriggerResult, WorkflowFailed>;
   startScheduled(start: ScheduledWorkflowStart): Effect.Effect<void, WorkflowFailed>;
   receiveWebhook(delivery: WorkflowWebhookDelivery): Effect.Effect<WorkflowWebhookResult, WorkflowFailed>;
   receiveGitHub(event: WorkflowGitHubEventInput): Effect.Effect<WorkflowGitHubResult, WorkflowFailed>;
@@ -2916,6 +2931,154 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           restoreVersion,
           versionGraph,
           startRun,
+          dryRun: Effect.fn("Workflows.dryRun")(function* (input: WorkflowDryRunInput) {
+            return yield* attempt(() => {
+              const detail = detailOf(input.workflowId);
+              const mocks = new Map<string, DryRunMockNodeResult>();
+              if (input.mockOutputs) {
+                for (const [nodeId, mock] of Object.entries(input.mockOutputs)) {
+                  mocks.set(nodeId, mock);
+                }
+              }
+              const result = runWorkflowDryRun(detail.graph, {
+                ...(input.fromNodeId !== undefined ? { fromNodeId: input.fromNodeId } : {}),
+                ...(input.triggerNodeId !== undefined ? { triggerNodeId: input.triggerNodeId } : {}),
+                ...(input.triggerOutput !== undefined ? { triggerOutput: input.triggerOutput } : {}),
+                ...(input.breakpoints ? { breakpoints: new Set(input.breakpoints) } : {}),
+                ...(mocks.size > 0 ? { mockOutputs: mocks } : {}),
+                ...(input.maxSteps !== undefined ? { maxSteps: input.maxSteps } : {}),
+              });
+              const diagnostics = validateWorkflowGraph(detail.graph);
+              return { ...result, diagnostics };
+            });
+          }),
+          testTrigger: Effect.fn("Workflows.testTrigger")(function* (input: WorkflowTestTriggerInput) {
+            return yield* attempt(() => {
+              const detail = detailOf(input.workflowId);
+              const node = detail.graph.nodes.find((entry) => entry.id === input.triggerNodeId);
+              if (!node || node.kind !== "trigger") {
+                throw new Error(sourceText("error.workflow.nodeMissing"));
+              }
+              const raw = input.payloadJson.trim() ? (JSON.parse(input.payloadJson) as unknown) : {};
+              const payload: DynamicRecord = isDynamicRecord(raw) ? raw : {};
+              const str = (key: string, fallback: string) =>
+                typeof payload[key] === "string" ? (payload[key] as string) : fallback;
+              const arrStr = (key: string) =>
+                Array.isArray(payload[key]) ? payload[key].filter((v): v is string => typeof v === "string") : [];
+              let sample: TriggerPreviewSample;
+              const nowIso = new Date().toISOString();
+              switch (input.kind) {
+                case "schedule":
+                  sample = {
+                    kind: "schedule",
+                    runAt: str("runAt", nowIso),
+                    timeZone: str("timeZone", "UTC"),
+                  };
+                  break;
+                case "webhook":
+                  sample = {
+                    kind: "webhook",
+                    event: {
+                      deliveryId: str("deliveryId", "preview-delivery"),
+                      eventType: str("eventType", "webhook.test"),
+                      receivedAt: str("receivedAt", nowIso),
+                      payloadJson: JSON.stringify(payload),
+                    } as unknown as ReceivedWebhookEvent,
+                  };
+                  break;
+                case "github":
+                  sample = {
+                    kind: "github",
+                    eventName: str("eventName", String(node.fields.event ?? "pull_request")),
+                    body: payload,
+                    botLogin: typeof payload.botLogin === "string" ? payload.botLogin : null,
+                    deliveryId: str("deliveryId", "preview-delivery"),
+                    receivedAt: str("receivedAt", nowIso),
+                  };
+                  break;
+                case "slack":
+                  sample = {
+                    kind: "slack",
+                    mention: {
+                      connectionId: str("connectionId", String(node.fields.connectionId ?? "slack-1")),
+                      channelId: str("channelId", String(node.fields.channelId ?? "C1")),
+                      channelName: str("channelName", "general"),
+                      messageId: str("messageId", "1700000000.000100"),
+                      threadId: typeof payload.threadId === "string" ? payload.threadId : null,
+                      authorId: str("authorId", "U1"),
+                      authorName: str("authorName", "Tester"),
+                      text: str("text", ""),
+                      at: str("at", nowIso),
+                      files: [],
+                    } as unknown as MessagingSlackMention,
+                  };
+                  break;
+                case "discord":
+                  sample = {
+                    kind: "discord",
+                    mention: {
+                      connectionId: str("connectionId", String(node.fields.connectionId ?? "discord-1")),
+                      channelId: str("channelId", String(node.fields.channelId ?? "100")),
+                      channelName: str("channelName", "general"),
+                      messageId: str("messageId", "1001"),
+                      authorId: str("authorId", "2001"),
+                      authorName: str("authorName", "Tester"),
+                      authorRoleIds: arrStr("authorRoleIds"),
+                      text: str("text", ""),
+                      at: str("at", nowIso),
+                      files: [],
+                    } as unknown as MessagingDiscordMention,
+                  };
+                  break;
+                case "telegram":
+                  sample = {
+                    kind: "telegram",
+                    mention: {
+                      connectionId: str("connectionId", String(node.fields.connectionId ?? "tg-1")),
+                      chatId: str("chatId", String(node.fields.chatId ?? "3001")),
+                      chatTitle: str("chatTitle", "Preview Chat"),
+                      messageId: str("messageId", "42"),
+                      authorId: str("authorId", "5001"),
+                      authorName: str("authorName", "Tester"),
+                      text: str("text", ""),
+                      at: str("at", nowIso),
+                      files: [],
+                    } as unknown as MessagingTelegramMention,
+                  };
+                  break;
+                case "email":
+                  sample = {
+                    kind: "email",
+                    arrival: {
+                      accountId: str("accountId", String(node.fields.accountId ?? "mail-1")),
+                      folderPath: str("folderPath", String(node.fields.folderPath ?? "INBOX")),
+                      from: str("from", "sender@example.com"),
+                      subject: str("subject", "Test Subject"),
+                      text: str("text", ""),
+                    } as unknown as WorkflowEmailArrival,
+                    mail: {
+                      messageId: str("messageId", "<preview@example.com>"),
+                      accountId: str("accountId", String(node.fields.accountId ?? "mail-1")),
+                      folderPath: str("folderPath", String(node.fields.folderPath ?? "INBOX")),
+                      from: str("from", "sender@example.com"),
+                      to: arrStr("to").length ? arrStr("to") : ["me@example.com"],
+                      subject: str("subject", "Test Subject"),
+                      text: str("text", ""),
+                      receivedAt: str("receivedAt", nowIso),
+                      attachments: [],
+                    } as unknown as WorkflowEmailMail,
+                  };
+                  break;
+              }
+              const preview = previewWorkflowTrigger(detail.graph, input.triggerNodeId, sample);
+              return {
+                matched: preview.matched,
+                previewOutput: preview.previewOutput,
+                extractedFieldCount: Object.keys(preview.extractedFields).length,
+                extractedFields: preview.extractedFields,
+              };
+            });
+          }),
           startScheduled,
           receiveWebhook,
           receiveGitHub,

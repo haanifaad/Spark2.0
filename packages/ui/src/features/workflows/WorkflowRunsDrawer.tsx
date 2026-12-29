@@ -3,12 +3,21 @@ import {
   WORKFLOW_CONCURRENCY_LIMIT_CHOICES,
   type WorkflowConcurrency,
   type WorkflowConcurrencyMode,
+  type WorkflowNode,
   type WorkflowQueuedEvent,
   type WorkflowQueuePage,
   type WorkflowRun,
   type WorkflowRunDetail,
   type WorkflowRunSource,
 } from "@spark/contracts/ipc";
+import {
+  WORKFLOW_DRY_RUN_TRIGGER_KINDS,
+  type WorkflowDryRunInput,
+  type WorkflowDryRunResult,
+  type WorkflowDryRunTriggerKind,
+  type WorkflowTestTriggerInput,
+  type WorkflowTestTriggerResult,
+} from "@spark/contracts/team-protocol/workflows-dry-run-v1";
 import type { AppFormat, AppTextKey, AppTranslate } from "@spark/i18n";
 import {
   ArrowLeft,
@@ -53,7 +62,7 @@ function queuedItemLabel(t: AppTranslate, entry: WorkflowQueuedEvent): string {
   return entry.item || t(QUEUED_SOURCE_LABEL[entry.source]);
 }
 
-type DrawerView = "runs" | "options";
+type DrawerView = "runs" | "options" | "debug";
 type StatusFilter = "all" | "approval" | "failed";
 
 const SEARCH_THRESHOLD = 12;
@@ -90,6 +99,9 @@ export interface WorkflowRunsDrawerProps {
     | ((input: { limit: number; offset?: number; query?: string }) => Promise<WorkflowQueuePage>)
     | undefined;
   onSetConcurrency?: ((concurrency: WorkflowConcurrency) => Promise<boolean>) | undefined;
+  nodes?: readonly WorkflowNode[] | undefined;
+  onDryRun?: ((input: Omit<WorkflowDryRunInput, "workflowId">) => Promise<WorkflowDryRunResult>) | undefined;
+  onTestTrigger?: ((input: Omit<WorkflowTestTriggerInput, "workflowId">) => Promise<WorkflowTestTriggerResult>) | undefined;
 }
 
 function formatElapsed(startedAt: string, nowMs: number): string {
@@ -214,6 +226,65 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
   const [searchedQueue, setSearchedQueue] = createSignal<WorkflowQueuePage | undefined>(undefined);
   const [loadingQueue, setLoadingQueue] = createSignal(false);
 
+  const [dryRunTriggerOutput, setDryRunTriggerOutput] = createSignal("");
+  const [dryRunBreakpoints, setDryRunBreakpoints] = createSignal("");
+  const [dryRunBusy, setDryRunBusy] = createSignal(false);
+  const [dryRunResult, setDryRunResult] = createSignal<WorkflowDryRunResult | null>(null);
+  const [dryRunError, setDryRunError] = createSignal<string | null>(null);
+
+  const [testTriggerKind, setTestTriggerKind] = createSignal<WorkflowDryRunTriggerKind>("webhook");
+  const [testTriggerNodeId, setTestTriggerNodeId] = createSignal("");
+  const [testTriggerPayload, setTestTriggerPayload] = createSignal('{"text":"urgent request","subject":"Test"}');
+  const [testTriggerResult, setTestTriggerResult] = createSignal<WorkflowTestTriggerResult | null>(null);
+  const [testTriggerError, setTestTriggerError] = createSignal<string | null>(null);
+
+  const triggerNodes = createMemo(() => (props.nodes ?? []).filter((node) => node.kind === "trigger"));
+
+  async function executeDryRun(): Promise<void> {
+    if (!props.onDryRun || dryRunBusy()) return;
+    setDryRunBusy(true);
+    setDryRunError(null);
+    try {
+      const bps = dryRunBreakpoints()
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean);
+      const output = dryRunTriggerOutput().trim();
+      const result = await props.onDryRun({
+        ...(output ? { triggerOutput: output } : {}),
+        ...(bps.length > 0 ? { breakpoints: bps } : {}),
+      });
+      setDryRunResult(result);
+    } catch (error) {
+      setDryRunError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDryRunBusy(false);
+    }
+  }
+
+  async function executeTriggerTest(): Promise<void> {
+    if (!props.onTestTrigger || dryRunBusy()) return;
+    const nodeId = testTriggerNodeId() || triggerNodes()[0]?.id || "";
+    if (!nodeId) {
+      setTestTriggerError("Add a trigger node to test.");
+      return;
+    }
+    setDryRunBusy(true);
+    setTestTriggerError(null);
+    try {
+      const result = await props.onTestTrigger({
+        triggerNodeId: nodeId,
+        kind: testTriggerKind(),
+        payloadJson: testTriggerPayload(),
+      });
+      setTestTriggerResult(result);
+    } catch (error) {
+      setTestTriggerError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDryRunBusy(false);
+    }
+  }
+
   const activeConcurrency = createMemo<WorkflowConcurrency>(() => pendingRule() ?? props.concurrency);
 
   createEffect(
@@ -228,6 +299,10 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
       setConfirmStopAll(false);
       setConfirmClear(false);
       setPendingRule(undefined);
+      setDryRunResult(null);
+      setDryRunError(null);
+      setTestTriggerResult(null);
+      setTestTriggerError(null);
       setExtraQueue([]);
       setSearchedQueue(undefined);
     },
@@ -519,6 +594,169 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
         <Show
           when={view() === "runs"}
           fallback={
+            <Show
+              when={view() === "options"}
+              fallback={
+                <>
+                  <header class="wfn-runs-head wfn-runs-head-bordered">
+                    <div class="wfn-runs-head-back">
+                      <IconButton
+                        label={t("workflow.runs.back")}
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => setView("runs")}
+                      >
+                        <ArrowLeft aria-hidden="true" />
+                      </IconButton>
+                      <h2 class="wfn-runs-title">Dry Run &amp; Trigger Test</h2>
+                    </div>
+                    <IconButton label={t("workflow.runs.close")} variant="ghost" size="icon-sm" onClick={props.onClose}>
+                      <X aria-hidden="true" />
+                    </IconButton>
+                  </header>
+                  <div class="wfn-runs-scroll">
+                    <div style={{ display: "grid", gap: "12px", padding: "12px" }}>
+                      <div style={{ display: "grid", gap: "6px" }}>
+                        <label style={{ "font-size": "12px", "font-weight": "600" }}>
+                          Simulated trigger payload (optional)
+                        </label>
+                        <Input
+                          size="sm"
+                          placeholder="Mock text passed from trigger"
+                          value={dryRunTriggerOutput()}
+                          onValueChange={setDryRunTriggerOutput}
+                        />
+                        <Input
+                          size="sm"
+                          placeholder="Breakpoints (comma-separated node IDs)"
+                          value={dryRunBreakpoints()}
+                          onValueChange={setDryRunBreakpoints}
+                        />
+                        <Button size="sm" disabled={dryRunBusy() || !props.onDryRun} onClick={() => void executeDryRun()}>
+                          <Play aria-hidden="true" />
+                          {dryRunBusy() ? "Simulating…" : "Run Dry Simulation (0 side effects)"}
+                        </Button>
+                      </div>
+
+                      <Show when={dryRunError()}>
+                        {(err) => <p style={{ color: "var(--destructive, #ef4444)", "font-size": "12px" }}>{err()}</p>}
+                      </Show>
+
+                      <Show when={dryRunResult()}>
+                        {(res) => (
+                          <div style={{ display: "grid", gap: "8px" }}>
+                            <div style={{ "font-size": "12px", "font-weight": "600" }}>
+                              Result: {res().status.toUpperCase()} · {res().steps.length} steps · 0 side effects
+                              <Show when={res().pausedAtNodeId}>
+                                {(nodeId) => ` (paused at ${nodeId()})`}
+                              </Show>
+                            </div>
+                            <Show when={res().diagnostics.length > 0}>
+                              <div style={{ display: "grid", gap: "4px", "font-size": "11px" }}>
+                                <strong>Graph diagnostics:</strong>
+                                <For each={res().diagnostics}>
+                                  {(diag) => (
+                                    <div>
+                                      • {diag.nodeId}: {diag.code}
+                                    </div>
+                                  )}
+                                </For>
+                              </div>
+                            </Show>
+                            <ul class="wfn-runs-group-card">
+                              <For each={res().steps}>
+                                {(step) => (
+                                  <li class="wfn-runs-group-item" style={{ padding: "8px 10px", "font-size": "12px" }}>
+                                    <div style={{ display: "flex", "justify-content": "space-between", "font-weight": "600" }}>
+                                      <span>
+                                        {step.nodeId} ({step.kind})
+                                      </span>
+                                      <span>
+                                        {step.status}
+                                        {step.branch ? ` [${step.branch}]` : ""} · {step.durationMs.toFixed(1)}ms
+                                      </span>
+                                    </div>
+                                    <Show when={step.output}>
+                                      {(out) => (
+                                        <div style={{ opacity: "0.8", "margin-top": "4px", "word-break": "break-word" }}>
+                                          {out().slice(0, 200)}
+                                        </div>
+                                      )}
+                                    </Show>
+                                    <Show when={step.error}>
+                                      {(err) => <div style={{ color: "var(--destructive, #ef4444)" }}>{err()}</div>}
+                                    </Show>
+                                  </li>
+                                )}
+                              </For>
+                            </ul>
+                          </div>
+                        )}
+                      </Show>
+
+                      <Show when={props.onTestTrigger && triggerNodes().length > 0}>
+                        <div style={{ display: "grid", gap: "6px", "border-top": "1px solid var(--border)", "padding-top": "10px" }}>
+                          <label style={{ "font-size": "12px", "font-weight": "600" }}>Test Trigger Matching</label>
+                          <div style={{ display: "flex", gap: "6px", "flex-wrap": "wrap" }}>
+                            <select
+                              value={testTriggerKind()}
+                              onChange={(e) => setTestTriggerKind(e.currentTarget.value as WorkflowDryRunTriggerKind)}
+                              style={{ padding: "4px 6px", "font-size": "12px", "border-radius": "6px" }}
+                            >
+                              <For each={WORKFLOW_DRY_RUN_TRIGGER_KINDS}>
+                                {(kind) => <option value={kind}>{kind}</option>}
+                              </For>
+                            </select>
+                            <select
+                              value={testTriggerNodeId() || triggerNodes()[0]?.id || ""}
+                              onChange={(e) => setTestTriggerNodeId(e.currentTarget.value)}
+                              style={{ padding: "4px 6px", "font-size": "12px", "border-radius": "6px" }}
+                            >
+                              <For each={triggerNodes()}>
+                                {(node) => <option value={node.id}>{node.id}</option>}
+                              </For>
+                            </select>
+                          </div>
+                          <textarea
+                            rows={3}
+                            value={testTriggerPayload()}
+                            onInput={(e) => setTestTriggerPayload(e.currentTarget.value)}
+                            style={{
+                              width: "100%",
+                              padding: "6px",
+                              "font-size": "11px",
+                              "font-family": "monospace",
+                              "border-radius": "6px",
+                            }}
+                          />
+                          <Button size="sm" variant="outline" disabled={dryRunBusy()} onClick={() => void executeTriggerTest()}>
+                            Test Sample Payload
+                          </Button>
+                          <Show when={testTriggerError()}>
+                            {(err) => <p style={{ color: "var(--destructive, #ef4444)", "font-size": "12px" }}>{err()}</p>}
+                          </Show>
+                          <Show when={testTriggerResult()}>
+                            {(res) => (
+                              <div style={{ "font-size": "12px" }}>
+                                <strong>{res().matched ? "Matched!" : "Did not match"}</strong> ·{" "}
+                                {res().extractedFieldCount} extracted field(s)
+                                <Show when={res().previewOutput}>
+                                  {(out) => (
+                                    <pre style={{ "white-space": "pre-wrap", "font-size": "11px", "margin-top": "4px" }}>
+                                      {out().slice(0, 300)}
+                                    </pre>
+                                  )}
+                                </Show>
+                              </div>
+                            )}
+                          </Show>
+                        </div>
+                      </Show>
+                    </div>
+                  </div>
+                </>
+              }
+            >
             <>
               <header class="wfn-runs-head wfn-runs-head-bordered">
                 <div class="wfn-runs-head-back">
@@ -590,6 +828,7 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
                 </div>
               </div>
             </>
+            </Show>
           }
         >
           <header class="wfn-runs-head wfn-runs-head-bordered">
@@ -607,6 +846,15 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
               </Show>
             </div>
             <div class="wfn-runs-head-actions">
+              <Show when={props.onDryRun}>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => setView("debug")}
+                >
+                  Dry Run
+                </Button>
+              </Show>
               <Show when={canConfigure()}>
                 <IconButton
                   label={t("workflow.runs.settings.open")}

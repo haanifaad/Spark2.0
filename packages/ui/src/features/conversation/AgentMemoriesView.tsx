@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@spark/contracts/input-limits";
-import type { MemoryEntry } from "@spark/contracts/ipc";
+import type { AgentMemoryExportFormat, MemoryEntry } from "@spark/contracts/ipc";
+import type { ImportAgentMemoriesResult } from "@spark/contracts/team-protocol/agent-memory-provenance-v1";
 import type { AppMessages, AppTextKey } from "@spark/i18n";
 import { Button, Input, Plus, Search, Switch, Textarea } from "@spark/ui";
 import {
@@ -49,6 +50,8 @@ export interface AgentMemoriesViewProps {
   onLetAgentDecide: (memory: MemoryEntry) => void;
   onArchive?: ((memory: MemoryEntry) => void) | undefined;
   onRestore?: ((memory: MemoryEntry) => void) | undefined;
+  onExport?: ((format: AgentMemoryExportFormat) => Promise<void>) | undefined;
+  onImport?: ((content: string) => Promise<ImportAgentMemoriesResult>) | undefined;
   onClearAll: () => void;
 }
 
@@ -82,6 +85,8 @@ export function AgentMemoriesView(props: AgentMemoriesViewProps) {
   let archiveRow: HTMLButtonElement | undefined;
   const [query, setQuery] = createSignal("");
   const [archiveQuery, setArchiveQuery] = createSignal("");
+  const [importing, setImporting] = createSignal(false);
+  const [importText, setImportText] = createSignal("");
   const searching = () => props.memories.length > 0 && query().trim() !== "";
   const addBlocked = () => props.reachedLimit !== null && props.archivesAtLimit !== true;
   const limitText = (limit: number) =>
@@ -312,7 +317,39 @@ export function AgentMemoriesView(props: AgentMemoriesViewProps) {
                       </SettingsLinkGroup>
                     </Show>
                     <Show when={(props.memories.length > 0 || archivedMemories().length > 0) && !searching()}>
-                      <div class="agent-memories-clear">
+                      <div class="agent-memories-clear" style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+                        <Show when={props.onExport}>
+                          {(exportFn) => (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={props.savingId !== null}
+                                onClick={() => void exportFn()("json")}
+                              >
+                                Export JSON
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={props.savingId !== null}
+                                onClick={() => void exportFn()("markdown")}
+                              >
+                                Export Markdown
+                              </Button>
+                            </>
+                          )}
+                        </Show>
+                        <Show when={props.onImport}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={props.savingId !== null}
+                            onClick={() => setImporting((v) => !v)}
+                          >
+                            Import
+                          </Button>
+                        </Show>
                         <Button
                           size="sm"
                           variant="destructive-ghost"
@@ -322,6 +359,41 @@ export function AgentMemoriesView(props: AgentMemoriesViewProps) {
                           {t("memory.clearAll")}
                         </Button>
                       </div>
+                    </Show>
+                    <Show when={importing() && props.onImport}>
+                      {(importFn) => (
+                        <div class="agent-memories-editor" style={{ "margin-top": "8px" }}>
+                          <Textarea
+                            rows="3"
+                            value={importText()}
+                            onValueChange={setImportText}
+                            placeholder="Paste JSON array or Markdown bullets (- fact)"
+                          />
+                          <div class="agent-memories-editor-actions">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setImporting(false);
+                                setImportText("");
+                              }}
+                            >
+                              {t("common.cancel")}
+                            </Button>
+                            <Button
+                              size="sm"
+                              disabled={!importText().trim() || props.savingId !== null}
+                              onClick={async () => {
+                                await importFn()(importText());
+                                setImporting(false);
+                                setImportText("");
+                              }}
+                            >
+                              Import Memories
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </Show>
                   </Show>
                 </Show>

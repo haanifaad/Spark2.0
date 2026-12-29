@@ -335,6 +335,8 @@ export interface TurnHooks {
   emitFailure?(failure: FailureSignal): void;
   emit(event: AgentEvent): void;
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext, link?: string): void;
+  beginTurnSnapshot?(agentId: string, threadId: string, turnId: string, workspaceRoot: string): Promise<void>;
+  finishTurnSnapshot?(turnId: string): Promise<void>;
   emitRuntimeSnapshot(): void;
   scheduleDrain(agentId: string): void;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<void>;
@@ -2269,6 +2271,11 @@ export class TurnLifecycle {
         if (endedWhileStarting()) return;
         const workspace = this.#store.get(agentId)?.workspacePath;
         if (workspace) yield* this.#instructions.startTurn(agentId, turnId, workspace);
+        if (workspace && this.#hooks.beginTurnSnapshot) {
+          yield* Effect.promise(() =>
+            this.#hooks.beginTurnSnapshot!(agentId, publicThreadId, turnId, workspace).catch(() => undefined),
+          );
+        }
         if (endedWhileStarting()) {
           this.#instructions.dropTurn(agentId, turnId);
           return;
@@ -3457,6 +3464,9 @@ export class TurnLifecycle {
       const memoryChanges = this.#memories.finishTurn(turnId, status).get(agentId) ?? [];
       const workspace = this.#store.get(agentId)?.workspacePath;
       const instructionsChange = yield* this.#instructions.finishTurn(agentId, turnId, workspace);
+      if (this.#hooks.finishTurnSnapshot) {
+        yield* Effect.promise(() => this.#hooks.finishTurnSnapshot!(turnId).catch(() => undefined));
+      }
       const transientRoutine = this.#conversation.isRoutineSession(threadId);
       const failedOnProvider = failover !== undefined && !limited && status === "failed" && running !== undefined;
       const sentMessages =

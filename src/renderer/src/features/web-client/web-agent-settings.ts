@@ -9,6 +9,12 @@ import { TEAM_API_ROUTES } from "@spark/contracts/team-api-routes";
 import { AGENT_INSTRUCTIONS_ROUTES } from "@spark/contracts/team-protocol/agent-instructions-v1";
 import { AGENT_MEMORIES_CAPABILITY } from "@spark/contracts/team-protocol/agent-memories-v1";
 import { AGENT_MEMORY_ARCHIVE_CAPABILITY } from "@spark/contracts/team-protocol/agent-memory-archive-v1";
+import {
+  AGENT_MEMORY_PROVENANCE_CAPABILITY,
+  AGENT_MEMORY_PROVENANCE_ROUTES,
+  isExportAgentMemoriesResult,
+  isImportAgentMemoriesResult,
+} from "@spark/contracts/team-protocol/agent-memory-provenance-v1";
 import { runTeamEffect } from "@spark/team-client";
 import {
   addAgentFolder,
@@ -81,6 +87,24 @@ export function webAgentMemoriesApi(
         : Promise.resolve([]),
     archiveMemory: (input) => runTeamEffect(archiveAgentMemory(memoryRequest, input)),
     restoreMemory: (input) => runTeamEffect(restoreAgentMemory(memoryRequest, input)),
+    exportMemories: (input) => {
+      if (!hasCapability(AGENT_MEMORY_PROVENANCE_CAPABILITY)) {
+        return Promise.reject(new Error("Memory export is not supported by this host."));
+      }
+      return request()("POST", AGENT_MEMORY_PROVENANCE_ROUTES.exportMemories, (value) => {
+        if (!isExportAgentMemoriesResult(value)) throw new Error("Invalid memory export result.");
+        return value;
+      }, { agentId: input.agentId, format: input.format });
+    },
+    importMemories: (input) => {
+      if (!hasCapability(AGENT_MEMORY_PROVENANCE_CAPABILITY)) {
+        return Promise.reject(new Error("Memory import is not supported by this host."));
+      }
+      return request()("POST", AGENT_MEMORY_PROVENANCE_ROUTES.importMemories, (value) => {
+        if (!isImportAgentMemoriesResult(value)) throw new Error("Invalid memory import result.");
+        return value;
+      }, { agentId: input.agentId, content: input.content });
+    },
     onEvent: (listener) =>
       onHostEvent?.((event) => {
         if (event.type === "memories-changed") listener(event);

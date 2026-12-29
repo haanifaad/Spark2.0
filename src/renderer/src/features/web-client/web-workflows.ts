@@ -40,6 +40,12 @@ import {
   WORKFLOWS_CONCURRENCY_ROUTES,
 } from "@spark/contracts/team-protocol/workflows-concurrency-v1";
 import {
+  isWorkflowDryRunResult,
+  isWorkflowTestTriggerResult,
+  WORKFLOWS_DRY_RUN_CAPABILITY,
+  WORKFLOWS_DRY_RUN_ROUTES,
+} from "@spark/contracts/team-protocol/workflows-dry-run-v1";
+import {
   WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY,
   WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_ROUTES,
 } from "@spark/contracts/team-protocol/workflows-credit-media-unavailable-v1";
@@ -416,6 +422,14 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
             : { credits: null },
       folders,
       folderAction,
+      dryRun: (input) => {
+        if (!has(WORKFLOWS_DRY_RUN_CAPABILITY)) throw tooOld();
+        return post(WORKFLOWS_DRY_RUN_ROUTES.dryRun, decoded(isWorkflowDryRunResult), input);
+      },
+      testTrigger: (input) => {
+        if (!has(WORKFLOWS_DRY_RUN_CAPABILITY)) throw tooOld();
+        return post(WORKFLOWS_DRY_RUN_ROUTES.testTrigger, decoded(isWorkflowTestTriggerResult), input);
+      },
       setSpot: async (input) => setSpot(input),
       builderOpen: (input) => postBuilder(WORKFLOW_BUILDER_ROUTES.open, decoded(isWorkflowBuilderSession), input),
       builderSend: (input) => postBuilder(WORKFLOW_BUILDER_ROUTES.send, decoded(isAgentTask), input),
@@ -586,6 +600,7 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
     pauseSupported: () => has(WORKFLOWS_PAUSE_CAPABILITY),
     concurrencySupported: () => has(WORKFLOWS_CONCURRENCY_CAPABILITY),
     portableSupported: () => has(WORKFLOWS_PORTABLE_CAPABILITY),
+    dryRunSupported: () => has(WORKFLOWS_DRY_RUN_CAPABILITY),
     mediaUrl,
     mediaPreviewUrl(attachmentId) {
       const full = options.attachmentMedia.url(attachmentId);

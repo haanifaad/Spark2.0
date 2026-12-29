@@ -296,6 +296,21 @@ export function AssistantView({
             <Btn size="sm" variant="secondary" onClick={saveRoutineFromSession} title="Save what we just did as a replayable workflow">
               <Workflow className="w-3.5 h-3.5 text-[#60f2b0]" /> Save Routine
             </Btn>
+            <Btn
+              size="sm"
+              variant={state?.settings?.permissions?.coachMode ? 'primary' : 'secondary'}
+              onClick={() =>
+                void window.screenDive.updateSettings({
+                  permissions: {
+                    ...state!.settings.permissions,
+                    coachMode: !state?.settings?.permissions?.coachMode,
+                  },
+                })
+              }
+              title="Pause between walkthrough steps until you click Next Step"
+            >
+              Coach {state?.settings?.permissions?.coachMode ? 'On' : 'Off'}
+            </Btn>
             <Btn size="sm" variant="secondary" onClick={() => onNavigate('settings')}>
               Model
             </Btn>
@@ -307,6 +322,16 @@ export function AssistantView({
       />
 
       <GlassCard className="flex-1 min-h-0 flex flex-col p-4">
+        {state?.coachPendingStep && (
+          <div className="mb-3 px-3 py-2 rounded-xl bg-[#2ce6f5]/12 border border-[#2ce6f5]/35 flex items-center justify-between gap-3 text-xs">
+            <span>
+              <strong>Coach Step {state.coachPendingStep.turnNumber}:</strong> {state.coachPendingStep.reply}
+            </span>
+            <Btn size="sm" variant="primary" onClick={() => void window.screenDive.coachAdvance()}>
+              Next Step
+            </Btn>
+          </div>
+        )}
         <div ref={scrollRef} className="flex-1 overflow-y-auto space-y-4 pr-2">
           {messages.length === 0 ? (
             <EmptyState

@@ -26,6 +26,12 @@ import {
   workflowFieldsWithoutIds,
   workflowStepFields,
 } from "@spark/contracts/ipc";
+import type {
+  WorkflowDryRunInput,
+  WorkflowDryRunResult,
+  WorkflowTestTriggerInput,
+  WorkflowTestTriggerResult,
+} from "@spark/contracts/team-protocol/workflows-dry-run-v1";
 import type { AppTextKey, AppTranslate } from "@spark/i18n";
 import {
   BringToFront,
@@ -273,6 +279,8 @@ export interface WorkflowCanvasProps {
   fitCover?: (() => number) | undefined;
   onGraphChange: (graph: WorkflowGraph) => void;
   onRun: (input: { fromNodeId?: string }) => void;
+  onDryRun?: ((input: WorkflowDryRunInput) => Promise<WorkflowDryRunResult>) | undefined;
+  onTestTrigger?: ((input: WorkflowTestTriggerInput) => Promise<WorkflowTestTriggerResult>) | undefined;
   onRunStep: (nodeId: string, takes?: number) => void;
   onStopStep: (stepId: string) => void;
   onStopRun: (runId: string) => void;
@@ -4362,6 +4370,11 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
             !props.readOnly && props.onSetConcurrency
               ? (concurrency) => props.onSetConcurrency?.(openId(), concurrency) ?? Promise.resolve(false)
               : undefined
+          }
+          nodes={graph().nodes}
+          onDryRun={props.onDryRun ? (input) => props.onDryRun!({ workflowId: openId(), ...input }) : undefined}
+          onTestTrigger={
+            props.onTestTrigger ? (input) => props.onTestTrigger!({ workflowId: openId(), ...input }) : undefined
           }
         />
 

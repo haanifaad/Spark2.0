@@ -14,6 +14,7 @@ import { speechTextFromMarkdown } from "@spark/contracts/speech-text";
 import { toast } from "@spark/ui";
 import { currentText } from "@spark/ui/text";
 import { desktopAnalytics } from "../../analytics";
+import { StreamingSentenceChunker } from "./sentence-chunker";
 import { followSpeechModel, localSpeechReady, speechModelFindsLanguage } from "./speech-model";
 import {
   loadRecording,
@@ -87,6 +88,12 @@ let readings: Promise<void> = Promise.resolve();
 let readingsGeneration = 0;
 const waitingReadings: UpcomingReading[] = [];
 const readUpdates = new Map<string, { turnId: string; ids: Set<string> }>();
+const turnChunkers = new Map<string, StreamingSentenceChunker>();
+const streamedTurnReplies = new Set<string>();
+
+function turnChunkKey(agent: SpeechAgent, turnId: string): string {
+  return `${agentKey(agent)}\n${turnId}`;
+}
 
 type AgentSpeechVoiceLookup = (serverId: string, agentId: string) => SpeechVoice | undefined;
 
@@ -259,6 +266,8 @@ export function stopSpokenReply(): void {
   readingsGeneration += 1;
   forgetWaitingReadings();
   loading.clear();
+  turnChunkers.clear();
+  streamedTurnReplies.clear();
   spoken = undefined;
   stopSpeech();
 }
@@ -290,6 +299,32 @@ export function readDictatedReplies(
   serverId: string,
   isMainThread: (agentId: string, threadId: string) => boolean,
 ): void {
+  if (event.type === "conversation-delta") {
+    const agent = { serverId, agentId: event.agentId };
+    const key = agentKey(agent);
+    const message = dictated.get(key);
+    if (
+      !message ||
+      !message.always ||
+      message.channel ||
+      event.turnId !== message.turnId ||
+      event.itemType === "commentary" ||
+      !isMainThread(event.agentId, event.threadId)
+    )
+      return;
+    const chunkKey = turnChunkKey(agent, event.turnId);
+    let chunker = turnChunkers.get(chunkKey);
+    if (!chunker) {
+      chunker = new StreamingSentenceChunker();
+      turnChunkers.set(chunkKey, chunker);
+    }
+    const readySentences = chunker.pushDelta(event.delta);
+    for (const sentence of readySentences) {
+      streamedTurnReplies.add(chunkKey);
+      void readAfterReadings(sentence, { ...agent, messageId: event.messageId }, message.language, "voice_conversation");
+    }
+    return;
+  }
   if (event.type === "conversation") {
     prepareReplyAndReadUpdates(event.snapshot.messages, { serverId, agentId: event.snapshot.agentId });
     return;
@@ -427,6 +462,22 @@ async function readReply(agent: SpeechAgent, turnId: string, message: DictatedMe
     const answer = latestTurnAnswer(page.messages, turnId);
     const read = readUpdates.get(agentKey(agent));
     const heard = answer !== undefined && read?.turnId === turnId && read.ids.has(answer.id);
+    const chunkKey = turnChunkKey(agent, turnId);
+    const chunker = turnChunkers.get(chunkKey);
+    turnChunkers.delete(chunkKey);
+    const alreadyStreamed = streamedTurnReplies.delete(chunkKey);
+    if (chunker && alreadyStreamed) {
+      const trailing = chunker.flush();
+      for (const sentence of trailing) {
+        await readAfterReadings(
+          sentence,
+          { ...agent, messageId: answer?.id ?? null },
+          message.language,
+          message.always ? "voice_conversation" : "dictation",
+        );
+      }
+      return;
+    }
     await readAfterReadings(
       heard ? "" : (answer?.text ?? ""),
       { ...agent, messageId: answer?.id ?? null },

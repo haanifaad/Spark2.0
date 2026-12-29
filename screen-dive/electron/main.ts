@@ -58,6 +58,8 @@ import { PluginManager } from './pluginManager';
 import { InstantCommandEngine } from './instantCommands';
 import { LiveStreamService } from './liveStreamService';
 import { ParentBridge } from './parentBridge';
+import { maskBitmapRegions, redactOcrResult } from './privacyRedactor';
+import { runDeclarativePluginAction } from './pluginRunner';
 
 const parentBridge = new ParentBridge();
 
@@ -112,6 +114,8 @@ let runAssistantTask: (prompt: string, opts?: { includeScreenshot?: boolean; spe
 };
 let privacyShutter = false;
 let liveStatus: LiveSessionStatus = { connected: false, framesSent: 0 };
+let coachPendingStep: { id: string; reply: string; turnNumber: number } | null = null;
+let coachResume: (() => void) | null = null;
 
 function getSpeedProfile() {
   const s = settings?.permissions?.actionSpeed || 'normal';
@@ -208,6 +212,7 @@ function getSnapshotState(): AppSnapshotState {
     assistantRunning,
     assistantPaused,
     overlayVisible,
+    coachPendingStep,
     hudVisible,
     numbersActive: activeNumbers.length > 0,
     speechListening: speechListening || voiceActive,
@@ -2143,14 +2148,35 @@ function registerIpc(): void {
           const shotPromise =
             opts?.includeScreenshot !== false && (settings.ai.supportsVision || fastVoiceTurn)
               ? safeCapture({ monitorIndex: activeMonitorIndex, maxWidth: capWidth, format: 'jpeg', quality: capQuality })
-                  .then((cap) => (cap.redacted ? undefined : cap.dataUrl))
-                  .catch(() => undefined)
-              : Promise.resolve(undefined);
+                  .catch(() => null)
+              : Promise.resolve(null);
 
-          const [oRes, uRes, sRes] = await Promise.all([ocrPromise, uiaPromise, shotPromise]);
-          ocr = oRes;
+          const [oRes, uRes, capRes] = await Promise.all([ocrPromise, uiaPromise, shotPromise]);
+          const redacted = redactOcrResult(oRes, settings.permissions.privacyZones ?? []);
+          ocr = redacted.ocr;
           controls = uRes;
-          shotDataUrl = sRes;
+          if (capRes && !capRes.redacted && capRes.dataUrl) {
+            if (redacted.matchedRegions.length > 0) {
+              try {
+                const img = nativeImage.createFromDataURL(capRes.dataUrl);
+                const size = img.getSize();
+                const bmp = img.toBitmap();
+                const buf = Uint8Array.from(bmp);
+                const masked = maskBitmapRegions(buf, size.width, size.height, redacted.matchedRegions, capRes.captureBounds);
+                if (masked > 0) {
+                  const clean = nativeImage.createFromBitmap(Buffer.from(buf), size);
+                  shotDataUrl = `data:image/jpeg;base64,${clean.toJPEG(capQuality).toString('base64')}`;
+                  security.audit('info', 'privacy', `Auto-redacted ${masked} sensitive region(s) before AI transmission.`);
+                } else {
+                  shotDataUrl = capRes.dataUrl;
+                }
+              } catch {
+                shotDataUrl = capRes.dataUrl;
+              }
+            } else {
+              shotDataUrl = capRes.dataUrl;
+            }
+          }
         } else {
           security.audit('block', 'privacy', `Sensitive window redacted before AI request: ${sens.reason}`);
         }
@@ -2322,6 +2348,18 @@ function registerIpc(): void {
           void engine.call('speak_text', { text: reply.text.slice(0, 180) }).catch(() => {});
         }
 
+        if (settings.permissions.coachMode && !reply.isFinal) {
+          coachPendingStep = { id: reply.id, reply: reply.text.slice(0, 200), turnNumber: turn };
+          broadcastState();
+          await new Promise<void>((resolve) => {
+            coachResume = resolve;
+          });
+          coachPendingStep = null;
+          coachResume = null;
+          broadcastState();
+          if (!assistantRunning || security.isEmergencyStopped()) break;
+        }
+
         let pausedForApproval = false;
         const turnNotes: string[] = [];
 
@@ -2411,6 +2449,9 @@ function registerIpc(): void {
     } finally {
       assistantRunning = false;
       assistantPaused = false;
+      coachPendingStep = null;
+      coachResume?.();
+      coachResume = null;
       void engine.call('set_automation_active', { active: false }).catch(() => {});
       if (voiceActive) {
         voiceStatus = voiceEngineMode === 'offline-sapi' ? 'Listening offline...' : 'Listening continuously...';
@@ -2668,6 +2709,14 @@ function registerIpc(): void {
   runAssistantTask = (prompt, opts) => runAiTaskLoop(prompt, opts);
 
   ipcMain.handle('ai:executeAction', (_e, action: AiProposedAction) => executeProposedAction(action));
+  ipcMain.handle('ai:coachAdvance', () => {
+    const resume = coachResume;
+    coachPendingStep = null;
+    coachResume = null;
+    resume?.();
+    broadcastState();
+    return { ok: Boolean(resume) };
+  });
 
   // Workflows
   ipcMain.handle('workflow:list', () => store.listWorkflows());
@@ -2925,7 +2974,33 @@ function registerIpc(): void {
       ]);
       return { ok: true, output: 'Placed teaching focus callout on desktop.' };
     }
-    return { ok: true, output: `Executed plugin action ${pluginId}:${actionId}.` };
+    return await runDeclarativePluginAction(p, actionId, {
+      runInstant: (cmd) => runInstant(cmd),
+      executeAction: async (type, params, label) => {
+        const res = await executeProposedAction({
+          id: crypto.randomUUID(),
+          type: type as AiProposedAction['type'],
+          label,
+          params,
+          status: 'pending',
+        });
+        return { ok: res.ok, error: res.error };
+      },
+      notify: (msg) => {
+        pushOverlayAnnotations([
+          {
+            id: crypto.randomUUID(),
+            kind: 'label',
+            x: 160,
+            y: 100,
+            label: msg,
+            color: '#60f2b0',
+            expiresAt: Date.now() + 4500,
+          },
+        ]);
+      },
+      openExternal: (url) => shell.openExternal(url),
+    });
   });
   ipcMain.handle('plugin:openFolder', () => {
     void shell.openPath(pluginManager.getPluginsRoot());

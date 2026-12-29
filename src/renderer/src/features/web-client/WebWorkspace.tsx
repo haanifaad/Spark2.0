@@ -133,6 +133,11 @@ import { ROUTINE_RUN_PLACE_CAPABILITY } from "@spark/contracts/team-protocol/rou
 import { ROUTINES_ONCE_CAPABILITY } from "@spark/contracts/team-protocol/routines-once-v1";
 import { SERVER_RECAP_CAPABILITY, SERVER_RECAP_ROUTES } from "@spark/contracts/team-protocol/server-recap-v1";
 import { SIDE_QUESTION_CAPABILITY } from "@spark/contracts/team-protocol/side-question-v1";
+import {
+  isInboxSnapshot,
+  SMART_INBOX_CAPABILITY,
+  SMART_INBOX_ROUTES,
+} from "@spark/contracts/team-protocol/smart-inbox-v1";
 import { SIDEBAR_FOLDER_PINS_CAPABILITY } from "@spark/contracts/team-protocol/sidebar-pins-v1";
 import { SIGN_IN_RELAY_RETURN_CAPABILITY } from "@spark/contracts/team-protocol/sign-in-relay-return-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "@spark/contracts/team-protocol/sign-in-relay-v1";
@@ -323,6 +328,7 @@ import {
   ServerLibrary,
   ServerOnboarding,
   ServerSettingsModal,
+  SmartInboxView,
   TasksView,
   WorkflowsCanvas,
   WrappedDialog,
@@ -572,7 +578,7 @@ async function reportedFailure(send: () => Promise<unknown>, options: PromptAnsw
   }
 }
 
-type HostPageView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPageView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard" | "inbox";
 
 type WebWorkspaceProps = {
   accountId: string;
@@ -1718,6 +1724,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return (button) => {
       const id = server()?.id;
       if (id) void openHostPage(id, "dashboard", button);
+    };
+  }
+  const smartInboxAllowed = () => workspace.state.capabilities.includes(SMART_INBOX_CAPABILITY);
+  createEffect(
+    () => page() === "inbox" && workspace.state.status === "online" && !smartInboxAllowed(),
+    (unsupported) => {
+      if (unsupported) setHostPage(null);
+    },
+  );
+  function inboxRailAction(): ((button: HTMLElement) => void) | undefined {
+    if (!smartInboxAllowed()) return undefined;
+    return (button) => {
+      const id = server()?.id;
+      if (id) void openHostPage(id, "inbox", button);
     };
   }
   const dashboardCalls = (): DashboardPort => ({
@@ -3791,6 +3811,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               onCrmConnectors={crmConnectorsAction()}
               onEmail={emailRailAction()}
               onDashboard={dashboardRailAction()}
+              onInbox={inboxRailAction()}
               onUsage={(button) => {
                 const id = server()?.id;
                 if (id) void openHostPage(id, "usage", button);
@@ -3905,6 +3926,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     page() === "library" ||
                     page() === "crm" ||
                     page() === "email" ||
+                    page() === "inbox" ||
                     page() === "dashboard"
                       ? server()
                       : undefined
@@ -4160,8 +4182,43 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                               })}
                             />
                           </Loading>
-                        </Show>
-                      </Match>
+                      </Show>
+                    </Match>
+                    <Match when={page() === "inbox"}>
+                      <Show when={target().id} keyed>
+                        {(serverId) => (
+                          <Loading>
+                            <SmartInboxView
+                              serverId={serverId}
+                              port={{
+                                list: (filter) =>
+                                  hostRequest()(
+                                    "POST",
+                                    SMART_INBOX_ROUTES.list,
+                                    (value) => {
+                                      if (!isInboxSnapshot(value)) throw new Error("Invalid Smart Inbox snapshot.");
+                                      return value;
+                                    },
+                                    { ...(filter ?? {}) },
+                                  ),
+                                triage: async (sourceType, sourceId, action, snoozedUntil) => {
+                                  await hostRequest()(
+                                    "POST",
+                                    SMART_INBOX_ROUTES.triage,
+                                    () => undefined,
+                                    { sourceType, sourceId, action, ...(snoozedUntil !== undefined ? { snoozedUntil } : {}) },
+                                  );
+                                },
+                                openAgent: (agentId) => {
+                                  setMobilePane("conversation");
+                                  void select(agentId);
+                                },
+                              }}
+                            />
+                          </Loading>
+                        )}
+                      </Show>
+                    </Match>
                       <Match when={page() === "schedule"}>
                         <Loading>
                           <ScheduleView

@@ -42,6 +42,12 @@ import {
   type WorkflowTriggerInput,
   type WorkflowVersionInput,
 } from "@spark/contracts/ipc";
+import {
+  isWorkflowDryRunInput,
+  isWorkflowTestTriggerInput,
+  type WorkflowDryRunInput,
+  type WorkflowTestTriggerInput,
+} from "@spark/contracts/team-protocol/workflows-dry-run-v1";
 import { sourceText } from "@spark/i18n/source";
 import { requireString } from "./validation";
 
@@ -161,6 +167,16 @@ export function parseRemoveWorkflowQueued(value: unknown): RemoveWorkflowQueuedI
 export function parseSaveWorkflowGraph(value: unknown): SaveWorkflowGraphInput {
   if (!isSaveWorkflowGraphInput(value)) throw new Error("Invalid workflow graph.");
   return { workflowId: value.workflowId, baseRevision: value.baseRevision, graph: knownGraph(value.graph) };
+}
+
+export function parseWorkflowDryRunInput(value: unknown): WorkflowDryRunInput {
+  if (!isWorkflowDryRunInput(value)) throw new Error("Invalid workflow dry-run input.");
+  return value;
+}
+
+export function parseWorkflowTestTriggerInput(value: unknown): WorkflowTestTriggerInput {
+  if (!isWorkflowTestTriggerInput(value)) throw new Error("Invalid workflow trigger test input.");
+  return value;
 }
 
 export function parseWorkflowVersion(value: unknown): WorkflowVersionInput {
