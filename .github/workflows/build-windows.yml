@@ -70,7 +70,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           bun scripts/install-cua-driver.ts win32 x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm ci --prefix screen-dive --ignore-scripts
+          npm ci --prefix screen-dive
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           bun run prepare:screen-dive
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
