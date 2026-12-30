@@ -116,6 +116,7 @@ export interface SidebarProps {
   onOpenAgentWindow?: ((agentId: string) => void) | undefined;
   windowAgentIds?: ReadonlySet<string> | undefined;
   compact: boolean;
+  topContent?: JSX.Element;
   footer?: JSX.Element;
   onExpand: () => void;
   onCollapse?: (() => void) | undefined;

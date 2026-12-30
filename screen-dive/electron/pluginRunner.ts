@@ -1,4 +1,5 @@
 import type { PluginManifest } from '../src/types/screendive';
+import { validateExternalHttpUrl } from './safeUrl';
 
 export interface DeclarativePluginStep {
   type: 'notify' | 'wait' | 'hotkey' | 'type' | 'open_url' | 'annotate' | 'instant_command';
@@ -80,12 +81,9 @@ export async function runDeclarativePluginAction(
       await new Promise((r) => setTimeout(r, ms));
       outputs.push(`wait: ${ms}ms`);
     } else if (step.type === 'open_url') {
-      const url = String(p.url ?? '');
-      if (!/^https?:\/\//i.test(url)) {
-        throw new Error(`Blocked unsafe URL scheme in plugin: ${url}`);
-      }
-      await host.openExternal(url);
-      outputs.push(`open_url: ${url}`);
+      const safeUrl = validateExternalHttpUrl(String(p.url ?? ''));
+      await host.openExternal(safeUrl);
+      outputs.push(`open_url: ${safeUrl}`);
     } else if (step.type === 'instant_command') {
       const cmd = String(p.command ?? '').slice(0, 300);
       const res = await host.runInstant(cmd);

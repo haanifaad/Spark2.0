@@ -112,7 +112,7 @@ export function SettingsView({ state }: { state: AppSnapshotState | null }) {
     <div className="sd-fade-in space-y-5 pb-8">
       <SectionHeader
         title="Settings"
-        subtitle="Model-independent AI providers, privacy & security boundaries, permissions, and hotkeys"
+        subtitle="Appearance & studio defaults. Canonical AI provider and permission settings live in SPARK Desktop → Settings → Providers → Screen Dive."
         actions={
           <>
             {savedNotice && <Pill tone="mint">{savedNotice}</Pill>}
@@ -125,6 +125,16 @@ export function SettingsView({ state }: { state: AppSnapshotState | null }) {
           </>
         }
       />
+
+      <GlassCard className="p-3.5 border-[var(--sd-border-strong)]">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--sd-text-dim)]">
+          <ShieldCheck className="w-4 h-4 text-[var(--sd-cyan-text)] shrink-0" />
+          <span>
+            <strong className="text-[var(--sd-text)]">Canonical settings source:</strong> AI providers, API keys, permissions, and hotkeys sync with{' '}
+            <strong className="text-[var(--sd-text)]">SPARK Desktop → Settings → Providers → Screen Dive</strong>. Edit below only when running Screen Dive standalone.
+          </span>
+        </div>
+      </GlassCard>
 
       {/* AI Provider Config */}
       <GlassCard className="p-5 space-y-4">

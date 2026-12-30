@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import { databaseRows, requiredNumberColumn, requiredStringColumn } from "../database/database-rows";
+import { cachedStatement } from "../database/statement-cache";
 
 export type SavedActionTool =
   | "click"
@@ -167,4 +170,50 @@ export async function replaySavedRecipe(
     executed += 1;
   }
   return { kind: "done", executed };
+}
+
+export interface PersistedSavedRecipe extends SavedRecipe {
+  agentId: string;
+}
+
+export class SavedRecipeStore {
+  constructor(private readonly db: DatabaseSync) {}
+
+  save(agentId: string, recipe: SavedRecipe): PersistedSavedRecipe {
+    cachedStatement(
+      this.db,
+      `INSERT INTO saved_recipes (id, agent_id, request_text, steps_json, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         agent_id = excluded.agent_id,
+         request_text = excluded.request_text,
+         steps_json = excluded.steps_json`,
+    ).run(recipe.id, agentId, recipe.request, JSON.stringify(recipe.steps), recipe.createdAt);
+    return { ...recipe, agentId };
+  }
+
+  list(agentId?: string): PersistedSavedRecipe[] {
+    const rows = databaseRows(
+      agentId
+        ? cachedStatement(
+            this.db,
+            "SELECT id, agent_id, request_text, steps_json, created_at FROM saved_recipes WHERE agent_id = ? ORDER BY created_at DESC LIMIT 100",
+          ).all(agentId)
+        : cachedStatement(
+            this.db,
+            "SELECT id, agent_id, request_text, steps_json, created_at FROM saved_recipes ORDER BY created_at DESC LIMIT 100",
+          ).all(),
+    );
+    return rows.map((row) => ({
+      id: requiredStringColumn(row, "id"),
+      agentId: requiredStringColumn(row, "agent_id"),
+      request: requiredStringColumn(row, "request_text"),
+      steps: JSON.parse(requiredStringColumn(row, "steps_json")) as SavedStep[],
+      createdAt: requiredNumberColumn(row, "created_at"),
+    }));
+  }
+
+  remove(id: string): void {
+    cachedStatement(this.db, "DELETE FROM saved_recipes WHERE id = ?").run(id);
+  }
 }

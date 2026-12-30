@@ -439,10 +439,19 @@ import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-c
 import { runAccountOf, toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/usage-limit-gate";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
+import { BurstCoordinator } from "./burst/burst-coordinator";
 import { GuardrailStore } from "./guardrails/guardrail-store";
+import { TeamIncidentCoordinator } from "./incidents/team-incidents";
 import { KnowledgeService } from "./knowledge/knowledge-service";
+import { BossBotService } from "./projects/boss-bot-service";
+import { ProjectIntelligenceStore } from "./projects/project-intelligence-store";
+import { ProjectStore } from "./projects/project-store";
+import { setProjectFolderSource } from "./agent/workspace-sandbox";
 import { buildRecipeBundle, importRecipeBundle, previewRecipeBundle } from "./recipes/recipe-bundle";
+import { DecisionRouterStore } from "./router/decision-router";
 import { ModelRouterService } from "./router/model-router";
+import { SavedRecipeStore } from "./saved-steps/saved-steps-engine";
+import { EventAutomationEngine } from "./workflows/event-automations";
 import { revertSnapshotFile, revertSnapshotTurn } from "./workspace-snapshots/rollback";
 import { type PendingTurnSnapshot, WorkspaceSnapshotStore } from "./workspace-snapshots/snapshot-store";
 import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webhook-routine-tool";
@@ -865,6 +874,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly guardrails: GuardrailStore;
   readonly modelRouter: ModelRouterService;
   readonly knowledge: KnowledgeService;
+  readonly projects: ProjectStore;
+  readonly projectIntelligence: ProjectIntelligenceStore;
+  readonly bossBot: BossBotService;
+  readonly eventAutomations: EventAutomationEngine;
+  readonly teamIncidents: TeamIncidentCoordinator;
+  readonly burstCoordinator: BurstCoordinator;
+  readonly savedRecipes: SavedRecipeStore;
+  readonly decisionRouter: DecisionRouterStore;
   readonly #workspaceSnapshots: WorkspaceSnapshotStore;
   readonly #pendingSnapshots = new Map<string, PendingTurnSnapshot>();
   readonly #usageLimits: UsageLimitGate;
@@ -1018,6 +1035,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.guardrails = new GuardrailStore(store.database.connection);
     this.modelRouter = new ModelRouterService(store.database.connection);
     this.knowledge = new KnowledgeService(store.database.connection);
+    this.projects = new ProjectStore(store.database.connection);
+    this.projectIntelligence = new ProjectIntelligenceStore(store.database.connection, this.projects);
+    this.bossBot = new BossBotService({
+      db: store.database.connection,
+      projects: this.projects,
+      intel: this.projectIntelligence,
+    });
+    setProjectFolderSource((agentId) => this.projects.effectiveFoldersForAgent(agentId));
+    this.eventAutomations = new EventAutomationEngine(store.database.connection);
+    this.teamIncidents = new TeamIncidentCoordinator(store.database.connection);
+    this.burstCoordinator = new BurstCoordinator(store.database.connection);
+    this.savedRecipes = new SavedRecipeStore(store.database.connection);
+    this.decisionRouter = new DecisionRouterStore(store.database.connection);
     this.#workspaceSnapshots = new WorkspaceSnapshotStore(
       store.database.connection,
       join(dirname(store.database.path), "workspace-snapshot-blobs"),
@@ -10331,6 +10361,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       causeCode,
     });
     const message = this.#mcp.redact(error instanceof Error ? error.message : String(error));
+    if (agentId && context?.turnId && causeCode !== "cancelled") {
+      try {
+        this.teamIncidents.report({
+          chiefAgentId: "chief",
+          agentId,
+          threadId: context.turnId,
+          reason: `${code}: ${causeCode}`,
+          rawExcerpt: message,
+        });
+      } catch {
+        // Incident recording is best-effort.
+      }
+    }
     errorLogger.warn("An agent error was reported.", {
       code,
       agentId: agentId ?? null,

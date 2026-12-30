@@ -57,6 +57,11 @@ import { DevWorktreeLabel } from "./DevWorktreeLabel";
 import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards";
 import { ServerUpgradeOffer } from "./server-upgrade-offer";
 import { useSidebar } from "./sidebar-context";
+import type { ProjectSummary } from "@spark/contracts/ipc-projects";
+import { BossBotSidebarCard } from "../boss-bot/BossBotSidebarCard";
+import { CreateProjectDialog } from "../projects/CreateProjectDialog";
+import { ProjectsSidebarSection } from "../projects/ProjectsSidebarSection";
+import { useProjects } from "../projects/projects-context";
 
 const MOBILE_APP_DISMISSED_STORAGE_KEY = "openbot:mobile-app-card-dismissed";
 const CHROME_EXTENSION_DISMISSED_STORAGE_KEY = "openbot:chrome-extension-card-dismissed";
@@ -76,6 +81,16 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const publishAllowed = () => !platform.landingPreview && serverCanAdminister(activeServer(), "agent-publish-v1");
   const publishAgentHandler = () => (publishAllowed() ? publishAgent.open : undefined);
   const [chatWindows, setChatWindows] = createSignal<ChatWindowTarget[]>([]);
+  const projectsCtx = useProjects();
+  const handleProjectCreated = (project: ProjectSummary) => {
+    projectsCtx.upsertProject(project);
+    projectsCtx.selectProject(project.id);
+    projectsCtx.setCreateProjectOpen(false);
+    channels.close();
+  };
+  const handleArchiveProject = (projectId: string) => {
+    void projectsCtx.archiveProject(projectId).catch(() => undefined);
+  };
   onSettled(() => {
     const unsubscribe = appPort().onChatWindows(setChatWindows);
     void appPort()
@@ -435,6 +450,35 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         onExpand={layout.expandSidebar}
         onCollapse={() => layout.setSidebarClosed(true)}
         onOpenSearch={openSearchFromSidebar}
+        topContent={
+          <Show when={!platform.landingPreview}>
+            <ProjectsSidebarSection
+              projects={projectsCtx.projects()}
+              activeProjectId={projectsCtx.activeProjectId()}
+              onCreateProject={() => projectsCtx.setCreateProjectOpen(true)}
+              onSelectProject={(project) => {
+                channels.close();
+                projectsCtx.closeBossBot();
+                projectsCtx.selectProject(project.id);
+              }}
+              onRemoveProject={handleArchiveProject}
+            />
+            <Show when={projectsCtx.activeProject()}>
+              {(project) => (
+                <BossBotSidebarCard
+                  projectName={project().name}
+                  status={projectsCtx.bossBotStatus()}
+                  pendingApprovals={projectsCtx.bossBotPendingApprovals()}
+                  selected={projectsCtx.bossBotOpen()}
+                  onSelect={() => {
+                    channels.close();
+                    projectsCtx.openBossBot(project().id);
+                  }}
+                />
+              )}
+            </Show>
+          </Show>
+        }
         footer={
           <>
             <SidebarAlertCards
@@ -481,6 +525,16 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         }
       />
       {publishAgent.dialog()}
+      <CreateProjectDialog
+        open={projectsCtx.createProjectOpen()}
+        onClose={() => projectsCtx.setCreateProjectOpen(false)}
+        onCreated={handleProjectCreated}
+        onSkip={() => {
+          projectsCtx.setCreateProjectOpen(false);
+          channels.close();
+          openAgentSetup();
+        }}
+      />
       <ServerUpgradeOffer
         billing={appPort().billing}
         card={alertCards.storageCard.card()}

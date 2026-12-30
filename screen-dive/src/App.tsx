@@ -343,6 +343,84 @@ export function App() {
         )}
 
         <main className="sd-main-surface flex-1 min-h-0 overflow-y-auto p-5">
+          {/* Contextual sub-navigation tabs for consolidated areas */}
+          {(section === 'home' || section === 'live' || section === 'assistant') && (
+            <div role="tablist" aria-label="Workspace views" className="mb-4 inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--sd-inset)] border border-[var(--sd-border-subtle)]">
+              {(
+                [
+                  { id: 'home', label: 'Overview' },
+                  { id: 'live', label: 'Live View' },
+                  { id: 'assistant', label: 'AI Assistant' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={section === tab.id}
+                  onClick={() => setSection(tab.id)}
+                  className={`sd-tactile px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                    section === tab.id
+                      ? 'bg-[var(--sd-panel-hover)] text-[var(--sd-text)] border border-[var(--sd-border-strong)]'
+                      : 'text-[var(--sd-text-muted)] hover:text-[var(--sd-text)] border border-transparent'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {(section === 'workflows' || section === 'control' || section === 'recorder') && (
+            <div role="tablist" aria-label="Automate views" className="mb-4 inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--sd-inset)] border border-[var(--sd-border-subtle)]">
+              {(
+                [
+                  { id: 'workflows', label: 'Workflows' },
+                  { id: 'control', label: 'Control' },
+                  { id: 'recorder', label: 'Recorder' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={section === tab.id}
+                  onClick={() => setSection(tab.id)}
+                  className={`sd-tactile px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                    section === tab.id
+                      ? 'bg-[var(--sd-panel-hover)] text-[var(--sd-text)] border border-[var(--sd-border-strong)]'
+                      : 'text-[var(--sd-text-muted)] hover:text-[var(--sd-text)] border border-transparent'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {(section === 'inspector' || section === 'extensions') && (
+            <div role="tablist" aria-label="Inspect views" className="mb-4 inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--sd-inset)] border border-[var(--sd-border-subtle)]">
+              {(
+                [
+                  { id: 'inspector', label: 'Inspector' },
+                  { id: 'extensions', label: 'Extensions' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={section === tab.id}
+                  onClick={() => setSection(tab.id)}
+                  className={`sd-tactile px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+                    section === tab.id
+                      ? 'bg-[var(--sd-panel-hover)] text-[var(--sd-text)] border border-[var(--sd-border-strong)]'
+                      : 'text-[var(--sd-text-muted)] hover:text-[var(--sd-text)] border border-transparent'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
           {section === 'home' && (
             <HomeView
               state={state}

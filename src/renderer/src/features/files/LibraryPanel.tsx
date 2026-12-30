@@ -13,8 +13,8 @@ export function LibraryPanel(props: { serverId: string }) {
   const navigation = useNavigation();
   const [tab, setTab] = createSignal<"files" | "knowledge">("files");
   return (
-    <div style={{ display: "flex", "flex-direction": "column", height: "100%" }}>
-      <div style={{ display: "flex", gap: "6px", padding: "8px 16px", "border-bottom": "1px solid rgba(255,255,255,0.08)" }}>
+    <div style={{ display: "flex", "flex-direction": "column", height: "100%", "min-height": 0, "min-width": 0, overflow: "hidden" }}>
+      <div style={{ display: "flex", gap: "6px", padding: "8px 16px", "border-bottom": "1px solid var(--border)", "flex-shrink": 0, "flex-wrap": "wrap" }}>
         <Button type="button" size="xs" variant={tab() === "files" ? "default" : "ghost"} onClick={() => setTab("files")}>
           Files
         </Button>
@@ -22,7 +22,7 @@ export function LibraryPanel(props: { serverId: string }) {
           Knowledge Collections (FTS RAG)
         </Button>
       </div>
-      <div style={{ flex: 1, "min-height": 0 }}>
+      <div style={{ flex: 1, "min-height": 0, "min-width": 0 }}>
         <Show
           when={tab() === "knowledge"}
           fallback={

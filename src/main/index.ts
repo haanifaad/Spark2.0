@@ -102,6 +102,7 @@ import { computerUseIpcHandlers } from "./ipc/computer-use-handlers";
 import { creditsIpcHandlers } from "./ipc/credits-handlers";
 import { crmIpcHandlers } from "./ipc/crm-handlers";
 import { smartInboxIpcHandlers } from "./ipc/smart-inbox-handlers";
+import { projectIpcHandlers } from "./ipc/project-handlers";
 import { sparkFeaturesIpcHandlers } from "./ipc/spark-features-handlers";
 import { workspaceDiffIpcHandlers } from "./ipc/workspace-diff-handlers";
 import { customAgentIpcHandlers } from "./ipc/custom-agent-handlers";
@@ -1224,6 +1225,7 @@ function registerIpcHandlers({
     ...crmIpcHandlers({ crm, remoteServers }),
     ...emailIpcHandlers({ email, remoteServers, getMainWindow: getDialogParent, translate: language.translate }),
     ...smartInboxIpcHandlers({ smartInbox, host, remoteServers }),
+    ...projectIpcHandlers({ service, getMainWindow: getDialogParent }),
     ...workspaceDiffIpcHandlers({ service, remoteServers }),
     ...sparkFeaturesIpcHandlers({ service, remoteServers }),
     ...routineResultIpcHandlers({ routineResults, remoteServers }),

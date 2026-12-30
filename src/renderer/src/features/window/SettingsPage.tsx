@@ -29,7 +29,6 @@ import {
   SettingsPageFrame,
   SettingsSearchField,
 } from "./SettingsPageFrame";
-import { SparkAdvancedSettingsPanel } from "../spark-features/SparkControlPanels";
 import { type SettingsKind, useWindowPage } from "./window-page-context";
 
 type PersonalRow = {
@@ -308,7 +307,6 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
         }}
       />
       <Show when={props.kind === "personal"}>
-        <SparkAdvancedSettingsPanel serverId={activeServer()?.id ?? ""} />
         <span class="sr-only" role="status">
           {resultStatus()}
         </span>

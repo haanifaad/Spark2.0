@@ -1,4 +1,26 @@
-﻿[
+[
+  {
+    "version": "2.1.0",
+    "date": "2026-12-30",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Poznaj Boss Bota dla swoich projektów. Planuj cele dzięki podziałowi zadań opartemu na regułach, alertom nadzoru, przyciskom pauzy/wznawiania oraz obowiązkowym zatwierdzeniom bezpieczeństwa.",
+          "Projects Core i Intelligence są teraz wbudowane. Organizuj foldery, śledź kondycję projektu i przeglądaj opcjonalne wnioski międzyprojektowe z automatycznym ukrywaniem sekretów.",
+          "Wzmocniono bezpieczeństwo Screen Dive. Bezpieczniejsza walidacja adresów URL, pomocniki szyfrowania sekretów i jaśniejsze ustawienia modeli chronią Twoje sesje."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Zatwierdzenia nie wykonują się już dwa razy. Podwójne kliknięcie Zatwierdź nie tworzy zduplikowanych botów, a nieudane akcje pokazują jasne błędy.",
+          "Boss Bot sprawdza przed przydzieleniem zadania, czy foldery projektu naprawdę istnieją. Brakujące foldery są odrzucane nawet w trybie odczytu i zapisu."
+        ]
+      }
+    ]
+  },
   {
     "version": "0.92.0",
     "date": "2026-12-17",
@@ -117,7 +139,9 @@
   {
     "version": "0.89.0",
     "date": "2026-12-13",
-    "notices": ["Zaktualizuj dołączony serwer do wersji 0.89.0, aby korzystać z nowych funkcji serwera."],
+    "notices": [
+      "Zaktualizuj dołączony serwer do wersji 0.89.0, aby korzystać z nowych funkcji serwera."
+    ],
     "groups": [
       {
         "type": "added",
@@ -148,7 +172,9 @@
   {
     "version": "0.88.0",
     "date": "2026-12-10",
-    "notices": ["Zaktualizuj dołączony serwer do wersji 0.88.0, aby korzystać z nowych funkcji serwera."],
+    "notices": [
+      "Zaktualizuj dołączony serwer do wersji 0.88.0, aby korzystać z nowych funkcji serwera."
+    ],
     "groups": [
       {
         "type": "added",
@@ -161,7 +187,9 @@
       },
       {
         "type": "changed",
-        "items": ["Gdy twój adres e-mail ma błędnie wpisaną domenę, formularz logowania pokazuje poprawiony adres."]
+        "items": [
+          "Gdy twój adres e-mail ma błędnie wpisaną domenę, formularz logowania pokazuje poprawiony adres."
+        ]
       },
       {
         "type": "fixed",
@@ -175,7 +203,9 @@
   {
     "version": "0.87.0",
     "date": "2026-12-08",
-    "notices": ["Zaktualizuj dołączony serwer do wersji 0.87.0, aby korzystać z nowych funkcji serwera."],
+    "notices": [
+      "Zaktualizuj dołączony serwer do wersji 0.87.0, aby korzystać z nowych funkcji serwera."
+    ],
     "groups": [
       {
         "type": "added",
@@ -204,7 +234,9 @@
   {
     "version": "0.86.1",
     "date": "2026-12-08",
-    "notices": ["Zaktualizuj dołączony serwer do wersji 0.86.1, aby połączyć tam agentów WhatsApp."],
+    "notices": [
+      "Zaktualizuj dołączony serwer do wersji 0.86.1, aby połączyć tam agentów WhatsApp."
+    ],
     "groups": [
       {
         "type": "added",
@@ -220,14 +252,18 @@
       },
       {
         "type": "fixed",
-        "items": ["Agent znów może sprawdzić status członków zespołu, gdy wiadomość w kolejce jest uszkodzona."]
+        "items": [
+          "Agent znów może sprawdzić status członków zespołu, gdy wiadomość w kolejce jest uszkodzona."
+        ]
       }
     ]
   },
   {
     "version": "0.86.0",
     "date": "2026-12-07",
-    "notices": ["Zaktualizuj dołączony serwer do wersji 0.86.0, aby korzystać z nowych funkcji serwera."],
+    "notices": [
+      "Zaktualizuj dołączony serwer do wersji 0.86.0, aby korzystać z nowych funkcji serwera."
+    ],
     "groups": [
       {
         "type": "added",

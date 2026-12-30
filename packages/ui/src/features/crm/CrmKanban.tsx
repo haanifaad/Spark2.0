@@ -1,11 +1,23 @@
 import { Badge, Button } from "@spark/ui";
 import { useText } from "@spark/ui/text";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { payState } from "./crm-model";
 import type { CrmViewModel } from "./crm-state";
 
+const STAGE_SELECT_STYLE = {
+  height: "26px",
+  "font-size": "11px",
+  "border-radius": "6px",
+  border: "1px solid var(--border)",
+  background: "var(--popover, var(--background))",
+  color: "var(--foreground, inherit)",
+  padding: "0 6px",
+  "max-width": "100%",
+} as const;
+
 export function CrmKanban(props: { crm: CrmViewModel }) {
   const { t } = useText();
+  const [boardError, setBoardError] = createSignal<string | null>(null);
   const statuses = () => props.crm.statuses();
 
   const latePaymentsByCustomer = createMemo(() => {
@@ -37,11 +49,23 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
   async function moveCustomer(customerId: string, statusId: string): Promise<void> {
     const customer = props.crm.customer(customerId);
     if (!customer || customer.statusId === statusId) return;
-    await props.crm.updateCustomer(customer, { statusId });
+    setBoardError(null);
+    try {
+      await props.crm.updateCustomer(customer, { statusId });
+    } catch (err) {
+      setBoardError(err instanceof Error ? err.message : "Could not update customer stage.");
+    }
   }
 
   return (
-    <div style={{ padding: "16px", overflow: "auto", height: "100%" }}>
+    <div style={{ padding: "16px", overflow: "auto", height: "100%", "min-width": 0 }}>
+      <Show when={boardError()}>
+        {(err) => (
+          <div role="alert" style={{ "margin-bottom": "10px", "font-size": "12px", color: "var(--destructive, #f87171)" }}>
+            {err()}
+          </div>
+        )}
+      </Show>
       <div
         style={{
           display: "grid",
@@ -102,15 +126,7 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
                               const next = e.currentTarget.value;
                               if (next) void moveCustomer(customer.id, next);
                             }}
-                            style={{
-                              height: "24px",
-                              "font-size": "11px",
-                              "border-radius": "6px",
-                              border: "1px solid var(--border, rgba(255,255,255,0.14))",
-                              background: "transparent",
-                              color: "inherit",
-                              padding: "0 4px",
-                            }}
+                            style={STAGE_SELECT_STYLE}
                           >
                             <For each={statuses()}>
                               {(option) => <option value={option.id}>{option.label}</option>}
@@ -157,11 +173,12 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
                 <div style={{ padding: "8px", "border-radius": "6px", border: "1px solid var(--border, rgba(255,255,255,0.08))" }}>
                   <div style={{ "font-weight": 600, "font-size": "13px" }}>{customer.name}</div>
                   <select
+                    aria-label={`Assign stage for ${customer.name}`}
                     value=""
                     onChange={(e) => {
                       if (e.currentTarget.value) void moveCustomer(customer.id, e.currentTarget.value);
                     }}
-                    style={{ "margin-top": "4px", "font-size": "11px" }}
+                    style={{ ...STAGE_SELECT_STYLE, "margin-top": "6px" }}
                   >
                     <option value="">Assign stage…</option>
                     <For each={statuses()}>{(s) => <option value={s.id}>{s.label}</option>}</For>

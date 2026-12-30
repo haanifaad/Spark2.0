@@ -6,19 +6,28 @@ import {
   GUARDRAILS_CAPABILITY,
   KNOWLEDGE_CAPABILITY,
   MODEL_ROUTER_CAPABILITY,
+  OPENMAUS_RUNTIME_CAPABILITY,
   parseAddKnowledgeDocumentInput,
   parseAgentIdInput,
   parseAttachKnowledgeCollectionInput,
+  parseBurstJobIdInput,
   parseClassifyPromptRouteInput,
   parseCollectionIdInput,
+  parseCreateBurstJobInput,
   parseCreateKnowledgeCollectionInput,
+  parseDispatchEventAutomationInput,
   parseDocumentIdInput,
   parseEmailTriageBatchInput,
   parseExportRecipeInput,
   parseImportRecipeInput,
+  parseIncidentIdInput,
   parseListTurnAuditsInput,
+  parseRouteChannelAutoInput,
+  parseSavedRecipeIdInput,
+  parseSaveEventAutomationInput,
   parseSearchKnowledgeInput,
   parseSetAgentGuardrailInput,
+  parseSetDecisionRouterConfigInput,
   parseSetModelRoutingPolicyInput,
   RECIPES_CAPABILITY,
   SPARK_FEATURES_ROUTES,
@@ -27,6 +36,7 @@ import {
 import { SWARM_TEAM_PRESETS } from "../../backend/channels/swarm-presets";
 import { runDoctorChecks } from "../../backend/doctor/doctor-runner";
 import { classifyEmailBatch } from "../../backend/email/email-triage";
+import { routeChannelSpeaker } from "../../backend/router/decision-router";
 import { runSentinelScan } from "../../backend/sentinel/sentinel-scanner";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
@@ -45,6 +55,11 @@ export async function routeSparkFeatures(
     | "exportSparkRecipe"
     | "previewSparkRecipe"
     | "importSparkRecipe"
+    | "eventAutomations"
+    | "teamIncidents"
+    | "burstCoordinator"
+    | "savedRecipes"
+    | "decisionRouter"
   >,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, json } = context;
@@ -155,6 +170,73 @@ export async function routeSparkFeatures(
   if (url.pathname === SPARK_FEATURES_ROUTES.runSentinel) {
     if (!capabilities.has(DIAGNOSTICS_CAPABILITY)) throw new HttpError(400, "Diagnostics unsupported.");
     return json(200, runSentinelScan({ dataDir: tmpdir(), outDir: join(tmpdir(), "spark-sentinel-remote") }));
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.listEventAutomations) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, agents.eventAutomations.listDefinitions());
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.saveEventAutomation) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, agents.eventAutomations.saveDefinition(parseSaveEventAutomationInput(body)));
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.dispatchEventAutomation) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    const input = parseDispatchEventAutomationInput(body);
+    const def = agents.eventAutomations.getPersisted(input.automationId);
+    if (!def) throw new HttpError(404, "Event automation not found.");
+    return json(200, agents.eventAutomations.dispatch(def, { id: input.eventId, type: input.type, ...(input.data ? { data: input.data } : {}) }));
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.simulateEventAutomation) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    const input = parseDispatchEventAutomationInput(body);
+    const def = agents.eventAutomations.getPersisted(input.automationId);
+    if (!def) throw new HttpError(404, "Event automation not found.");
+    return json(200, agents.eventAutomations.simulate(def, { id: input.eventId, type: input.type, ...(input.data ? { data: input.data } : {}) }));
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.listTeamIncidents) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, agents.teamIncidents.listAll());
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.retryTeamIncident) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, agents.teamIncidents.markRetried(parseIncidentIdInput(body).incidentId));
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.resolveTeamIncident) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, agents.teamIncidents.resolve(parseIncidentIdInput(body).incidentId));
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.listBurstJobs) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, agents.burstCoordinator.listJobs());
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.createBurstJob) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, agents.burstCoordinator.createJob(parseCreateBurstJobInput(body)));
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.buildBurstMerge) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, { mergedPrompt: agents.burstCoordinator.buildMergePrompt(parseBurstJobIdInput(body).jobId) });
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.listSavedRecipes) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, agents.savedRecipes.list());
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.deleteSavedRecipe) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    agents.savedRecipes.remove(parseSavedRecipeIdInput(body).recipeId);
+    return json(200, { ok: true });
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.getDecisionRouterConfig) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, agents.decisionRouter.getConfig());
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.setDecisionRouterConfig) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, agents.decisionRouter.setConfig(parseSetDecisionRouterConfigInput(body)));
+  }
+  if (url.pathname === SPARK_FEATURES_ROUTES.routeChannelAuto) {
+    if (!capabilities.has(OPENMAUS_RUNTIME_CAPABILITY)) throw new HttpError(400, "Runtime features unsupported.");
+    return json(200, await routeChannelSpeaker(agents.decisionRouter.getConfig(), { ...parseRouteChannelAutoInput(body), recentLines: [] }));
   }
   if (!capabilities.has(EMAIL_TRIAGE_CAPABILITY)) throw new HttpError(400, "Email triage unsupported.");
   return json(200, classifyEmailBatch(parseEmailTriageBatchInput(body)));

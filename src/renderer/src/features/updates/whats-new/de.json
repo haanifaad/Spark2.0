@@ -1,4 +1,26 @@
-﻿[
+[
+  {
+    "version": "2.1.0",
+    "date": "2026-12-30",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Lerne Boss Bot für deine Projekte kennen. Plane Ziele mit regelbasierter Aufgabenaufteilung, Überwachungswarnungen, Pause/Fortsetzen-Steuerung und nicht umgehbaren Sicherheitsfreigaben.",
+          "Projects Core und Intelligence sind jetzt integriert. Organisiere Ordner, verfolge den Projektstatus und prüfe optionale projektübergreifende Erkenntnisse mit automatischer Geheimnis-Schwärzung.",
+          "Die Sicherheit von Screen Dive wurde gehärtet. Sichere URL-Prüfung, Verschlüsselungshilfen für Geheimnisse und klarere Modelleinstellungen schützen deine Sitzungen."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Freigaben können nicht mehr doppelt ausgeführt werden. Ein Doppelklick auf Genehmigen erstellt keine doppelten Bots, und fehlgeschlagene Aktionen melden klare Fehler.",
+          "Boss Bot prüft vor der Zuweisung, ob Projektordner wirklich existieren. Fehlende Ordner werden selbst im Lese-/Schreibmodus abgelehnt."
+        ]
+      }
+    ]
+  },
   {
     "version": "0.92.0",
     "date": "2026-12-17",
@@ -117,7 +139,9 @@
   {
     "version": "0.89.0",
     "date": "2026-12-13",
-    "notices": ["Aktualisiere deinen verbundenen Server auf 0.89.0, um die neuen Serverfunktionen zu nutzen."],
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.89.0, um die neuen Serverfunktionen zu nutzen."
+    ],
     "groups": [
       {
         "type": "added",
@@ -148,7 +172,9 @@
   {
     "version": "0.88.0",
     "date": "2026-12-10",
-    "notices": ["Aktualisiere deinen verbundenen Server auf 0.88.0, um die neuen Serverfunktionen zu nutzen."],
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.88.0, um die neuen Serverfunktionen zu nutzen."
+    ],
     "groups": [
       {
         "type": "added",
@@ -177,7 +203,9 @@
   {
     "version": "0.87.0",
     "date": "2026-12-08",
-    "notices": ["Aktualisiere deinen verbundenen Server auf 0.87.0, um die neuen Serverfunktionen zu nutzen."],
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.87.0, um die neuen Serverfunktionen zu nutzen."
+    ],
     "groups": [
       {
         "type": "added",
@@ -206,7 +234,9 @@
   {
     "version": "0.86.1",
     "date": "2026-12-08",
-    "notices": ["Aktualisiere deinen verbundenen Server auf 0.86.1, um dort WhatsApp-Agenten zu verbinden."],
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.86.1, um dort WhatsApp-Agenten zu verbinden."
+    ],
     "groups": [
       {
         "type": "added",
@@ -231,7 +261,9 @@
   {
     "version": "0.86.0",
     "date": "2026-12-07",
-    "notices": ["Aktualisiere deinen verbundenen Server auf 0.86.0, um die neuen Serverfunktionen zu nutzen."],
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.86.0, um die neuen Serverfunktionen zu nutzen."
+    ],
     "groups": [
       {
         "type": "added",

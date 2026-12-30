@@ -72,6 +72,7 @@ export function SidebarNav() {
         >
           <SidebarEmptyState />
         </Show>
+        <Show when={!props.compact}>{props.topContent}</Show>
         <SidebarPinnedGroup />
         <SidebarWaitingGroup />
         <SidebarUnreadGroup />

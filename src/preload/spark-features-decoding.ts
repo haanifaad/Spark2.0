@@ -1,10 +1,20 @@
 import {
   type AgentGuardrailConfig,
+  type BurstJobView,
+  type DecisionRouterConfigView,
   type DoctorReportView,
   type EmailTriageResult,
+  type EventAutomationRunView,
+  type EventAutomationView,
   isAgentGuardrailConfig,
+  isBurstJobList,
+  isBurstJobView,
+  isDecisionRouterConfigView,
   isDoctorReportView,
   isEmailTriageResultList,
+  isEventAutomationList,
+  isEventAutomationRunView,
+  isEventAutomationView,
   isKnowledgeCollection,
   isKnowledgeCollectionList,
   isKnowledgeDocument,
@@ -14,11 +24,15 @@ import {
   isModelRoutingPolicy,
   isRecipeImportResult,
   isRecipePreviewResult,
+  isRouteChannelAutoResultView,
   isRoutingFailoverList,
+  isSavedRecipeList,
   isSentinelScanView,
   isSparkRecipeBundle,
   isStringList,
   isSwarmTeamPresetList,
+  isTeamIncidentList,
+  isTeamIncidentView,
   isTurnActionAuditList,
   type KnowledgeCollection,
   type KnowledgeDocument,
@@ -27,10 +41,13 @@ import {
   type ModelRoutingPolicy,
   type RecipeImportResult,
   type RecipePreviewResult,
+  type RouteChannelAutoResultView,
   type RoutingFailoverEvent,
+  type SavedRecipeView,
   type SentinelScanView,
   type SparkRecipeBundle,
   type SwarmTeamPreset,
+  type TeamIncidentView,
   type TurnActionAuditEntry,
 } from "@spark/contracts/team-protocol/spark-features-v1";
 
@@ -59,3 +76,14 @@ export const decodeSwarmTeamPresetList = expect<SwarmTeamPreset[]>(isSwarmTeamPr
 export const decodeEmailTriageResultList = expect<EmailTriageResult[]>(isEmailTriageResultList, "email triage");
 export const decodeDoctorReportView = expect<DoctorReportView>(isDoctorReportView, "doctor report");
 export const decodeSentinelScanView = expect<SentinelScanView>(isSentinelScanView, "sentinel scan");
+export const decodeEventAutomationList = expect<EventAutomationView[]>(isEventAutomationList, "event automations");
+export const decodeEventAutomationView = expect<EventAutomationView>(isEventAutomationView, "event automation");
+export const decodeEventAutomationRunView = expect<EventAutomationRunView>(isEventAutomationRunView, "event run");
+export const decodeTeamIncidentList = expect<TeamIncidentView[]>(isTeamIncidentList, "team incidents");
+export const decodeTeamIncidentView = expect<TeamIncidentView>(isTeamIncidentView, "team incident");
+export const decodeBurstJobList = expect<BurstJobView[]>(isBurstJobList, "burst jobs");
+export const decodeBurstJobView = expect<BurstJobView>(isBurstJobView, "burst job");
+export const decodeStringResponse = (value: unknown): string => String(value ?? "");
+export const decodeSavedRecipeList = expect<SavedRecipeView[]>(isSavedRecipeList, "saved recipes");
+export const decodeDecisionRouterConfigView = expect<DecisionRouterConfigView>(isDecisionRouterConfigView, "decision router");
+export const decodeRouteChannelAutoResultView = expect<RouteChannelAutoResultView>(isRouteChannelAutoResultView, "channel auto route");

@@ -1,9 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Hash, Mic, MicOff, Pause, Play, Radio, Send, Square } from 'lucide-react';
+import { Eye, EyeOff, Hash, Mic, MicOff, Pause, Play, Radio, Send, Square, X } from 'lucide-react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import type { AppSnapshotState } from './types/screendive';
 import logoUrl from '../assets/logo.png';
+
+type HudNotice = {
+  text: string;
+  tone: 'info' | 'voice' | 'error';
+};
 
 function hexToRgba(hex: string | undefined, alpha: number, fallback: string): string {
   if (!hex || !hex.startsWith('#')) return fallback;
@@ -20,23 +25,35 @@ function hexToRgba(hex: string | undefined, alpha: number, fallback: string): st
 function HudApp() {
   const [state, setState] = useState<AppSnapshotState | null>(null);
   const [input, setInput] = useState('');
-  const [feedback, setFeedback] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [notice, setNotice] = useState<HudNotice | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const resizeInput = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(72, Math.max(28, el.scrollHeight))}px`;
+  };
+
+  useEffect(() => {
+    resizeInput();
+  }, [input]);
 
   useEffect(() => {
     window.screenDive.getState().then(setState).catch(() => {});
     const offState = window.screenDive.onStateChange(setState);
     const offSpeech = window.screenDive.onSpeechEvent((ev) => {
-      if (ev.type === 'hypothesized') setFeedback(`Hearing: "${ev.text}"`);
-      else if (ev.type === 'recognized') setFeedback(`Heard: "${ev.text}"`);
+      if (ev.type === 'hypothesized') setNotice({ tone: 'voice', text: `Hearing: "${ev.text}"` });
+      else if (ev.type === 'recognized') setNotice({ tone: 'voice', text: `Heard: "${ev.text}"` });
     });
     const offVoice = window.screenDive.onVoiceEvent((ev) => {
-      if (ev.type === 'heard' && ev.text) setFeedback(`Heard: "${ev.text}"`);
-      else if (ev.type === 'status' && ev.text) setFeedback(ev.text);
-      else if (ev.type === 'error' && ev.text) setFeedback(`Voice: ${ev.text.slice(0, 60)}`);
+      if (ev.type === 'heard' && ev.text) setNotice({ tone: 'voice', text: `Heard: "${ev.text}"` });
+      else if (ev.type === 'status' && ev.text) setNotice({ tone: 'voice', text: ev.text });
+      else if (ev.type === 'error' && ev.text) setNotice({ tone: 'error', text: `Voice: ${ev.text}` });
     });
     const offLive = window.screenDive.onLiveEvent((ev) => {
-      if ((ev.kind === 'reply' || ev.kind === 'error') && ev.text) setFeedback(ev.text.slice(0, 90));
+      if (ev.kind === 'error' && ev.text) setNotice({ tone: 'error', text: ev.text });
+      else if (ev.kind === 'reply' && ev.text) setNotice({ tone: 'info', text: ev.text });
     });
     const onFocus = () => inputRef.current?.focus();
     window.addEventListener('focus', onFocus);
@@ -49,8 +66,7 @@ function HudApp() {
     };
   }, []);
 
-  const submitCommand = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runSubmit = async () => {
     const t = input.trim();
     if (!t) return;
     setInput('');
@@ -58,31 +74,39 @@ function HudApp() {
     // Fast instant commands work right from the floating HUD over any window!
     const inst = await window.screenDive.runInstantCommand(t);
     if (inst.matched) {
-      setFeedback(inst.error || inst.reply || 'Done');
+      setNotice({ tone: inst.error ? 'error' : 'info', text: inst.error || inst.reply || 'Done' });
       return;
     }
 
     if (state?.liveStream?.connected) {
       await window.screenDive.liveSendText(t);
-      setFeedback('Sent to live stream...');
+      setNotice({ tone: 'info', text: 'Sent to live stream…' });
       return;
     }
 
     await window.screenDive.hudRedirect(t);
-    setFeedback(`Queued: ${t}`);
+    setNotice({ tone: 'info', text: `Queued: ${t}` });
+  };
+
+  const submitCommand = (e: React.FormEvent) => {
+    e.preventDefault();
+    void runSubmit();
   };
 
   const toggleMic = async () => {
     if (state?.voiceActive) {
       await window.screenDive.voiceSetActive(false);
-      setFeedback('Voice muted — switched to text');
+      setNotice({ tone: 'info', text: 'Voice muted — switched to text' });
       inputRef.current?.focus();
     } else {
       try {
         const res = await window.screenDive.voiceSetActive(true);
-        setFeedback(res.engine === 'offline-sapi' ? 'Listening offline...' : 'Live voice ON — just talk!');
+        setNotice({
+          tone: 'voice',
+          text: res.engine === 'offline-sapi' ? 'Listening offline…' : 'Live voice ON — just talk!',
+        });
       } catch (err) {
-        setFeedback(err instanceof Error ? err.message : 'Mic unavailable');
+        setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Mic unavailable' });
       }
     }
   };
@@ -106,7 +130,10 @@ function HudApp() {
       await window.screenDive.hideNumbers();
     } else {
       const r = await window.screenDive.showNumbers();
-      setFeedback(r.count > 0 ? `${r.count} controls numbered` : 'Focus another app window first');
+      setNotice({
+        tone: 'info',
+        text: r.count > 0 ? `${r.count} controls numbered` : 'Focus another app window first',
+      });
     }
   };
 
@@ -117,15 +144,22 @@ function HudApp() {
   const modeColor = state?.emergencyStopped
     ? '#ff4d6d'
     : state?.mode === 'control'
-    ? '#ff9f43'
-    : state?.mode === 'automate'
-    ? '#60f2b0'
-    : accentCol;
+      ? '#ff9f43'
+      : state?.mode === 'automate'
+        ? '#60f2b0'
+        : accentCol;
+
+  const noticeToneCls =
+    notice?.tone === 'error'
+      ? 'border-[#ff4d6d]/55 text-[#ff9eb0]'
+      : notice?.tone === 'voice'
+        ? 'border-[#2ce6f5]/45 text-[#7ef2ff]'
+        : 'border-white/15 text-[#dbe9ff]';
 
   return (
-    <div className="h-screen w-screen flex flex-col items-center justify-center p-1 bg-transparent">
+    <div className="h-screen w-screen flex flex-col items-center justify-center p-1 gap-1 bg-transparent">
       <div
-        className="sd-drag w-full h-11 rounded-full flex items-center gap-1.5 px-2.5 shadow-2xl border"
+        className="sd-drag w-full min-h-11 py-1.5 rounded-2xl flex items-center gap-1.5 px-2.5 shadow-2xl border"
         style={{
           background: hudBg,
           borderColor: `${modeColor}55`,
@@ -147,28 +181,36 @@ function HudApp() {
         )}
 
         <form onSubmit={submitCommand} className="sd-no-drag flex-1 flex items-center gap-1 min-w-0">
-          <input
+          <textarea
             ref={inputRef}
+            rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={feedback || 'Prompt, redirect, or Ctrl+M for Voice...'}
-            style={{ color: hudText }}
-            className="w-full h-7 px-2.5 rounded-full bg-[#0f2138]/90 border border-white/10 text-[11px] placeholder-[#7ca0c4] focus:outline-none focus:border-[#2ce6f5]/60"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void runSubmit();
+              }
+            }}
+            placeholder="Prompt, redirect, or Ctrl+M for Voice…"
+            style={{ color: hudText, minHeight: 28, maxHeight: 72 }}
+            className="w-full px-2.5 py-1.5 rounded-xl bg-[#0f2138]/90 border border-white/10 text-[11px] leading-snug placeholder-[#7ca0c4] resize-none overflow-y-auto focus:outline-none focus:border-[#2ce6f5]/60"
           />
           <button
             type="submit"
-            title="Run or redirect"
+            title="Run or redirect (Enter)"
             style={{ color: accentCol }}
-            className="w-7 h-7 rounded-full flex items-center justify-center bg-[#2ce6f5]/15 hover:bg-[#2ce6f5]/30 transition cursor-pointer shrink-0"
+            className="sd-tactile w-7 h-7 rounded-full flex items-center justify-center bg-[#2ce6f5]/15 hover:bg-[#2ce6f5]/30 cursor-pointer shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
           </button>
         </form>
 
         <button
+          type="button"
           onClick={toggleMic}
           title="Unmute/Mute continuous real-time voice (Ctrl+M / Ctrl+Shift+M)"
-          className={`sd-no-drag w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${
+          className={`sd-tactile sd-no-drag w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 ${
             state?.voiceActive
               ? state?.voiceSpeaking
                 ? 'bg-[#60f2b0]/30 text-[#7dffc4]'
@@ -180,9 +222,10 @@ function HudApp() {
         </button>
 
         <button
+          type="button"
           onClick={toggleNumbers}
           title="Show/Hide control numbers"
-          className={`sd-no-drag w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${
+          className={`sd-tactile sd-no-drag w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 ${
             state?.numbersActive ? 'bg-[#2ce6f5]/25 text-[#2ce6f5]' : 'bg-white/5 hover:bg-white/10 text-[#9db6d3]'
           }`}
         >
@@ -190,32 +233,54 @@ function HudApp() {
         </button>
 
         <button
+          type="button"
           onClick={() => window.screenDive.setOverlayVisible(!state?.overlayVisible)}
           title="Toggle desktop overlay"
-          className="sd-no-drag w-7 h-7 rounded-full flex items-center justify-center bg-white/5 hover:bg-white/10 text-[#9db6d3] hover:text-white transition cursor-pointer shrink-0"
+          className="sd-tactile sd-no-drag w-7 h-7 rounded-full flex items-center justify-center bg-white/5 hover:bg-white/10 text-[#9db6d3] hover:text-white cursor-pointer shrink-0"
         >
           {state?.overlayVisible ? <Eye className="w-3.5 h-3.5 text-[#2ce6f5]" /> : <EyeOff className="w-3.5 h-3.5" />}
         </button>
 
         {state?.assistantRunning && (
           <button
+            type="button"
             onClick={() => window.screenDive.assistantPause(!state.assistantPaused)}
             title={state.assistantPaused ? 'Resume' : 'Pause'}
-            className="sd-no-drag w-7 h-7 rounded-full flex items-center justify-center bg-white/5 hover:bg-white/10 text-[#2ce6f5] transition cursor-pointer shrink-0"
+            className="sd-tactile sd-no-drag w-7 h-7 rounded-full flex items-center justify-center bg-white/5 hover:bg-white/10 text-[#2ce6f5] cursor-pointer shrink-0"
           >
             {state.assistantPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
           </button>
         )}
 
         <button
+          type="button"
           onClick={() => window.screenDive.triggerEmergencyStop('hud_button')}
           title="EMERGENCY STOP (Double Esc or Ctrl+Alt+Shift+Esc)"
-          className="sd-no-drag h-7 px-2.5 rounded-full flex items-center gap-1 bg-[#ff4d6d] hover:bg-[#ff3357] text-white text-[10px] font-bold tracking-wider transition cursor-pointer shrink-0"
+          className="sd-tactile sd-no-drag h-7 px-2.5 rounded-full flex items-center gap-1 bg-[#ff4d6d] hover:bg-[#ff3357] text-white text-[10px] font-bold tracking-wider cursor-pointer shrink-0"
         >
           <Square className="w-2.5 h-2.5 fill-current" />
           STOP
         </button>
       </div>
+
+      {/* Dedicated status / error strip — stays visible while the user types */}
+      {notice && (
+        <div
+          role={notice.tone === 'error' ? 'alert' : 'status'}
+          style={{ background: hudBg }}
+          className={`sd-no-drag sd-spring-pop w-full max-w-[96%] flex items-start justify-between gap-2 px-3 py-1 rounded-xl border text-[10.5px] leading-snug ${noticeToneCls}`}
+        >
+          <span className="break-words min-w-0 flex-1">{notice.text}</span>
+          <button
+            type="button"
+            aria-label="Dismiss status message"
+            onClick={() => setNotice(null)}
+            className="opacity-70 hover:opacity-100 cursor-pointer shrink-0 pt-0.5"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

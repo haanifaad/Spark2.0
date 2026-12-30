@@ -15,3 +15,17 @@ export async function pickFolder(
   );
   return result.canceled ? undefined : result.filePaths[0];
 }
+
+export async function pickFolders(
+  parent: BrowserWindow | null,
+  options: OpenDialogOptions,
+): Promise<string[]> {
+  if (picking) return [];
+  picking = true;
+  const result = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options)).finally(
+    () => {
+      picking = false;
+    },
+  );
+  return result.canceled ? [] : result.filePaths;
+}

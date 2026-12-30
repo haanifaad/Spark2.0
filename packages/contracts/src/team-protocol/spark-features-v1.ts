@@ -10,6 +10,7 @@ export const RECIPES_CAPABILITY = "spark-recipes-v1";
 export const SWARM_BOARD_CAPABILITY = "swarm-board-v1";
 export const EMAIL_TRIAGE_CAPABILITY = "email-triage-v1";
 export const DIAGNOSTICS_CAPABILITY = "diagnostics-v1";
+export const OPENMAUS_RUNTIME_CAPABILITY = "openmaus-runtime-v1";
 
 export const SPARK_FEATURES_ROUTES = {
   getGuardrail: "/v1/spark/guardrails/get",
@@ -35,6 +36,21 @@ export const SPARK_FEATURES_ROUTES = {
   triageEmail: "/v1/spark/email/triage",
   runDoctor: "/v1/spark/diagnostics/doctor",
   runSentinel: "/v1/spark/diagnostics/sentinel",
+  listEventAutomations: "/v1/spark/events/list",
+  saveEventAutomation: "/v1/spark/events/save",
+  dispatchEventAutomation: "/v1/spark/events/dispatch",
+  simulateEventAutomation: "/v1/spark/events/simulate",
+  listTeamIncidents: "/v1/spark/incidents/list",
+  retryTeamIncident: "/v1/spark/incidents/retry",
+  resolveTeamIncident: "/v1/spark/incidents/resolve",
+  listBurstJobs: "/v1/spark/burst/list",
+  createBurstJob: "/v1/spark/burst/create",
+  buildBurstMerge: "/v1/spark/burst/merge",
+  listSavedRecipes: "/v1/spark/saved-recipes/list",
+  deleteSavedRecipe: "/v1/spark/saved-recipes/delete",
+  getDecisionRouterConfig: "/v1/spark/decision-router/get",
+  setDecisionRouterConfig: "/v1/spark/decision-router/set",
+  routeChannelAuto: "/v1/spark/decision-router/route",
 } as const;
 
 // ─── 1. Guardrails & Per-Turn Action Audit ──────────────────────────────────
@@ -741,4 +757,278 @@ export function isSentinelScanView(value: unknown): value is SentinelScanView {
         isNumber(item.lastAt),
     )
   );
+}
+
+// ─── 8. Event Automations, Team Incidents, Burst, Saved Recipes, Decision Router ──
+
+export interface EventAutomationView {
+  id: string;
+  agentId?: string;
+  name: string;
+  code: string;
+  enabled: boolean;
+  updatedAt: string;
+}
+
+export interface SaveEventAutomationInput {
+  id: string;
+  agentId?: string;
+  name: string;
+  code: string;
+  enabled: boolean;
+}
+
+export interface DispatchEventAutomationInput {
+  automationId: string;
+  eventId: string;
+  type: string;
+  data?: Record<string, unknown>;
+}
+
+export interface EventAutomationRunView {
+  action: string;
+  runId: string;
+  sendPrompt?: string;
+  error?: string;
+}
+
+export interface TeamIncidentView {
+  id: string;
+  chiefAgentId: string;
+  agentId: string;
+  threadId: string;
+  reason: string;
+  status: string;
+  retryCount: number;
+  updatedAt: number;
+}
+
+export interface IncidentIdInput {
+  incidentId: string;
+}
+
+export interface BurstPartView {
+  id: string;
+  title: string;
+  status: string;
+  restarts: number;
+}
+
+export interface BurstJobView {
+  id: string;
+  agentId: string;
+  parentThreadId: string;
+  instructions: string;
+  maxConcurrent: number;
+  parts: BurstPartView[];
+  mergedOutput: string | null;
+  updatedAt: number;
+}
+
+export interface CreateBurstJobInput {
+  agentId: string;
+  parentThreadId: string;
+  instructions: string;
+  maxConcurrent?: number;
+  parts: Array<{ title: string; prompt: string }>;
+}
+
+export interface BurstJobIdInput {
+  jobId: string;
+}
+
+export interface SavedRecipeView {
+  id: string;
+  agentId: string;
+  request: string;
+  createdAt: number;
+}
+
+export interface SavedRecipeIdInput {
+  recipeId: string;
+}
+
+export type DecisionRouterProvider = "workers-ai" | "jev" | "openrouter" | "custom-systemone" | "custom-openai";
+
+export interface DecisionRouterConfigView {
+  enabled: boolean;
+  provider: DecisionRouterProvider;
+  apiKey: string;
+  accountId?: string;
+  baseUrl?: string;
+  model?: string;
+  confidenceThreshold?: number;
+}
+
+export interface RouteChannelAutoInput {
+  channelName: string;
+  messageText: string;
+  fallbackLeadId: string;
+  candidates: Array<{ id: string; name: string; title?: string; description?: string }>;
+}
+
+export interface RouteChannelAutoResultView {
+  mode: "member" | "all" | "lead";
+  agentId?: string;
+  reason?: string;
+  confidence?: number;
+  latencyMs: number;
+}
+
+export function isEventAutomationList(value: unknown): value is EventAutomationView[] {
+  return isArrayOf(
+    value,
+    (item): item is EventAutomationView =>
+      isDynamicRecord(item) && isString(item.id) && isString(item.name) && isString(item.code) && isBoolean(item.enabled),
+  );
+}
+
+export function isEventAutomationView(value: unknown): value is EventAutomationView {
+  return isDynamicRecord(value) && isString(value.id) && isString(value.name) && isString(value.code) && isBoolean(value.enabled);
+}
+
+export function isEventAutomationRunView(value: unknown): value is EventAutomationRunView {
+  return isDynamicRecord(value) && isString(value.action) && isString(value.runId);
+}
+
+export function isTeamIncidentList(value: unknown): value is TeamIncidentView[] {
+  return isArrayOf(
+    value,
+    (item): item is TeamIncidentView =>
+      isDynamicRecord(item) && isString(item.id) && isString(item.agentId) && isString(item.threadId) && isString(item.status),
+  );
+}
+
+export function isTeamIncidentView(value: unknown): value is TeamIncidentView {
+  return isDynamicRecord(value) && isString(value.id) && isString(value.agentId) && isString(value.threadId) && isString(value.status);
+}
+
+export function isBurstJobList(value: unknown): value is BurstJobView[] {
+  return isArrayOf(
+    value,
+    (item): item is BurstJobView =>
+      isDynamicRecord(item) && isString(item.id) && isString(item.agentId) && Array.isArray(item.parts),
+  );
+}
+
+export function isBurstJobView(value: unknown): value is BurstJobView {
+  return isDynamicRecord(value) && isString(value.id) && isString(value.agentId) && Array.isArray(value.parts);
+}
+
+export function isSavedRecipeList(value: unknown): value is SavedRecipeView[] {
+  return isArrayOf(
+    value,
+    (item): item is SavedRecipeView =>
+      isDynamicRecord(item) && isString(item.id) && isString(item.agentId) && isString(item.request),
+  );
+}
+
+export function isDecisionRouterConfigView(value: unknown): value is DecisionRouterConfigView {
+  return isDynamicRecord(value) && isBoolean(value.enabled) && isString(value.provider) && isString(value.apiKey);
+}
+
+export function isRouteChannelAutoResultView(value: unknown): value is RouteChannelAutoResultView {
+  return isDynamicRecord(value) && (value.mode === "member" || value.mode === "all" || value.mode === "lead") && isNumber(value.latencyMs);
+}
+
+export function parseSaveEventAutomationInput(value: unknown): SaveEventAutomationInput {
+  if (!isDynamicRecord(value) || !isString(value.id) || !isString(value.name) || !isString(value.code)) {
+    throw new Error("Invalid event automation definition.");
+  }
+  return {
+    id: value.id.trim(),
+    ...(isString(value.agentId) ? { agentId: value.agentId.trim() } : {}),
+    name: value.name.trim().slice(0, 120),
+    code: value.code,
+    enabled: value.enabled !== false,
+  };
+}
+
+export function parseDispatchEventAutomationInput(value: unknown): DispatchEventAutomationInput {
+  if (!isDynamicRecord(value) || !isString(value.automationId) || !isString(value.eventId) || !isString(value.type)) {
+    throw new Error("Invalid event dispatch payload.");
+  }
+  return {
+    automationId: value.automationId.trim(),
+    eventId: value.eventId.trim(),
+    type: value.type.trim(),
+    ...(isDynamicRecord(value.data) ? { data: value.data } : {}),
+  };
+}
+
+export function parseIncidentIdInput(value: unknown): IncidentIdInput {
+  if (!isDynamicRecord(value) || !isString(value.incidentId) || !value.incidentId.trim()) {
+    throw new Error("Invalid incident id.");
+  }
+  return { incidentId: value.incidentId.trim() };
+}
+
+export function parseCreateBurstJobInput(value: unknown): CreateBurstJobInput {
+  if (!isDynamicRecord(value) || !isString(value.agentId) || !isString(value.parentThreadId) || !Array.isArray(value.parts)) {
+    throw new Error("Invalid burst job payload.");
+  }
+  return {
+    agentId: value.agentId.trim(),
+    parentThreadId: value.parentThreadId.trim(),
+    instructions: isString(value.instructions) ? value.instructions : "",
+    ...(isNumber(value.maxConcurrent) ? { maxConcurrent: value.maxConcurrent } : {}),
+    parts: value.parts
+      .filter((p): p is { title: string; prompt: string } => isDynamicRecord(p) && isString(p.title) && isString(p.prompt))
+      .slice(0, 24),
+  };
+}
+
+export function parseBurstJobIdInput(value: unknown): BurstJobIdInput {
+  if (!isDynamicRecord(value) || !isString(value.jobId) || !value.jobId.trim()) {
+    throw new Error("Invalid burst job id.");
+  }
+  return { jobId: value.jobId.trim() };
+}
+
+export function parseSavedRecipeIdInput(value: unknown): SavedRecipeIdInput {
+  if (!isDynamicRecord(value) || !isString(value.recipeId) || !value.recipeId.trim()) {
+    throw new Error("Invalid saved recipe id.");
+  }
+  return { recipeId: value.recipeId.trim() };
+}
+
+export function parseSetDecisionRouterConfigInput(value: unknown): DecisionRouterConfigView {
+  if (!isDynamicRecord(value) || !isString(value.provider)) {
+    throw new Error("Invalid decision router config.");
+  }
+  const provider: DecisionRouterProvider =
+    value.provider === "workers-ai" ||
+    value.provider === "openrouter" ||
+    value.provider === "custom-systemone" ||
+    value.provider === "custom-openai"
+      ? value.provider
+      : "jev";
+  return {
+    enabled: value.enabled === true,
+    provider,
+    apiKey: isString(value.apiKey) ? value.apiKey : "",
+    ...(isString(value.accountId) ? { accountId: value.accountId } : {}),
+    ...(isString(value.baseUrl) ? { baseUrl: value.baseUrl } : {}),
+    ...(isString(value.model) ? { model: value.model } : {}),
+    ...(isNumber(value.confidenceThreshold) ? { confidenceThreshold: value.confidenceThreshold } : {}),
+  };
+}
+
+export function parseRouteChannelAutoInput(value: unknown): RouteChannelAutoInput {
+  if (!isDynamicRecord(value) || !isString(value.messageText) || !isString(value.fallbackLeadId) || !Array.isArray(value.candidates)) {
+    throw new Error("Invalid channel auto-routing request.");
+  }
+  return {
+    channelName: isString(value.channelName) ? value.channelName : "#channel",
+    messageText: value.messageText,
+    fallbackLeadId: value.fallbackLeadId,
+    candidates: value.candidates
+      .filter((c): c is { id: string; name: string; title?: string; description?: string } => isDynamicRecord(c) && isString(c.id) && isString(c.name))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        ...(isString(c.title) ? { title: c.title } : {}),
+        ...(isString(c.description) ? { description: c.description } : {}),
+      })),
+  };
 }

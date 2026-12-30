@@ -67,14 +67,19 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
   async function createCollection(): Promise<void> {
     const name = newName().trim();
     if (!name) return;
-    const created = await window.openbot.sparkFeatures.createCollection(
-      { name, description: newDesc().trim() },
-      sid(),
-    );
-    setNewName("");
-    setNewDesc("");
-    setSelectedId(created.id);
-    await reloadCollections();
+    setStatus(null);
+    try {
+      const created = await window.openbot.sparkFeatures.createCollection(
+        { name, description: newDesc().trim() },
+        sid(),
+      );
+      setNewName("");
+      setNewDesc("");
+      setSelectedId(created.id);
+      await reloadCollections();
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to create collection.");
+    }
   }
 
   async function addDoc(): Promise<void> {
@@ -82,11 +87,16 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
     const title = docTitle().trim();
     const content = docContent();
     if (!colId || !title || !content.trim()) return;
-    await window.openbot.sparkFeatures.addDocument({ collectionId: colId, title, content }, sid());
-    setDocTitle("");
-    setDocContent("");
-    setDocuments(await window.openbot.sparkFeatures.listDocuments({ collectionId: colId }, sid()));
-    await reloadCollections();
+    setStatus(null);
+    try {
+      await window.openbot.sparkFeatures.addDocument({ collectionId: colId, title, content }, sid());
+      setDocTitle("");
+      setDocContent("");
+      setDocuments(await window.openbot.sparkFeatures.listDocuments({ collectionId: colId }, sid()));
+      await reloadCollections();
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to add document.");
+    }
   }
 
   async function runSearch(): Promise<void> {
@@ -95,22 +105,32 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
       setSearchHits(null);
       return;
     }
-    const hits = await window.openbot.sparkFeatures.searchKnowledge(
-      { query: q, ...(selectedId() ? { collectionId: selectedId()! } : {}), limit: 10 },
-      sid(),
-    );
-    setSearchHits(hits);
+    setStatus(null);
+    try {
+      const hits = await window.openbot.sparkFeatures.searchKnowledge(
+        { query: q, ...(selectedId() ? { collectionId: selectedId()! } : {}), limit: 10 },
+        sid(),
+      );
+      setSearchHits(hits);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to search knowledge.");
+    }
   }
 
   async function toggleAttach(collectionId: string): Promise<void> {
     const agentId = selectedAgentId();
     if (!agentId) return;
-    const nextAttached = !attachedIds().includes(collectionId);
-    const updated = await window.openbot.sparkFeatures.attachCollection(
-      { agentId, collectionId, attached: nextAttached },
-      sid(),
-    );
-    setAttachedIds(updated);
+    setStatus(null);
+    try {
+      const nextAttached = !attachedIds().includes(collectionId);
+      const updated = await window.openbot.sparkFeatures.attachCollection(
+        { agentId, collectionId, attached: nextAttached },
+        sid(),
+      );
+      setAttachedIds(updated);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to update collection attachment.");
+    }
   }
 
   return (
@@ -162,8 +182,8 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
         )}
       </Show>
 
-      <div style={{ display: "grid", "grid-template-columns": "260px 1fr", gap: "14px", "align-items": "start" }}>
-        <div style={{ border: "1px solid var(--border, rgba(255,255,255,0.1))", "border-radius": "10px", padding: "10px", display: "grid", gap: "8px" }}>
+      <div style={{ display: "flex", "flex-wrap": "wrap", gap: "14px", "align-items": "flex-start", "min-width": 0 }}>
+        <div style={{ flex: "1 1 240px", "max-width": "320px", "min-width": 0, border: "1px solid var(--border)", "border-radius": "10px", padding: "10px", display: "grid", gap: "8px" }}>
           <strong>Collections</strong>
           <div style={{ display: "grid", gap: "4px" }}>
             <Input value={newName()} onInput={(e) => setNewName(e.currentTarget.value)} placeholder="New collection name" />
@@ -206,25 +226,35 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
             )}
           </For>
           <select
+            aria-label="Select agent to attach collections"
             value={selectedAgentId()}
             onChange={(e) => setSelectedAgentId(e.currentTarget.value)}
-            style={{ "font-size": "12px", padding: "6px", "border-radius": "6px", background: "transparent", color: "inherit", border: "1px solid rgba(255,255,255,0.14)" }}
+            style={{ "font-size": "12px", padding: "6px", "border-radius": "6px", background: "var(--popover, var(--background))", color: "var(--foreground, inherit)", border: "1px solid var(--border)", width: "100%" }}
           >
             <option value="">Attach collections to agent…</option>
             <For each={agentList()}>{(a) => <option value={a.id}>{a.name}</option>}</For>
           </select>
         </div>
 
-        <Show when={selectedId()} fallback={<div style={{ opacity: 0.7 }}>Create or select a collection to add documents.</div>}>
+        <Show when={selectedId()} fallback={<div style={{ opacity: 0.7, flex: "3 1 300px", "min-width": 0 }}>Create or select a collection to add documents.</div>}>
           {(colId) => (
-            <div style={{ border: "1px solid var(--border, rgba(255,255,255,0.1))", "border-radius": "10px", padding: "12px", display: "grid", gap: "10px" }}>
-              <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center" }}>
+            <div style={{ flex: "3 1 300px", "min-width": 0, border: "1px solid var(--border)", "border-radius": "10px", padding: "12px", display: "grid", gap: "10px" }}>
+              <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "8px", "flex-wrap": "wrap" }}>
                 <strong>Documents ({documents().length})</strong>
                 <Button
                   type="button"
                   size="xs"
                   variant="ghost"
-                  onClick={() => void window.openbot.sparkFeatures.deleteCollection({ collectionId: colId() }, sid()).then(() => { setSelectedId(null); void reloadCollections(); })}
+                  onClick={() =>
+                    void window.openbot.sparkFeatures
+                      .deleteCollection({ collectionId: colId() }, sid())
+                      .then(() => {
+                        setSelectedId(null);
+                        setSearchHits(null);
+                        void reloadCollections();
+                      })
+                      .catch((err) => setStatus(err instanceof Error ? err.message : "Failed to delete collection."))
+                  }
                 >
                   Delete Collection
                 </Button>
@@ -269,6 +299,7 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
                           .then(() => window.openbot.sparkFeatures.listDocuments({ collectionId: colId() }, sid()))
                           .then(setDocuments)
                           .then(() => reloadCollections())
+                          .catch((err) => setStatus(err instanceof Error ? err.message : "Failed to remove document."))
                       }
                     >
                       Remove

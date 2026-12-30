@@ -66,6 +66,8 @@ interface ParsedAiEnvelope {
   }>;
 }
 
+import { DEFAULT_BASE_URLS, getGeminiFallbackCascade } from './modelConfig';
+
 export interface AskResult {
   message: AssistantMessage;
   heard?: string;
@@ -74,15 +76,6 @@ export interface AskResult {
   fallbackModelUsed?: string;
   permanentFallback?: boolean;
 }
-
-const GEMINI_FALLBACK_CASCADE = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite-preview',
-  'gemini-flash-lite-latest',
-  'gemini-3.6-flash',
-  'gemini-4-hydrogen',
-  'gemini-3.5-flash',
-];
 
 function formatApiError(provider: string, status: number, rawBody: string): string {
   try {
@@ -180,22 +173,7 @@ function buildUserContextText(prompt: string, ctx: AiScreenContext): string {
 }
 
 function defaultBaseUrlFor(provider: AiProviderId): string {
-  switch (provider) {
-    case 'ollama':
-      return 'http://localhost:11434';
-    case 'openai':
-      return 'https://api.openai.com/v1';
-    case 'anthropic':
-      return 'https://api.anthropic.com/v1';
-    case 'gemini':
-      return 'https://generativelanguage.googleapis.com/v1beta';
-    case 'openrouter':
-      return 'https://openrouter.ai/api/v1';
-    case 'deepseek':
-      return 'https://api.deepseek.com/v1';
-    default:
-      return 'http://localhost:1234/v1';
-  }
+  return DEFAULT_BASE_URLS[provider] ?? DEFAULT_BASE_URLS.custom;
 }
 
 function normalizeTurns<T extends { role: string }>(turns: T[], assistantRole: string): T[] {
@@ -289,7 +267,7 @@ export class AiService {
       }
       if (provider === 'gemini') {
         if (!apiKey) return { ok: false, models: [], error: 'Enter a Gemini API key first.' };
-        const base = (baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
+        const base = (baseUrl || DEFAULT_BASE_URLS.gemini).replace(/\/+$/, '');
         const res = await fetch(`${base}/models?key=${encodeURIComponent(apiKey)}`, { signal: AbortSignal.timeout(12000) });
         if (!res.ok) return { ok: false, models: [], error: formatApiError('Gemini', res.status, await res.text()) };
         const data = (await res.json()) as { models?: Array<{ name: string; supportedGenerationMethods?: string[] }> };
@@ -721,7 +699,7 @@ export class AiService {
 
     // On 404 (deprecated), 429 (quota), 500/502/503/504 (high demand), or timeout: try healthy sibling Gemini models automatically!
     if (first.status === 404 || isTransientStatus(first.status)) {
-      const candidates = GEMINI_FALLBACK_CASCADE.filter((m) => m !== primary);
+      const candidates = getGeminiFallbackCascade().filter((m) => m !== primary);
       for (let i = 0; i < Math.min(4, candidates.length); i++) {
         await sleep(350 * (i + 1));
         const candidate = candidates[i];

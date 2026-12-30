@@ -226,14 +226,27 @@ export function SmartInboxPage(props: { serverId: string; port?: SmartInboxPort 
           style={{ "max-width": "240px", "margin-left": "auto" }}
         />
         <select
+          aria-label="Filter inbox by source"
           value={sourceFilter()}
-          onChange={(e) => setSourceFilter(e.currentTarget.value as "all" | InboxSourceType)}
+          onChange={(e) => {
+            const v = e.currentTarget.value;
+            if (
+              v === "all" ||
+              v === "follow-up" ||
+              v === "assistance-offer" ||
+              v === "routine-result" ||
+              v === "workflow-run" ||
+              v === "agent-task"
+            ) {
+              setSourceFilter(v);
+            }
+          }}
           style={{
             height: "32px",
             "border-radius": "8px",
-            border: "1px solid var(--border, rgba(255,255,255,0.14))",
-            background: "var(--surface-1, transparent)",
-            color: "inherit",
+            border: "1px solid var(--border)",
+            background: "var(--popover, var(--background))",
+            color: "var(--foreground, inherit)",
             padding: "0 8px",
             "font-size": "12px",
           }}

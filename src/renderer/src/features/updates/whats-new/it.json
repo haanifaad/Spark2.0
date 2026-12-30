@@ -1,4 +1,26 @@
-﻿[
+[
+  {
+    "version": "2.1.0",
+    "date": "2026-12-30",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Scopri Boss Bot per i tuoi progetti. Pianifica obiettivi con suddivisione dei compiti basata su regole, avvisi di supervisione, controlli di pausa e ripresa e approvazioni di sicurezza non aggirabili.",
+          "Projects Core e Intelligence sono ora integrati. Organizza le cartelle, monitora la salute del progetto e rivedi lezioni opzionali tra progetti con oscuramento automatico dei segreti.",
+          "La sicurezza di Screen Dive è stata rafforzata. Convalida URL più sicura, cifratura dei segreti e impostazioni modello più chiare proteggono le tue sessioni."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Le approvazioni non vengono più eseguite due volte. Un doppio clic su Approva non crea bot duplicati e le azioni non riuscite mostrano errori chiari.",
+          "Boss Bot controlla che le cartelle del progetto esistano davvero prima di assegnare attività. Le cartelle mancanti vengono rifiutate anche se in lettura/scrittura."
+        ]
+      }
+    ]
+  },
   {
     "version": "0.92.0",
     "date": "2026-12-17",
@@ -117,7 +139,9 @@
   {
     "version": "0.89.0",
     "date": "2026-12-13",
-    "notices": ["Aggiorna alla versione 0.89.0 il server a cui ti sei unito per usare le nuove funzioni del server."],
+    "notices": [
+      "Aggiorna alla versione 0.89.0 il server a cui ti sei unito per usare le nuove funzioni del server."
+    ],
     "groups": [
       {
         "type": "added",
@@ -148,7 +172,9 @@
   {
     "version": "0.88.0",
     "date": "2026-12-10",
-    "notices": ["Aggiorna alla versione 0.88.0 il server a cui ti sei unito per usare le nuove funzioni del server."],
+    "notices": [
+      "Aggiorna alla versione 0.88.0 il server a cui ti sei unito per usare le nuove funzioni del server."
+    ],
     "groups": [
       {
         "type": "added",
@@ -177,7 +203,9 @@
   {
     "version": "0.87.0",
     "date": "2026-12-08",
-    "notices": ["Aggiorna alla versione 0.87.0 il server a cui ti sei unito per usare le nuove funzioni del server."],
+    "notices": [
+      "Aggiorna alla versione 0.87.0 il server a cui ti sei unito per usare le nuove funzioni del server."
+    ],
     "groups": [
       {
         "type": "added",
@@ -206,7 +234,9 @@
   {
     "version": "0.86.1",
     "date": "2026-12-08",
-    "notices": ["Aggiorna alla versione 0.86.1 il server a cui ti sei unito per collegarvi gli agenti WhatsApp."],
+    "notices": [
+      "Aggiorna alla versione 0.86.1 il server a cui ti sei unito per collegarvi gli agenti WhatsApp."
+    ],
     "groups": [
       {
         "type": "added",
@@ -231,7 +261,9 @@
   {
     "version": "0.86.0",
     "date": "2026-12-07",
-    "notices": ["Aggiorna alla versione 0.86.0 il server a cui ti sei unito per usare le nuove funzioni del server."],
+    "notices": [
+      "Aggiorna alla versione 0.86.0 il server a cui ti sei unito per usare le nuove funzioni del server."
+    ],
     "groups": [
       {
         "type": "added",

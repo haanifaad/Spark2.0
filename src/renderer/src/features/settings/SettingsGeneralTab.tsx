@@ -50,10 +50,12 @@ import { useLayout } from "../../layout";
 import { useLogoColorChoice } from "../../logo-color";
 import { setTextStyle, useTextStyle } from "../../text-style-preference";
 import { idleRestartTarget, updatesPort } from "../updates/updates-port";
+import { LOCAL_SERVER_ID } from "@spark/contracts/ipc";
 import { ChatBackdropSetting } from "./ChatBackdropSetting";
 import { ExternalLinkSelect } from "./ExternalLinkSelect";
 import { MotionSwitches } from "./MotionSwitches";
 import { SettingsBackupSection } from "./SettingsBackupSection";
+import { SparkAdvancedSettingsPanel } from "../spark-features/SparkControlPanels";
 
 const interfaceSizeOptions = [...APP_INTERFACE_SIZES];
 const quitGuardOptions = [...QUIT_GUARDS];
@@ -282,6 +284,9 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
           </SettingsSection>
         </Show>
         <SettingsBackupSection selectMount={props.selectMount} />
+        <SettingsSection title="SPARK Controls">
+          <SparkAdvancedSettingsPanel serverId={LOCAL_SERVER_ID} />
+        </SettingsSection>
       </Show>
     </>
   );

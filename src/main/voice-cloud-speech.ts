@@ -11,7 +11,18 @@ import { sourceText } from "@spark/i18n/source";
 import { createOpenBotLogger } from "@spark/logging";
 import { Effect, Option, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
+import { type ExtraTtsProviderId, synthesizeExtraTts } from "../backend/speech/extra-tts-providers";
 import { VoiceOperationError } from "./voice-model-service";
+
+export async function synthesizeWithExtraSpeechProvider(input: {
+  provider: ExtraTtsProviderId;
+  text: string;
+  apiKey?: string;
+  voiceId?: string;
+  baseUrl?: string;
+}) {
+  return synthesizeExtraTts(input);
+}
 
 const logger = createOpenBotLogger("voice-cloud-speech");
 

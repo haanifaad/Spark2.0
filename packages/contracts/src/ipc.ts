@@ -105,6 +105,7 @@ export * from "./ipc-notifications";
 export * from "./ipc-onepassword-connector";
 export * from "./ipc-password-managers";
 export * from "./ipc-prompt-cache";
+export * from "./ipc-projects";
 export * from "./ipc-prompt-suggestions";
 export * from "./ipc-provider-admin";
 export * from "./ipc-provider-detection";

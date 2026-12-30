@@ -5,6 +5,36 @@ All notable changes to **SPARK** (developed by Haani under Zohin-X on the OpenBo
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-30
+
+### Added
+- Added **Boss Bot** project orchestration (`0096-boss-bot.ts`) with a rule-based objective planner, non-overridable safety matrix (Secret Firewall + mandatory approvals even in Turbo mode), explicit task state machine, independent verification gates, supervision alerts, pause/resume controls, communication intelligence, and opt-in redacted cross-project lessons.
+- Added **Projects Core & Intelligence** (`0094-projects-core.ts`, `0095-project-intelligence.ts`) with typed IPC contracts (`ipc-projects.ts`, `ipc-boss-bot.ts`), sidebar card, and full dashboard UI.
+- Persisted **OpenMausBot** runtime stores in SQLite (`0093-openmaus-runtime-stores.ts`) and wired them into `AgentService`.
+- Hardened **Screen Dive** with `safeUrl.ts`, `secretCodec.ts`, `modelConfig.ts`, and `securityHardening.test.mjs`.
+
+### Fixed
+- Guarded Boss Bot `resolveApproval` with `AND status = 'pending'` to prevent double-executing deferred actions (e.g., duplicate specialist bot creation) and surfaced side-effect execution errors instead of silently swallowing them.
+- Fixed Boss Bot `negotiateTaskAssignment` folder access check to require existing folders (`f.found`) and `read-write` access when write tools are needed.
+- Added `try/catch` IPC error handling across all `BossBotDashboard` handlers and clearly labeled the current planner as rule-based.
+- Rebuilt the preload bridge (`verify:preload`) to include all 22 `window.openbot.bossBot.*` methods and fixed Bitwarden secret IV handling.
+
+## [2.0.2] - 2026-12-29
+
+### Added
+- Wired Smart Inbox, Workspace Turn Diff, Guardrails Audit, Local FTS5 Knowledge, CRM Kanban, SPARK Features, and Screen Dive PII/secret auto-redaction.
+
+### Fixed
+- Fixed `screen-dive` Electron postinstall in Windows CI and isolated `DatabaseSync` scopes in `backup.test.ts` for reliable Windows atomic SQLite restore.
+
+## [2.0.1] - 2026-12-27
+
+### Added
+- Wired owner/admin-only Screen Dive remote control API (`screen-dive-v1`) for SPARK mobile and Encrypted Backup Settings UI (`Plan 026`).
+
+### Changed
+- Completed OpenBot → SPARK rebrand across mobile deep links (`spark://`), watchOS/Wear OS companion apps, Auth API i18n keys, browser extension, Obsidian plugin, and status app.
+
 ## [2.0.0] - 2026-12-22
 
 ### Added

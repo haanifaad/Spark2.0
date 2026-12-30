@@ -1,3 +1,7 @@
+import type { DatabaseSync } from "node:sqlite";
+import { databaseRow, requiredNumberColumn, requiredStringColumn } from "../database/database-rows";
+import { cachedStatement } from "../database/statement-cache";
+
 export type DecisionProviderKind = "workers-ai" | "jev" | "openrouter" | "custom-systemone" | "custom-openai";
 
 export interface DecisionRouterConfig {
@@ -148,5 +152,79 @@ export async function routeChannelSpeaker(
     };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+export class DecisionRouterStore {
+  constructor(private readonly db: DatabaseSync) {}
+
+  getConfig(): DecisionRouterConfig {
+    const row = databaseRow(
+      cachedStatement(
+        this.db,
+        `SELECT enabled, provider, api_key, account_id, base_url, model, confidence_threshold
+         FROM decision_router_config WHERE id = 1`,
+      ).get(),
+    );
+    if (!row) {
+      return {
+        enabled: false,
+        provider: "jev",
+        apiKey: "",
+        accountId: "",
+        baseUrl: "",
+        model: "",
+        confidenceThreshold: 0.6,
+      };
+    }
+    const providerRaw = requiredStringColumn(row, "provider");
+    const provider: DecisionProviderKind =
+      providerRaw === "workers-ai" ||
+      providerRaw === "openrouter" ||
+      providerRaw === "custom-systemone" ||
+      providerRaw === "custom-openai"
+        ? providerRaw
+        : "jev";
+    return {
+      enabled: requiredNumberColumn(row, "enabled") === 1,
+      provider,
+      apiKey: requiredStringColumn(row, "api_key"),
+      accountId: requiredStringColumn(row, "account_id"),
+      baseUrl: requiredStringColumn(row, "base_url"),
+      model: requiredStringColumn(row, "model"),
+      confidenceThreshold: requiredNumberColumn(row, "confidence_threshold"),
+    };
+  }
+
+  setConfig(input: DecisionRouterConfig): DecisionRouterConfig {
+    if (input.baseUrl?.trim()) {
+      validateDecisionBaseUrl(input.baseUrl.trim());
+    }
+    const threshold = Math.max(0.1, Math.min(0.99, input.confidenceThreshold ?? 0.6));
+    cachedStatement(
+      this.db,
+      `INSERT INTO decision_router_config
+         (id, enabled, provider, api_key, account_id, base_url, model, confidence_threshold, updated_at)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         enabled = excluded.enabled,
+         provider = excluded.provider,
+         api_key = excluded.api_key,
+         account_id = excluded.account_id,
+         base_url = excluded.base_url,
+         model = excluded.model,
+         confidence_threshold = excluded.confidence_threshold,
+         updated_at = excluded.updated_at`,
+    ).run(
+      input.enabled ? 1 : 0,
+      input.provider,
+      input.apiKey.trim(),
+      (input.accountId ?? "").trim(),
+      (input.baseUrl ?? "").trim(),
+      (input.model ?? "").trim(),
+      threshold,
+      new Date().toISOString(),
+    );
+    return this.getConfig();
   }
 }

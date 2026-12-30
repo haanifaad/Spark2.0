@@ -5,16 +5,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseMeetNotesCommand, parseMultiPlatformMeetingLink } from "../../../packages/team-client/src/meet-transcript";
-import { authenticateBitwardenSecrets, decryptEncString, encryptEncString, parseBwsReference } from "../../main/password-managers/bitwarden-secrets-api";
+import {
+  authenticateBitwardenSecrets,
+  decryptEncString,
+  encryptEncString,
+  getBitwardenSecretValue,
+  listBitwardenSecrets,
+  parseBwsReference,
+} from "../../main/password-managers/bitwarden-secrets-api";
 import { ScopedThreadMemoryStore } from "../agent/thread-memory-files";
 import { BurstCoordinator } from "../burst/burst-coordinator";
 import { runDoctorChecks } from "../doctor/doctor-runner";
-import { runBehaviorEvals } from "../evals/behavior-eval-runner";
 import { GuardrailStore } from "../guardrails/guardrail-store";
+import { runCauseEffect } from "../effect-boundary";
 import { TeamIncidentCoordinator } from "../incidents/team-incidents";
 import { OpenBotDatabase } from "../openbot-database";
-import { routeChannelSpeaker } from "../router/decision-router";
-import { buildSavedRecipe, replaySavedRecipe } from "../saved-steps/saved-steps-engine";
+import { DecisionRouterStore, routeChannelSpeaker } from "../router/decision-router";
+import { buildSavedRecipe, replaySavedRecipe, SavedRecipeStore } from "../saved-steps/saved-steps-engine";
 import { assertSafeSentinelOutDir, normalizeIssueText, runSentinelScan } from "../sentinel/sentinel-scanner";
 import { extractScriptFromSkillMarkdown, ScriptBurgerRunner } from "../skill-burger/script-burger-runner";
 import { selectLightModelForSuggestions, synthesizeExtraTts } from "../speech/extra-tts-providers";
@@ -267,30 +274,75 @@ describe("OpenMausBot -> Spark Upgrade Suite", () => {
     if (history[0]) expect(store.undoLast(history[0].id)).toBe(true);
   });
 
-  it("Bitwarden Secrets Manager client decrypts Type-2 EncStrings and authenticates without external SDK", async () => {
+  it("Bitwarden Secrets Manager client uses random IVs, validates 4-part tokens, lists & fetches secrets", async () => {
     expect(parseBwsReference("bws://db-pass")).toBe("db-pass");
     const key64 = Buffer.alloc(64, 7);
     const orgKey = Buffer.alloc(32, 9);
-    const encryptedPayload = encryptEncString(JSON.stringify({ encryptionKey: orgKey.toString("base64") }), key64);
-    expect(decryptEncString(encryptedPayload, key64)).toContain("encryptionKey");
+    const enc1 = encryptEncString("same-plaintext", key64);
+    const enc2 = encryptEncString("same-plaintext", key64);
+    expect(enc1).not.toBe(enc2); // Random 16-byte IV prevents static-IV ciphertext equality
+    expect(decryptEncString(enc1, key64)).toBe("same-plaintext");
+
+    await expect(
+      authenticateBitwardenSecrets({ serverUrl: "https://bitwarden.com", accessToken: "0.client.secret" }),
+    ).rejects.toThrow();
 
     const seed = Buffer.alloc(16, 3).toString("base64");
     const tokenKey = (await import("../../main/password-managers/bitwarden-secrets-api")).deriveAccessTokenKey(seed);
     const authPayload = encryptEncString(JSON.stringify({ encryptionKey: orgKey.toString("base64") }), tokenKey);
 
-    const fakeFetch = (async () =>
-      new Response(JSON.stringify({ access_token: "bws-tok", encrypted_payload: authPayload }), {
-        status: 200,
-      })) as unknown as typeof fetch;
+    const orgComposite = Buffer.concat([orgKey, orgKey]);
+    const fakeFetch = (async (url: string) => {
+      if (url.endsWith("/connect/token")) {
+        return new Response(JSON.stringify({ access_token: "bws-tok", encrypted_payload: authPayload }), { status: 200 });
+      }
+      if (url.includes("/organizations/")) {
+        return new Response(
+          JSON.stringify({ data: [{ id: "sec-1", key: encryptEncString("DB_PASS", orgComposite) }] }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          data: [{ id: "sec-1", key: encryptEncString("DB_PASS", orgComposite), value: encryptEncString("s3cr3t", orgComposite) }],
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
     const auth = await authenticateBitwardenSecrets(
       { serverUrl: "https://bitwarden.com", accessToken: `0.client.secret.${seed}` },
       fakeFetch,
     );
     expect(auth.bearerToken).toBe("bws-tok");
     expect(auth.orgKey.equals(orgKey)).toBe(true);
+
+    const orgAuth = { ...auth, orgKey: orgComposite };
+    const list = await listBitwardenSecrets(orgAuth, "org-1", fakeFetch);
+    expect(list[0]?.key).toBe("DB_PASS");
+    const fetched = await getBitwardenSecretValue(orgAuth, "sec-1", fakeFetch);
+    expect(fetched.value).toBe("s3cr3t");
   });
 
-  it("parses Teams/Jitsi/@notes meeting commands, Extra TTS, and runs Behavior Evals cleanly", async () => {
+  it("blocks prototype/process escapes in EventAutomations and ScriptBurgers and parses Teams/Jitsi/@notes + Extra TTS", async () => {
+    const engine = new EventAutomationEngine();
+    const escapeAttempt = engine.simulate(
+      {
+        id: "sec-escape",
+        name: "Escape",
+        enabled: true,
+        code: `return { state: { p: ({}).constructor.constructor("return process")().pid } };`,
+      },
+      { id: "e1", type: "ping" },
+    );
+    expect(escapeAttempt.action).toBe("failed");
+
+    const burger = new ScriptBurgerRunner();
+    const burgerEscape = await burger.start(`return ({}).constructor.constructor("return process")().pid;`, {}, {
+      runStep: async () => null,
+    });
+    expect(burgerEscape.status).toBe("failed");
+
     const teams = parseMultiPlatformMeetingLink("https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc");
     expect(teams?.platform).toBe("microsoft-teams");
     expect(teams?.guestName("Spark")).toBe("Spark notes");
@@ -311,22 +363,67 @@ describe("OpenMausBot -> Spark Upgrade Suite", () => {
       (async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 })) as unknown as typeof fetch,
     );
     expect(ttsAudio.mimeType).toBe("audio/wav");
+  });
 
-    const evalReport = await runBehaviorEvals([
-      {
-        id: "dream-secret-scrub",
-        description: "Scoped thread memory strips keys before disk write",
-        setup: async () => {
-          const dir = makeTempDir("spark-eval-");
-          const s = new ScopedThreadMemoryStore(dir);
-          const res = s.appendThreadEntry("eval", "api_key=sk_live_98765432109876543210");
-          return { traces: ["appendThreadEntry"], facts: { content: res.content } };
-        },
-        assert: ({ facts }) =>
-          String(facts.content).includes("sk_live_98765432109876543210") ? ["Secret leaked to disk"] : [],
-      },
+  it("persists EventAutomations, TeamIncidents, BurstJobs, SavedRecipes, and DecisionRouter across SQLite restarts", async () => {
+    const dataDir = makeTempDir("spark-sqlite-persist-");
+
+    // Session 1: write state to SQLite
+    const db1 = new OpenBotDatabase(dataDir);
+    await runCauseEffect(db1.initialize());
+
+    const auto1 = new EventAutomationEngine(db1.connection);
+    const def = auto1.saveDefinition({
+      id: "auto-persist-1",
+      agentId: "agent-1",
+      name: "Persisted Gate",
+      enabled: true,
+      code: `if (!state) return { state: { count: 1 }, resume: { types: ["go"] } }; return { state: { count: state.count + 1 }, done: true };`,
+    });
+    expect(auto1.dispatch(def, { id: "ev-1", type: "start" }).action).toBe("wait");
+
+    const inc1 = new TeamIncidentCoordinator(db1.connection);
+    const reported = inc1.report({ chiefAgentId: "chief", agentId: "agent-1", threadId: "t-persist", reason: "timed out" });
+    expect(reported).toBeTruthy();
+
+    const burst1 = new BurstCoordinator(db1.connection);
+    const job = burst1.createJob({
+      agentId: "agent-1",
+      parentThreadId: "p-persist",
+      instructions: "Merge",
+      parts: [{ title: "Step 1", prompt: "Do 1" }],
+    });
+
+    const recipes1 = new SavedRecipeStore(db1.connection);
+    const built = buildSavedRecipe("Click Export", [
+      { tool: "click", args: {}, element: { role: "button", label: "Export", path: ["Win"] } },
     ]);
-    expect(evalReport.passed).toBe(1);
-    expect(evalReport.failed).toBe(0);
+    if (built.ok) recipes1.save("agent-1", built.recipe);
+
+    const router1 = new DecisionRouterStore(db1.connection);
+    router1.setConfig({ enabled: true, provider: "workers-ai", apiKey: "cf-tok", accountId: "acc-1", confidenceThreshold: 0.7 });
+    db1.close();
+
+    // Session 2: reopen fresh OpenBotDatabase and verify all state survived
+    const db2 = new OpenBotDatabase(dataDir);
+    dbs.push(db2);
+    await runCauseEffect(db2.initialize());
+
+    const auto2 = new EventAutomationEngine(db2.connection);
+    expect(auto2.listDefinitions()).toHaveLength(1);
+    expect(auto2.dispatch(def, { id: "ev-1", type: "start" }).action).toBe("deduped");
+    expect(auto2.dispatch(def, { id: "ev-2", type: "go" }).action).toBe("done");
+
+    const inc2 = new TeamIncidentCoordinator(db2.connection);
+    expect(inc2.listForChief("chief")).toHaveLength(1);
+
+    const burst2 = new BurstCoordinator(db2.connection);
+    expect(burst2.getJob(job.id)?.parts).toHaveLength(1);
+
+    const recipes2 = new SavedRecipeStore(db2.connection);
+    expect(recipes2.list("agent-1")).toHaveLength(1);
+
+    const router2 = new DecisionRouterStore(db2.connection);
+    expect(router2.getConfig()).toMatchObject({ enabled: true, provider: "workers-ai", accountId: "acc-1", confidenceThreshold: 0.7 });
   });
 });

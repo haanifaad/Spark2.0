@@ -1,4 +1,26 @@
-﻿[
+[
+  {
+    "version": "2.1.0",
+    "date": "2026-12-30",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Meet Boss Bot for your projects. Plan objectives with rule-based task breakdown, supervision alerts, pause and resume controls, and non-overridable safety approvals.",
+          "Projects Core and Intelligence are now built in. Organize folders, track project health, and review opt-in cross-project lessons with secrets automatically redacted.",
+          "Hardened Screen Dive security. Safer URL validation, secret encryption helpers, and clearer model settings protect your companion sessions."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Approvals can no longer execute twice. Double-clicking Approve will not create duplicate bots, and failed actions now report clear errors.",
+          "Boss Bot checks that project folders actually exist before assigning tasks. Missing folders are rejected even when marked read-write."
+        ]
+      }
+    ]
+  },
   {
     "version": "0.92.0",
     "date": "2026-12-17",
@@ -117,7 +139,9 @@
   {
     "version": "0.89.0",
     "date": "2026-12-13",
-    "notices": ["Update your joined server to 0.89.0 to use the new server features."],
+    "notices": [
+      "Update your joined server to 0.89.0 to use the new server features."
+    ],
     "groups": [
       {
         "type": "added",
@@ -148,7 +172,9 @@
   {
     "version": "0.88.0",
     "date": "2026-12-10",
-    "notices": ["Update your joined server to 0.88.0 to use the new server features."],
+    "notices": [
+      "Update your joined server to 0.88.0 to use the new server features."
+    ],
     "groups": [
       {
         "type": "added",
@@ -161,7 +187,9 @@
       },
       {
         "type": "changed",
-        "items": ["When your email address has a mistyped domain, the sign-in form shows the corrected address."]
+        "items": [
+          "When your email address has a mistyped domain, the sign-in form shows the corrected address."
+        ]
       },
       {
         "type": "fixed",
@@ -175,7 +203,9 @@
   {
     "version": "0.87.0",
     "date": "2026-12-08",
-    "notices": ["Update your joined server to 0.87.0 to use the new server features."],
+    "notices": [
+      "Update your joined server to 0.87.0 to use the new server features."
+    ],
     "groups": [
       {
         "type": "added",
@@ -204,7 +234,9 @@
   {
     "version": "0.86.1",
     "date": "2026-12-08",
-    "notices": ["Update your joined server to 0.86.1 to connect WhatsApp agents there."],
+    "notices": [
+      "Update your joined server to 0.86.1 to connect WhatsApp agents there."
+    ],
     "groups": [
       {
         "type": "added",
@@ -220,14 +252,18 @@
       },
       {
         "type": "fixed",
-        "items": ["An agent can check the status of its teammates again when a queued message is damaged."]
+        "items": [
+          "An agent can check the status of its teammates again when a queued message is damaged."
+        ]
       }
     ]
   },
   {
     "version": "0.86.0",
     "date": "2026-12-07",
-    "notices": ["Update your joined server to 0.86.0 to use the new server features."],
+    "notices": [
+      "Update your joined server to 0.86.0 to use the new server features."
+    ],
     "groups": [
       {
         "type": "added",
@@ -1556,7 +1592,9 @@
       },
       {
         "type": "changed",
-        "items": ["An agent can keep 256 memories by default instead of 64. A limit that you set stays as it is."]
+        "items": [
+          "An agent can keep 256 memories by default instead of 64. A limit that you set stays as it is."
+        ]
       },
       {
         "type": "fixed",
@@ -1574,7 +1612,9 @@
     "groups": [
       {
         "type": "added",
-        "items": ["Usage shows an estimated cost for Gemini (Antigravity) turns."]
+        "items": [
+          "Usage shows an estimated cost for Gemini (Antigravity) turns."
+        ]
       },
       {
         "type": "changed",
@@ -1763,7 +1803,9 @@
   {
     "version": "0.50.0",
     "date": "2026-10-25",
-    "notices": ["Sign in to Google MCP servers, such as Gmail, Calendar or Drive, again after you upgrade."],
+    "notices": [
+      "Sign in to Google MCP servers, such as Gmail, Calendar or Drive, again after you upgrade."
+    ],
     "groups": [
       {
         "type": "added",
@@ -1809,7 +1851,9 @@
   {
     "version": "0.49.0",
     "date": "2026-10-24",
-    "notices": ["On macOS, sign in to Gemini again after you upgrade."],
+    "notices": [
+      "On macOS, sign in to Gemini again after you upgrade."
+    ],
     "groups": [
       {
         "type": "added",
@@ -1945,7 +1989,9 @@
       },
       {
         "type": "changed",
-        "items": ["Settings → Providers is a short list with search. Each provider has its own page."]
+        "items": [
+          "Settings → Providers is a short list with search. Each provider has its own page."
+        ]
       },
       {
         "type": "fixed",
@@ -2006,7 +2052,9 @@
       },
       {
         "type": "changed",
-        "items": ["Set \"Memories per agent\" in Server settings → General → Agents. App Settings no longer shows it."]
+        "items": [
+          "Set \"Memories per agent\" in Server settings → General → Agents. App Settings no longer shows it."
+        ]
       },
       {
         "type": "fixed",
@@ -2206,7 +2254,9 @@
       },
       {
         "type": "fixed",
-        "items": ["Message sends and queue changes stay fast when the chat history is long."]
+        "items": [
+          "Message sends and queue changes stay fast when the chat history is long."
+        ]
       }
     ]
   },
@@ -2225,7 +2275,9 @@
       },
       {
         "type": "changed",
-        "items": ["The chat header has one menu for the computer, remote control, files, agent settings and tasks."]
+        "items": [
+          "The chat header has one menu for the computer, remote control, files, agent settings and tasks."
+        ]
       },
       {
         "type": "fixed",
@@ -2419,7 +2471,9 @@
       },
       {
         "type": "changed",
-        "items": ["Dictated words show at the end of your draft, where they will go."]
+        "items": [
+          "Dictated words show at the end of your draft, where they will go."
+        ]
       },
       {
         "type": "fixed",
@@ -2477,7 +2531,9 @@
       },
       {
         "type": "fixed",
-        "items": ["All of the Brazilian Portuguese interface is translated."]
+        "items": [
+          "All of the Brazilian Portuguese interface is translated."
+        ]
       }
     ]
   },
@@ -2566,7 +2622,9 @@
       },
       {
         "type": "fixed",
-        "items": ["The message box stays at the bottom of the chat again. Before, it moved up in a short conversation."]
+        "items": [
+          "The message box stays at the bottom of the chat again. Before, it moved up in a short conversation."
+        ]
       }
     ]
   },

@@ -48,6 +48,9 @@ import { WorkspaceServerRail } from "./features/servers/WorkspaceServerRail";
 import { useSettings } from "./features/settings/settings-context";
 import { WorkspaceSidebar } from "./features/sidebar/WorkspaceSidebar";
 import { TasksPanel } from "./features/tasks/TasksPanel";
+import { BossBotDashboard } from "./features/boss-bot/BossBotDashboard";
+import { ProjectWorkspaceView } from "./features/projects/ProjectWorkspaceView";
+import { useProjects } from "./features/projects/projects-context";
 import { createHostRestartToasts, type HostRestartView, noteServerAgents } from "./features/updates/host-restart-toast";
 import { useUsage } from "./features/usage/usage-context";
 import { finishRestartedStart, startsAfterRestart } from "./features/window/restarted-start";
@@ -82,6 +85,7 @@ export function WorkspaceShell(props: {
   const windowPage = useWindowPage();
   const followUps = createDesktopFollowUps();
   const usage = useUsage();
+  const projectsCtx = useProjects();
   useAccountUsagePolling();
   useCustomAgentUsagePolling();
   const layout = useLayout();
@@ -111,6 +115,7 @@ export function WorkspaceShell(props: {
     if (agentSetupOpen()) return "agent-setup";
     if (channelOpen()) return "channel";
     if (activeDirectMember()) return "direct";
+    if (projectsCtx.activeProject()) return "project";
     return "agent";
   });
   const agentChatOpen = () => middlePane() === "agent";
@@ -542,6 +547,32 @@ export function WorkspaceShell(props: {
           </Show>
           <Show when={agentChatOpen() && !chatHeld()}>
             <WorkspaceConversation account={props.account} />
+          </Show>
+          <Show when={middlePane() === "project" ? projectsCtx.activeProject() : null}>
+            {(project) => (
+              <Show
+                when={projectsCtx.bossBotOpen()}
+                fallback={
+                  <ProjectWorkspaceView
+                    project={project()}
+                    onProjectUpdated={projectsCtx.upsertProject}
+                    onClose={() => projectsCtx.selectProject(null)}
+                    onOpenBossBot={() => projectsCtx.openBossBot(project().id)}
+                    onStartAgentChat={() => {
+                      projectsCtx.selectProject(null);
+                      channels.close();
+                      openAgentSetup();
+                    }}
+                  />
+                }
+              >
+                <BossBotDashboard
+                  project={project()}
+                  onBackToProject={() => projectsCtx.closeBossBot()}
+                  onStatusChange={(status, pending) => projectsCtx.setBossBotState(status, pending)}
+                />
+              </Show>
+            )}
           </Show>
           <Show when={middlePane() === "channel"}>
             <WorkspaceChannelConversation account={props.account} />

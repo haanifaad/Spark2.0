@@ -78,6 +78,8 @@
     "./speech-text": "./src/speech-text.ts",
     "./agent-memory-context": "./src/agent-memory-context.ts",
     "./ipc": "./src/ipc.ts",
+    "./ipc-boss-bot": "./src/ipc-boss-bot.ts",
+    "./ipc-projects": "./src/ipc-projects.ts",
     "./mcp-connect-flows": "./src/mcp-connect-flows.ts",
     "./plugin-catalog": "./src/plugin-catalog.ts",
     "./ipc-events": "./src/ipc-events.ts",

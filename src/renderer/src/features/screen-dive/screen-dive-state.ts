@@ -157,7 +157,7 @@ export async function stopScreenDiveAssistant(): Promise<void> {
   await runAction(() => screenDivePort().screenDive.stopAssistant());
 }
 
-export async function sendScreenDivePrompt(prompt: string): Promise<boolean> {
+export async function sendScreenDivePrompt(prompt: string, includeScreenshot = true): Promise<boolean> {
   const trimmed = prompt.trim();
   if (!trimmed || screenDiveBusy()) return false;
   setScreenDiveLocalError(null);
@@ -175,7 +175,7 @@ export async function sendScreenDivePrompt(prompt: string): Promise<boolean> {
   try {
     const api = screenDivePort()?.screenDive;
     if (!api) throw new Error("Screen Dive bridge is unavailable.");
-    const reply = await api.sendPrompt({ prompt: trimmed, includeScreenshot: true });
+    const reply = await api.sendPrompt({ prompt: trimmed, includeScreenshot });
     upsertMessage(reply);
     const next = await api.getState();
     setScreenDiveState(next);

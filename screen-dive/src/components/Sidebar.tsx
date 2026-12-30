@@ -1,19 +1,14 @@
 import React from 'react';
 import {
-  Bot,
-  CircleDot,
   Contrast,
-  Crosshair,
   FolderClock,
-  Home,
   Keyboard,
   Layers,
-  Monitor,
+  LayoutDashboard,
   Moon,
-  MousePointerClick,
   PanelLeftClose,
   PanelLeftOpen,
-  Puzzle,
+  ScanSearch,
   Search,
   Settings,
   ShieldCheck,
@@ -24,40 +19,49 @@ import type { NavSection } from '../types/screendive';
 import type { SdTheme } from './ui';
 import logoUrl from '../../assets/logo.png';
 
-type NavItem = {
-  id: NavSection;
+type PrimaryArea = {
+  id: string;
+  target: NavSection;
   label: string;
+  members: NavSection[];
   icon: React.ComponentType<{ className?: string }>;
 };
 
-const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
+const PRIMARY_AREAS: PrimaryArea[] = [
   {
-    title: 'Core',
-    items: [
-      { id: 'home', label: 'Home', icon: Home },
-      { id: 'live', label: 'Live View', icon: Monitor },
-      { id: 'assistant', label: 'AI Assistant', icon: Bot },
-    ],
+    id: 'workspace',
+    target: 'home',
+    label: 'Workspace',
+    members: ['home', 'live', 'assistant'],
+    icon: LayoutDashboard,
   },
   {
-    title: 'Actions',
-    items: [
-      { id: 'control', label: 'Control', icon: MousePointerClick },
-      { id: 'workflows', label: 'Workflows', icon: Workflow },
-      { id: 'recorder', label: 'Recorder', icon: CircleDot },
-    ],
+    id: 'automate',
+    target: 'workflows',
+    label: 'Automate',
+    members: ['workflows', 'control', 'recorder'],
+    icon: Workflow,
   },
   {
-    title: 'Tools',
-    items: [
-      { id: 'inspector', label: 'Inspector', icon: Crosshair },
-      { id: 'sessions', label: 'Sessions', icon: FolderClock },
-      { id: 'extensions', label: 'Extensions', icon: Puzzle },
-    ],
+    id: 'inspect',
+    target: 'inspector',
+    label: 'Inspect',
+    members: ['inspector', 'extensions'],
+    icon: ScanSearch,
   },
   {
-    title: 'System',
-    items: [{ id: 'settings', label: 'Settings', icon: Settings }],
+    id: 'sessions',
+    target: 'sessions',
+    label: 'Sessions',
+    members: ['sessions'],
+    icon: FolderClock,
+  },
+  {
+    id: 'settings',
+    target: 'settings',
+    label: 'Settings',
+    members: ['settings'],
+    icon: Settings,
   },
 ];
 
@@ -140,7 +144,7 @@ export function Sidebar({
         onClick={onOpenCommandPalette}
         title="Command Palette (Ctrl+K)"
         aria-label="Open Command Palette"
-        className={`mb-2.5 flex items-center ${
+        className={`mb-3 flex items-center ${
           collapsed ? 'justify-center px-0' : 'justify-between px-2.5'
         } h-8 rounded-lg bg-[var(--sd-inset)] border border-[var(--sd-border-subtle)] hover:border-[var(--sd-border-strong)] text-[var(--sd-text-muted)] hover:text-[var(--sd-text)] text-[11px] transition cursor-pointer`}
       >
@@ -155,46 +159,37 @@ export function Sidebar({
         )}
       </button>
 
-      {/* Grouped Navigation Sections */}
-      <nav aria-label="Primary navigation" className="flex-1 flex flex-col gap-3 overflow-y-auto pr-0.5">
-        {NAV_GROUPS.map((group) => (
-          <div key={group.title} className="flex flex-col gap-0.5">
-            {!collapsed && (
-              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--sd-text-muted)]">
-                {group.title}
-              </div>
-            )}
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const isActive = active === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={collapsed ? item.label : undefined}
-                  aria-label={item.label}
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => onSelect(item.id)}
-                  className={`sd-tactile group flex items-center ${
-                    collapsed ? 'justify-center px-0 py-2' : 'gap-2.5 px-2.5 py-1.5'
-                  } rounded-lg text-[12.5px] font-medium cursor-pointer text-left ${
-                    isActive
-                      ? 'bg-[var(--sd-cyan-soft)] text-[var(--sd-text)] border border-[var(--sd-border-strong)]'
-                      : 'text-[var(--sd-text-dim)] hover:text-[var(--sd-text)] hover:bg-[var(--sd-hover-wash)] border border-transparent'
-                  }`}
-                >
-                  <Icon
-                    className={`w-4 h-4 shrink-0 transition ${
-                      isActive ? 'text-[var(--sd-cyan-text)]' : 'text-[var(--sd-text-muted)] group-hover:text-[var(--sd-text)]'
-                    }`}
-                  />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
-                  {!collapsed && isActive && <span className="sd-nav-dot ml-auto w-1.5 h-1.5 rounded-full bg-[var(--sd-cyan)]" />}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+      {/* 5 Consolidated Primary Areas (sub-views live as tabs inside each area) */}
+      <nav aria-label="Primary navigation" className="flex-1 flex flex-col gap-1 overflow-y-auto pr-0.5">
+        {PRIMARY_AREAS.map((area) => {
+          const Icon = area.icon;
+          const isActive = area.members.includes(active);
+          return (
+            <button
+              key={area.id}
+              type="button"
+              title={collapsed ? area.label : undefined}
+              aria-label={area.label}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => onSelect(area.target)}
+              className={`sd-tactile group flex items-center ${
+                collapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-2.5 py-2'
+              } rounded-lg text-[13px] font-medium cursor-pointer text-left ${
+                isActive
+                  ? 'bg-[var(--sd-cyan-soft)] text-[var(--sd-text)] border border-[var(--sd-border-strong)]'
+                  : 'text-[var(--sd-text-dim)] hover:text-[var(--sd-text)] hover:bg-[var(--sd-hover-wash)] border border-transparent'
+              }`}
+            >
+              <Icon
+                className={`w-4 h-4 shrink-0 transition ${
+                  isActive ? 'text-[var(--sd-cyan-text)]' : 'text-[var(--sd-text-muted)] group-hover:text-[var(--sd-text)]'
+                }`}
+              />
+              {!collapsed && <span className="truncate">{area.label}</span>}
+              {!collapsed && isActive && <span className="sd-nav-dot ml-auto w-1.5 h-1.5 rounded-full bg-[var(--sd-cyan)]" />}
+            </button>
+          );
+        })}
       </nav>
 
       {/* Bottom quick controls & status */}

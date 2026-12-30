@@ -9,6 +9,7 @@ import {
   WindowInfo,
 } from '../src/types/screendive';
 import { EngineClient } from './engineClient';
+import { normalizeActionHttpUrl } from './safeUrl';
 import { SecurityManager } from './securityManager';
 
 const BROWSER_PROCS = new Set([
@@ -404,7 +405,8 @@ export class InstantCommandEngine {
     const goUrlMatch = cleaned.match(/^(?:go\s+to|visit|navigate\s+to)\s+(?:the\s+)?([a-z0-9.-]+(?:\.[a-z]{2,6})?(?:\/[^\s]*)?)$/i);
     if (goUrlMatch && !/\s/.test(goUrlMatch[1])) {
       const site = goUrlMatch[1];
-      const url = /^https?:\/\//i.test(site) ? site : site.includes('.') ? `https://${site}` : `https://www.${site}.com`;
+      const candidate = /^https?:\/\//i.test(site) ? site : site.includes('.') ? `https://${site}` : `https://www.${site}.com`;
+      const url = normalizeActionHttpUrl(candidate);
       await host.engine.call('launch_app', { path: url });
       return finish('open_url', `Opened ${url}.`);
     }

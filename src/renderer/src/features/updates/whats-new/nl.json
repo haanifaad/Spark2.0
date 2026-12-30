@@ -1,4 +1,26 @@
-﻿[
+[
+  {
+    "version": "2.1.0",
+    "date": "2026-12-30",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Maak kennis met Boss Bot voor je projecten. Plan doelen met regelgebaseerde taakverdeling, supervisiemeldingen, pauzeer- en hervatbediening en niet te omzeilen veiligheidsgoedkeuringen.",
+          "Projects Core en Intelligence zijn nu ingebouwd. Organiseer mappen, volg de projectgezondheid en bekijk optionele projectoverschrijdende lessen met automatische maskering van geheimen.",
+          "De beveiliging van Screen Dive is aangescherpt. Veiligere URL-validatie, versleuteling voor geheimen en duidelijkere modelinstellingen beschermen je sessies."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Goedkeuringen worden niet langer dubbel uitgevoerd. Dubbelklikken op Goedkeuren maakt geen dubbele bots aan en mislukte acties tonen duidelijke foutmeldingen.",
+          "Boss Bot controleert of projectmappen echt bestaan voordat taken worden toegewezen. Ontbrekende mappen worden geweigerd, zelfs als ze op lezen-schrijven staan."
+        ]
+      }
+    ]
+  },
   {
     "version": "0.92.0",
     "date": "2026-12-17",
@@ -117,7 +139,9 @@
   {
     "version": "0.89.0",
     "date": "2026-12-13",
-    "notices": ["Werk je aangesloten server bij naar 0.89.0 om de nieuwe serverfuncties te gebruiken."],
+    "notices": [
+      "Werk je aangesloten server bij naar 0.89.0 om de nieuwe serverfuncties te gebruiken."
+    ],
     "groups": [
       {
         "type": "added",
@@ -148,7 +172,9 @@
   {
     "version": "0.88.0",
     "date": "2026-12-10",
-    "notices": ["Werk je aangesloten server bij naar 0.88.0 om de nieuwe serverfuncties te gebruiken."],
+    "notices": [
+      "Werk je aangesloten server bij naar 0.88.0 om de nieuwe serverfuncties te gebruiken."
+    ],
     "groups": [
       {
         "type": "added",
@@ -177,7 +203,9 @@
   {
     "version": "0.87.0",
     "date": "2026-12-08",
-    "notices": ["Werk je aangesloten server bij naar 0.87.0 om de nieuwe serverfuncties te gebruiken."],
+    "notices": [
+      "Werk je aangesloten server bij naar 0.87.0 om de nieuwe serverfuncties te gebruiken."
+    ],
     "groups": [
       {
         "type": "added",
@@ -206,7 +234,9 @@
   {
     "version": "0.86.1",
     "date": "2026-12-08",
-    "notices": ["Werk je aangesloten server bij naar 0.86.1 om WhatsApp-agents daar te verbinden."],
+    "notices": [
+      "Werk je aangesloten server bij naar 0.86.1 om WhatsApp-agents daar te verbinden."
+    ],
     "groups": [
       {
         "type": "added",
@@ -231,7 +261,9 @@
   {
     "version": "0.86.0",
     "date": "2026-12-07",
-    "notices": ["Werk je aangesloten server bij naar 0.86.0 om de nieuwe serverfuncties te gebruiken."],
+    "notices": [
+      "Werk je aangesloten server bij naar 0.86.0 om de nieuwe serverfuncties te gebruiken."
+    ],
     "groups": [
       {
         "type": "added",

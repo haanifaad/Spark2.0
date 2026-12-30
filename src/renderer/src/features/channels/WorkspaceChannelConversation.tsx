@@ -135,9 +135,9 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     scope.loaded() ? agentStatus() : { ...agentStatus(), phase: "starting" };
   const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
   return (
-    <div style={{ display: "flex", "flex-direction": "column", height: "100%" }}>
+    <div style={{ display: "flex", "flex-direction": "column", height: "100%", "min-height": 0, "min-width": 0, overflow: "hidden" }}>
       <SwarmBoardBar serverId={activeServerId() ?? ""} memberCount={channels.state.page?.channel.members.length ?? 0} />
-      <div style={{ flex: 1, "min-height": 0 }}>
+      <div style={{ flex: 1, "min-height": 0, "min-width": 0 }}>
         <Conversation
       channel={view.source}
       notice={<ChannelErrorNotice />}

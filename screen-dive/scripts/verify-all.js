@@ -107,32 +107,97 @@ async function run() {
   assert.strictEqual(rSnap.handled, true, '"snap left" routes semantically');
   assert.ok(semanticCalls.some((c) => c.type === 'snap_window' && c.params.position === 'left'), 'Snap direction parsed');
 
-  // Test live Gemini Vision turn + multi-model fallback resilience
-  const store = new SessionStore(process.env.APPDATA + '/screen-dive');
-  const settings = store.loadSettings();
+  // Hermetic Gemini 404 fallback check by default (temp store + mocked fetch).
+  // Pass --live explicitly to test against %APPDATA%/screen-dive and the live Gemini API.
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const isLive = process.argv.includes('--live');
   const ai = new AiService();
 
-  if (settings.providers.gemini && settings.providers.gemini.apiKey) {
-    // 1. Verify deliberate 503/404 resilience by passing a broken model ID -> must fall back automatically and succeed!
-    const brokenCfg = { ...settings.providers.gemini, provider: 'gemini', model: 'gemini-2.5-flash' };
-    const cap = await eng.call('capture_screen', { monitorIndex: 0, maxWidth: 1280, format: 'jpeg', quality: 72 });
-    const ocr = await eng.call('ocr_screen', { monitorIndex: 0 });
-    const wins = await eng.call('list_windows', {});
-    const fg = await eng.call('get_active_window');
+  if (isLive) {
+    const store = new SessionStore(path.join(process.env.APPDATA || '', 'screen-dive'));
+    const settings = store.loadSettings();
+    if (settings.providers.gemini && settings.providers.gemini.apiKey) {
+      const brokenCfg = { ...settings.providers.gemini, provider: 'gemini', model: 'gemini-2.5-flash' };
+      const cap = await eng.call('capture_screen', { monitorIndex: 0, maxWidth: 1280, format: 'jpeg', quality: 72 });
+      const ocr = await eng.call('ocr_screen', { monitorIndex: 0 });
+      const wins = await eng.call('list_windows', {});
+      const fg = await eng.call('get_active_window');
 
-    const fallbackRes = await ai.ask(brokenCfg, 'GO TO YOUTUBE AND PLAY FIRST VIDEO', [], {
-      mode: 'control',
-      activeWindow: fg,
-      windows: wins,
-      ocr,
-      screenshotDataUrl: cap.dataUrl,
-      monitorBounds: { x: 0, y: 0, width: 1920, height: 1080 },
-      turnNumber: 1,
-      maxTurns: 8,
-    });
-    assert.ok(fallbackRes.message.text.length > 0, 'Gemini fallback returned reply');
-    assert.ok(fallbackRes.fallbackModelUsed, 'Gemini 404 fallback model activated');
-    console.log('FALLBACK_TEST_OK ->', fallbackRes.fallbackModelUsed, 'actions:', fallbackRes.message.actions?.map((a) => a.type));
+      const fallbackRes = await ai.ask(brokenCfg, 'GO TO YOUTUBE AND PLAY FIRST VIDEO', [], {
+        mode: 'control',
+        activeWindow: fg,
+        windows: wins,
+        ocr,
+        screenshotDataUrl: cap.dataUrl,
+        monitorBounds: { x: 0, y: 0, width: 1920, height: 1080 },
+        turnNumber: 1,
+        maxTurns: 8,
+      });
+      assert.ok(fallbackRes.message.text.length > 0, 'Gemini fallback returned reply');
+      assert.ok(fallbackRes.fallbackModelUsed, 'Gemini 404 fallback model activated');
+      console.log('LIVE_FALLBACK_TEST_OK ->', fallbackRes.fallbackModelUsed, 'actions:', fallbackRes.message.actions?.map((a) => a.type));
+    }
+  } else {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'screendive-verify-'));
+    const originalFetch = global.fetch;
+    try {
+      const store = new SessionStore(tmpDir);
+      const settings = store.loadSettings();
+      assert.strictEqual(settings.permissions.sparkBridgeEnabled, false, 'Default sparkBridgeEnabled stays false');
+
+      let attempts = 0;
+      global.fetch = async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          return new Response(JSON.stringify({ error: { message: 'Model not found' } }), { status: 404 });
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        reply: 'Mock fallback succeeded.',
+                        done: true,
+                        actions: [],
+                        annotations: [],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const fallbackRes = await ai.ask(
+        { ...settings.providers.gemini, provider: 'gemini', model: 'gemini-2.5-flash', apiKey: 'mock-key' },
+        'Summarize the active window',
+        [],
+        {
+          mode: 'observe',
+          activeWindow: null,
+          windows: [],
+          ocr: { available: true, fullText: 'Sample', lines: [] },
+          monitorBounds: { x: 0, y: 0, width: 1920, height: 1080 },
+          turnNumber: 1,
+          maxTurns: 4,
+        },
+      );
+      assert.strictEqual(fallbackRes.message.text, 'Mock fallback succeeded.');
+      assert.ok(fallbackRes.fallbackModelUsed, 'Hermetic Gemini 404 fallback activated');
+      assert.strictEqual(fallbackRes.permanentFallback, true, '404 marks permanent fallback');
+      console.log('HERMETIC_FALLBACK_TEST_OK ->', fallbackRes.fallbackModelUsed);
+    } finally {
+      global.fetch = originalFetch;
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   }
 
   await eng.stop();

@@ -30,11 +30,21 @@ import {
 import { createOpenBotLogger } from "@spark/logging";
 
 const logger = createOpenBotLogger("screen-dive");
+const ENCRYPTED_SECRET_PREFIX = "enc:safeStorage:v1:";
+
+function isEncryptedSecret(value: string): boolean {
+  return value.startsWith(ENCRYPTED_SECRET_PREFIX);
+}
+
+function isSupportedPlatform(): boolean {
+  return process.platform === "win32";
+}
 
 interface RawProviderConfig {
   model: string;
   baseUrl: string;
   apiKey: string;
+  hasApiKey: boolean;
   supportsVision: boolean;
   temperature: number;
 }
@@ -101,6 +111,7 @@ function defaultRawSettings(): RawSettings {
       model: "qwen3:4b",
       baseUrl: "http://localhost:11434",
       apiKey: "",
+      hasApiKey: false,
       supportsVision: false,
       temperature: 0.25,
     },
@@ -109,6 +120,7 @@ function defaultRawSettings(): RawSettings {
         model: "qwen3:4b",
         baseUrl: "http://localhost:11434",
         apiKey: "",
+        hasApiKey: false,
         supportsVision: false,
         temperature: 0.25,
       },
@@ -116,6 +128,7 @@ function defaultRawSettings(): RawSettings {
         model: "gpt-4o-mini",
         baseUrl: "https://api.openai.com/v1",
         apiKey: "",
+        hasApiKey: false,
         supportsVision: true,
         temperature: 0.25,
       },
@@ -123,6 +136,7 @@ function defaultRawSettings(): RawSettings {
         model: "claude-3-7-sonnet-latest",
         baseUrl: "https://api.anthropic.com/v1",
         apiKey: "",
+        hasApiKey: false,
         supportsVision: true,
         temperature: 0.25,
       },
@@ -130,6 +144,7 @@ function defaultRawSettings(): RawSettings {
         model: "gemini-3.5-flash-lite",
         baseUrl: "https://generativelanguage.googleapis.com/v1beta",
         apiKey: "",
+        hasApiKey: false,
         supportsVision: true,
         temperature: 0.2,
       },
@@ -137,6 +152,7 @@ function defaultRawSettings(): RawSettings {
         model: "openai/gpt-4o-mini",
         baseUrl: "https://openrouter.ai/api/v1",
         apiKey: "",
+        hasApiKey: false,
         supportsVision: true,
         temperature: 0.25,
       },
@@ -144,6 +160,7 @@ function defaultRawSettings(): RawSettings {
         model: "deepseek-chat",
         baseUrl: "https://api.deepseek.com/v1",
         apiKey: "",
+        hasApiKey: false,
         supportsVision: false,
         temperature: 0.25,
       },
@@ -151,6 +168,7 @@ function defaultRawSettings(): RawSettings {
         model: "local-model",
         baseUrl: "http://localhost:1234/v1",
         apiKey: "",
+        hasApiKey: false,
         supportsVision: false,
         temperature: 0.25,
       },
@@ -226,10 +244,18 @@ function asOneOf<T extends string>(allowed: readonly T[], value: unknown, fallba
 
 function mergeProvider(base: RawProviderConfig, raw: unknown): RawProviderConfig {
   if (!isRecord(raw)) return { ...base };
+  const apiKey = typeof raw.apiKey === "string" ? raw.apiKey : base.apiKey;
+  const hasApiKey =
+    typeof raw.hasApiKey === "boolean"
+      ? raw.hasApiKey
+      : typeof raw.apiKey === "string"
+        ? raw.apiKey.trim().length > 0
+        : base.hasApiKey;
   return {
     model: typeof raw.model === "string" ? raw.model : base.model,
     baseUrl: typeof raw.baseUrl === "string" ? raw.baseUrl : base.baseUrl,
-    apiKey: typeof raw.apiKey === "string" ? raw.apiKey : base.apiKey,
+    apiKey,
+    hasApiKey,
     supportsVision: typeof raw.supportsVision === "boolean" ? raw.supportsVision : base.supportsVision,
     temperature: typeof raw.temperature === "number" && Number.isFinite(raw.temperature) ? raw.temperature : base.temperature,
   };
@@ -237,12 +263,19 @@ function mergeProvider(base: RawProviderConfig, raw: unknown): RawProviderConfig
 
 function applyProviderPatch(current: RawProviderConfig, patch: ScreenDiveProviderPatch): RawProviderConfig {
   let apiKey = current.apiKey;
-  if (patch.clearApiKey) apiKey = "";
-  else if (typeof patch.apiKey === "string" && patch.apiKey.trim().length > 0) apiKey = patch.apiKey.trim();
+  let hasApiKey = current.hasApiKey;
+  if (patch.clearApiKey) {
+    apiKey = "";
+    hasApiKey = false;
+  } else if (typeof patch.apiKey === "string" && patch.apiKey.trim().length > 0) {
+    apiKey = patch.apiKey.trim();
+    hasApiKey = true;
+  }
   return {
     model: patch.model ?? current.model,
     baseUrl: patch.baseUrl ?? current.baseUrl,
     apiKey,
+    hasApiKey,
     supportsVision: patch.supportsVision ?? current.supportsVision,
     temperature: patch.temperature ?? current.temperature,
   };
@@ -298,7 +331,7 @@ function sanitizeProvider(cfg: RawProviderConfig): ScreenDiveProviderConfig {
   return {
     model: cfg.model,
     baseUrl: cfg.baseUrl,
-    hasApiKey: cfg.apiKey.trim().length > 0,
+    hasApiKey: cfg.hasApiKey || cfg.apiKey.trim().length > 0,
     supportsVision: cfg.supportsVision,
     temperature: cfg.temperature,
   };
@@ -409,7 +442,8 @@ function isMissingRuntimeError(message: string | null): boolean {
   return (
     message !== null &&
     (message.startsWith("Screen Dive runtime not found") ||
-      message.startsWith("Screen Dive Electron runtime not found"))
+      message.startsWith("Screen Dive Electron runtime not found") ||
+      message.startsWith("Screen Dive's native engine currently requires Windows"))
   );
 }
 
@@ -453,6 +487,7 @@ export class ScreenDiveService {
   }
 
   private isInstalled(): boolean {
+    if (!isSupportedPlatform()) return false;
     return (
       existsSync(join(this.rootPath, "dist-electron", "electron", "main.js")) &&
       resolveElectronExecutable(this.rootPath, this.appPath) !== null
@@ -460,6 +495,9 @@ export class ScreenDiveService {
   }
 
   private missingRuntimeMessage(): string {
+    if (!isSupportedPlatform()) {
+      return `Screen Dive's native engine currently requires Windows (detected ${process.platform}).`;
+    }
     if (!existsSync(join(this.rootPath, "dist-electron", "electron", "main.js"))) {
       return `Screen Dive runtime not found at ${this.rootPath}.`;
     }
@@ -922,6 +960,25 @@ export class ScreenDiveService {
 
   public async updateSettings(patch: ScreenDiveSettingsPatch): Promise<ScreenDiveSettings> {
     this.syncSettingsFromDiskIfChanged();
+    const hasNewSecret =
+      Boolean(patch.ai?.apiKey?.trim()) ||
+      Object.values(patch.providers ?? {}).some((providerPatch) => Boolean(providerPatch?.apiKey?.trim()));
+
+    // Route new API keys through Screen Dive's own safeStorage so Spark never writes plaintext keys to disk.
+    if (hasNewSecret && !(this.proc && this.ready)) {
+      if (!this.isInstalled()) {
+        throw new Error(this.missingRuntimeMessage());
+      }
+      await this.ensureRunning(true);
+    }
+
+    if (this.proc && this.ready) {
+      const updated = await this.callBridge<unknown>("updateSettings", { partial: patch }, 10_000);
+      this.rawSettings = mergeRawSettings(updated);
+      this.emitState();
+      return sanitizeSettings(this.rawSettings);
+    }
+
     const nextProviders = { ...this.rawSettings.providers };
     if (patch.providers) {
       for (const id of SCREEN_DIVE_PROVIDER_IDS) {
@@ -955,13 +1012,34 @@ export class ScreenDiveService {
       defaultMonitorIndex: patch.defaultMonitorIndex ?? this.rawSettings.defaultMonitorIndex,
     };
 
-    if (this.proc && this.ready) {
-      const updated = await this.callBridge<unknown>("updateSettings", { partial: merged }, 10_000);
-      this.rawSettings = mergeRawSettings(updated);
-    } else {
-      this.writeSettingsToDisk(merged);
-      this.rawSettings = merged;
-    }
+    const diskPayload = {
+      ...merged,
+      ai: {
+        provider: merged.ai.provider,
+        model: merged.ai.model,
+        baseUrl: merged.ai.baseUrl,
+        apiKey: merged.ai.apiKey,
+        supportsVision: merged.ai.supportsVision,
+        temperature: merged.ai.temperature,
+      },
+      providers: Object.fromEntries(
+        SCREEN_DIVE_PROVIDER_IDS.map((id) => {
+          const cfg = merged.providers[id];
+          return [
+            id,
+            {
+              model: cfg.model,
+              baseUrl: cfg.baseUrl,
+              apiKey: cfg.apiKey,
+              supportsVision: cfg.supportsVision,
+              temperature: cfg.temperature,
+            },
+          ];
+        }),
+      ),
+    };
+    this.writeSettingsToDisk(diskPayload as RawSettings);
+    this.rawSettings = merged;
     this.emitState();
     return sanitizeSettings(this.rawSettings);
   }
@@ -1014,7 +1092,14 @@ export class ScreenDiveService {
     const norm = (u: string) => u.trim().replace(/\/+$/, "").toLowerCase();
     const sameSavedEndpoint = !requestedBase || norm(requestedBase) === norm(savedCfg.baseUrl);
     const typedKey = input.apiKey?.trim() || "";
-    const apiKey = typedKey || (sameSavedEndpoint ? savedCfg.apiKey : "");
+    const savedKeyIsOpaque =
+      !typedKey &&
+      sameSavedEndpoint &&
+      (isEncryptedSecret(savedCfg.apiKey) || (savedCfg.hasApiKey && !savedCfg.apiKey.trim()));
+    if (savedKeyIsOpaque && !(this.proc && this.ready) && this.isInstalled() && input.provider !== "ollama") {
+      await this.ensureRunning(true);
+    }
+    const apiKey = typedKey || (sameSavedEndpoint && !isEncryptedSecret(savedCfg.apiKey) ? savedCfg.apiKey : "");
     if (this.proc && this.ready) {
       const res = await this.callBridge<unknown>(
         "listProviderModels",
@@ -1028,6 +1113,13 @@ export class ScreenDiveService {
           ...(typeof res.error === "string" ? { error: res.error } : {}),
         };
       }
+    }
+    if (savedKeyIsOpaque && input.provider !== "ollama") {
+      return {
+        ok: false,
+        models: [],
+        error: "Start Screen Dive or enter the API key to fetch models.",
+      };
     }
     if (input.provider === "ollama") {
       const ol = await this.listOllamaModels(baseUrl);

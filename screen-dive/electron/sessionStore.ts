@@ -9,25 +9,32 @@ import {
   WorkflowDefinition,
 } from '../src/types/screendive';
 import { DEFAULT_PERMISSIONS } from './securityManager';
+import {
+  DEFAULT_BASE_URLS,
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_PROVIDER_MODELS,
+  DEPRECATED_GEMINI_MODELS,
+} from './modelConfig';
+import { decryptSecret, encryptSecret, type SecretCodec } from './secretCodec';
 
 export function createDefaultSettings(): AppSettings {
   return {
     ai: {
       provider: 'ollama',
-      model: 'qwen3:4b',
-      baseUrl: 'http://localhost:11434',
+      model: DEFAULT_PROVIDER_MODELS.ollama,
+      baseUrl: DEFAULT_BASE_URLS.ollama,
       apiKey: '',
       supportsVision: false,
       temperature: 0.25,
     },
     providers: {
-      ollama: { model: 'qwen3:4b', baseUrl: 'http://localhost:11434', apiKey: '', supportsVision: false, temperature: 0.25 },
-      openai: { model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1', apiKey: '', supportsVision: true, temperature: 0.25 },
-      anthropic: { model: 'claude-3-7-sonnet-latest', baseUrl: 'https://api.anthropic.com/v1', apiKey: '', supportsVision: true, temperature: 0.25 },
-      gemini: { model: 'gemini-3.5-flash-lite', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', apiKey: '', supportsVision: true, temperature: 0.2 },
-      openrouter: { model: 'openai/gpt-4o-mini', baseUrl: 'https://openrouter.ai/api/v1', apiKey: '', supportsVision: true, temperature: 0.25 },
-      deepseek: { model: 'deepseek-chat', baseUrl: 'https://api.deepseek.com/v1', apiKey: '', supportsVision: false, temperature: 0.25 },
-      custom: { model: 'local-model', baseUrl: 'http://localhost:1234/v1', apiKey: '', supportsVision: false, temperature: 0.25 },
+      ollama: { model: DEFAULT_PROVIDER_MODELS.ollama, baseUrl: DEFAULT_BASE_URLS.ollama, apiKey: '', supportsVision: false, temperature: 0.25 },
+      openai: { model: DEFAULT_PROVIDER_MODELS.openai, baseUrl: DEFAULT_BASE_URLS.openai, apiKey: '', supportsVision: true, temperature: 0.25 },
+      anthropic: { model: DEFAULT_PROVIDER_MODELS.anthropic, baseUrl: DEFAULT_BASE_URLS.anthropic, apiKey: '', supportsVision: true, temperature: 0.25 },
+      gemini: { model: DEFAULT_PROVIDER_MODELS.gemini, baseUrl: DEFAULT_BASE_URLS.gemini, apiKey: '', supportsVision: true, temperature: 0.2 },
+      openrouter: { model: DEFAULT_PROVIDER_MODELS.openrouter, baseUrl: DEFAULT_BASE_URLS.openrouter, apiKey: '', supportsVision: true, temperature: 0.25 },
+      deepseek: { model: DEFAULT_PROVIDER_MODELS.deepseek, baseUrl: DEFAULT_BASE_URLS.deepseek, apiKey: '', supportsVision: false, temperature: 0.25 },
+      custom: { model: DEFAULT_PROVIDER_MODELS.custom, baseUrl: DEFAULT_BASE_URLS.custom, apiKey: '', supportsVision: false, temperature: 0.25 },
     },
     permissions: { ...DEFAULT_PERMISSIONS },
     customInstructions: '',
@@ -95,14 +102,16 @@ export class SessionStore {
   public readonly recordingsDir: string;
   public readonly settingsPath: string;
   public readonly workflowsPath: string;
+  private readonly secretCodec?: SecretCodec;
 
-  constructor(userDataDir: string) {
+  constructor(userDataDir: string, secretCodec?: SecretCodec) {
     this.dataDir = path.join(userDataDir, 'ScreenDiveData');
     this.sessionsDir = path.join(this.dataDir, 'sessions');
     this.screenshotsDir = path.join(this.dataDir, 'screenshots');
     this.recordingsDir = path.join(this.dataDir, 'recordings');
     this.settingsPath = path.join(this.dataDir, 'settings.json');
     this.workflowsPath = path.join(this.dataDir, 'workflows.json');
+    this.secretCodec = secretCodec;
 
     for (const d of [this.dataDir, this.sessionsDir, this.screenshotsDir, this.recordingsDir]) {
       fs.mkdirSync(d, { recursive: true });
@@ -115,29 +124,42 @@ export class SessionStore {
       if (fs.existsSync(this.settingsPath)) {
         const raw = JSON.parse(fs.readFileSync(this.settingsPath, 'utf8')) as Partial<AppSettings>;
         const mergedProviders = { ...defaults.providers } as Record<AiProviderId, AppSettings['providers']['ollama']>;
+        let needsMigration = false;
+        let decryptFailed = false;
         if (raw.providers) {
           (Object.keys(defaults.providers) as AiProviderId[]).forEach((k) => {
             if (raw.providers && raw.providers[k]) {
-              mergedProviders[k] = { ...defaults.providers[k], ...raw.providers[k] };
+              const merged = { ...defaults.providers[k], ...raw.providers[k] };
+              const dec = decryptSecret(merged.apiKey, this.secretCodec);
+              merged.apiKey = dec.value;
+              if (dec.needsMigration) needsMigration = true;
+              if (dec.decryptFailed) decryptFailed = true;
+              mergedProviders[k] = merged;
             }
           });
         }
         // Migrate deprecated Gemini 2.5 model IDs automatically
-        const deprecatedGemini = new Set(['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash']);
-        if (mergedProviders.gemini && deprecatedGemini.has(mergedProviders.gemini.model)) {
-          mergedProviders.gemini.model = 'gemini-3.5-flash-lite';
+        if (mergedProviders.gemini && DEPRECATED_GEMINI_MODELS.has(mergedProviders.gemini.model)) {
+          mergedProviders.gemini.model = DEFAULT_GEMINI_MODEL;
         }
         const loadedProvider = (raw.ai?.provider && mergedProviders[raw.ai.provider])
           ? raw.ai.provider
           : defaults.ai.provider;
+        const rawAiKey = raw.ai?.apiKey;
         const loadedAi = {
           ...defaults.ai,
           ...mergedProviders[loadedProvider],
           ...(raw.ai || {}),
           provider: loadedProvider,
         };
-        if (loadedAi.provider === 'gemini' && deprecatedGemini.has(loadedAi.model)) {
-          loadedAi.model = 'gemini-3.5-flash-lite';
+        if (rawAiKey !== undefined) {
+          const decAi = decryptSecret(rawAiKey, this.secretCodec);
+          loadedAi.apiKey = decAi.value;
+          if (decAi.needsMigration) needsMigration = true;
+          if (decAi.decryptFailed) decryptFailed = true;
+        }
+        if (loadedAi.provider === 'gemini' && DEPRECATED_GEMINI_MODELS.has(loadedAi.model)) {
+          loadedAi.model = DEFAULT_GEMINI_MODEL;
         }
         mergedProviders[loadedProvider] = {
           model: loadedAi.model,
@@ -154,13 +176,22 @@ export class SessionStore {
         if (!raw.permissions?.confirmMode) {
           perms.confirmMode = raw.permissions?.requireActionConfirmation ? 'all' : 'matters';
         }
-        return {
+        const result: AppSettings = {
           ...defaults,
           ...raw,
           ai: loadedAi,
           providers: mergedProviders,
           permissions: perms,
         };
+        // Automatically migrate legacy plaintext API keys to safeStorage on disk.
+        if (needsMigration && !decryptFailed && this.secretCodec?.isAvailable()) {
+          try {
+            this.saveSettings(result);
+          } catch {
+            // non-fatal migration error
+          }
+        }
+        return result;
       }
     } catch {
       // ignore corrupted settings and revert safely
@@ -169,8 +200,21 @@ export class SessionStore {
   }
 
   public saveSettings(settings: AppSettings): void {
+    const encryptedProviders = { ...settings.providers } as Record<AiProviderId, AppSettings['providers']['ollama']>;
+    for (const k of Object.keys(encryptedProviders) as AiProviderId[]) {
+      const cfg = encryptedProviders[k];
+      encryptedProviders[k] = {
+        ...cfg,
+        apiKey: encryptSecret(cfg.apiKey, this.secretCodec),
+      };
+    }
     const sanitized: AppSettings = {
       ...settings,
+      ai: {
+        ...settings.ai,
+        apiKey: encryptSecret(settings.ai.apiKey, this.secretCodec),
+      },
+      providers: encryptedProviders,
       permissions: { ...settings.permissions, sparkBridgeEnabled: false },
     };
     const tmpPath = `${this.settingsPath}.${process.pid}.tmp`;

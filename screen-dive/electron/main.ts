@@ -19,6 +19,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  safeStorage,
   session,
   shell,
   Tray,
@@ -60,6 +61,58 @@ import { LiveStreamService } from './liveStreamService';
 import { ParentBridge } from './parentBridge';
 import { maskBitmapRegions, redactOcrResult } from './privacyRedactor';
 import { runDeclarativePluginAction } from './pluginRunner';
+import { normalizeActionHttpUrl, safeOpenExternal } from './safeUrl';
+import { createElectronSafeStorageCodec } from './secretCodec';
+
+type BridgeProviderPatch = Partial<AppSettings['providers']['ollama']> & { clearApiKey?: boolean };
+type BridgeSettingsPatch = Omit<Partial<AppSettings>, 'ai' | 'providers'> & {
+  ai?: BridgeProviderPatch & { provider?: AppSettings['ai']['provider'] };
+  providers?: Partial<Record<AppSettings['ai']['provider'], BridgeProviderPatch>>;
+};
+
+function mergeProviderWithPatch(
+  base: AppSettings['providers']['ollama'],
+  patch: BridgeProviderPatch | undefined,
+): AppSettings['providers']['ollama'] {
+  if (!patch) return { ...base };
+  let apiKey = base.apiKey;
+  if (patch.clearApiKey) {
+    apiKey = '';
+  } else if (typeof patch.apiKey === 'string' && patch.apiKey.trim().length > 0) {
+    apiKey = patch.apiKey.trim();
+  }
+  return {
+    model: patch.model ?? base.model,
+    baseUrl: patch.baseUrl ?? base.baseUrl,
+    apiKey,
+    supportsVision: patch.supportsVision ?? base.supportsVision,
+    temperature: patch.temperature ?? base.temperature,
+  };
+}
+
+function redactSettingsForBridge(current: AppSettings) {
+  const providers = {} as Record<
+    AppSettings['ai']['provider'],
+    AppSettings['providers']['ollama'] & { hasApiKey: boolean }
+  >;
+  for (const k of Object.keys(current.providers) as Array<AppSettings['ai']['provider']>) {
+    const cfg = current.providers[k];
+    providers[k] = {
+      ...cfg,
+      apiKey: '',
+      hasApiKey: Boolean(cfg.apiKey && cfg.apiKey.trim().length > 0),
+    };
+  }
+  return {
+    ...current,
+    ai: {
+      ...current.ai,
+      apiKey: '',
+      hasApiKey: Boolean(current.ai.apiKey && current.ai.apiKey.trim().length > 0),
+    },
+    providers,
+  };
+}
 
 const parentBridge = new ParentBridge();
 
@@ -233,14 +286,20 @@ function getSnapshotState(): AppSnapshotState {
   };
 }
 
+function getBridgeSnapshotState() {
+  const snap = getSnapshotState();
+  return {
+    ...snap,
+    settings: redactSettingsForBridge(snap.settings),
+    windowVisible: Boolean(mainWin && !mainWin.isDestroyed() && mainWin.isVisible()),
+  };
+}
+
 function broadcastState(): void {
   const snap = getSnapshotState();
   if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('evt:state', snap);
   if (hudWin && !hudWin.isDestroyed()) hudWin.webContents.send('evt:state', snap);
-  parentBridge.emit('state', {
-    ...snap,
-    windowVisible: Boolean(mainWin && !mainWin.isDestroyed() && mainWin.isVisible()),
-  });
+  parentBridge.emit('state', getBridgeSnapshotState());
   broadcastOverlay();
   updateTrayMenu();
 }
@@ -1458,8 +1517,7 @@ async function executeProposedAction(action: AiProposedAction): Promise<{ ok: bo
         await semanticCycleApps(action.params.direction === 'prev' ? 'prev' : 'next');
         break;
       case 'open_url': {
-        const rawUrl = String(action.params.url ?? '').trim();
-        const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+        const url = normalizeActionHttpUrl(String(action.params.url ?? ''));
         const curFg = await refreshActiveWindow();
         const browserProcs = new Set(['brave', 'chrome', 'msedge', 'firefox', 'opera', 'vivaldi', 'arc', 'zen']);
         const fgProc = (curFg?.processName || '').toLowerCase().replace(/\.exe$/, '');
@@ -1473,7 +1531,7 @@ async function executeProposedAction(action: AiProposedAction): Promise<{ ok: bo
           await new Promise((r) => setTimeout(r, 100));
           await engine.call('key_hotkey', { keys: ['enter'] });
         } else {
-          await shell.openExternal(url);
+          await safeOpenExternal(url, (validatedUrl) => shell.openExternal(validatedUrl));
         }
         await new Promise((r) => setTimeout(r, 900));
         break;
@@ -1568,13 +1626,9 @@ function registerIpc(): void {
     isQuitting = true;
     app.quit();
   });
-  ipcMain.handle('app:openExternal', (_e, url: string) => {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error(`Blocked unsupported URL scheme: ${parsed.protocol}`);
-    }
-    return shell.openExternal(parsed.toString());
-  });
+  ipcMain.handle('app:openExternal', (_e, url: string) =>
+    safeOpenExternal(url, (validatedUrl) => shell.openExternal(validatedUrl))
+  );
   ipcMain.on('app:showInFolder', (_e, filePath: string) => {
     if (filePath && fs.existsSync(filePath)) shell.showItemInFolder(filePath);
   });
@@ -2999,7 +3053,7 @@ function registerIpc(): void {
           },
         ]);
       },
-      openExternal: (url) => shell.openExternal(url),
+      openExternal: (url) => safeOpenExternal(url, (validatedUrl) => shell.openExternal(validatedUrl)),
     });
   });
   ipcMain.handle('plugin:openFolder', () => {
@@ -3007,56 +3061,8 @@ function registerIpc(): void {
   });
 
   // Settings
-  const applySettingsPatch = (partial: Partial<AppSettings>): AppSettings => {
-    const mergedProviders = { ...settings.providers };
-    if (partial.providers) {
-      for (const k of Object.keys(settings.providers) as Array<keyof AppSettings['providers']>) {
-        if (partial.providers[k]) {
-          mergedProviders[k] = { ...mergedProviders[k], ...partial.providers[k] };
-        }
-      }
-    }
-    const nextProvider = partial.ai?.provider && mergedProviders[partial.ai.provider]
-      ? partial.ai.provider
-      : settings.ai.provider;
-    const nextAi = {
-      provider: nextProvider,
-      ...mergedProviders[nextProvider],
-      ...(partial.ai || {}),
-    };
-    nextAi.provider = nextProvider;
-    mergedProviders[nextProvider] = {
-      model: nextAi.model,
-      baseUrl: nextAi.baseUrl,
-      apiKey: nextAi.apiKey,
-      supportsVision: nextAi.supportsVision,
-      temperature: nextAi.temperature,
-    };
-    const nextPermissions = partial.permissions
-      ? { ...settings.permissions, ...partial.permissions, sparkBridgeEnabled: false as const }
-      : settings.permissions;
-    settings = {
-      ...settings,
-      ...partial,
-      ai: nextAi,
-      providers: mergedProviders,
-      permissions: nextPermissions,
-    };
-    if (settings.permissions.localProcessingOnly) {
-      liveStream.stop();
-      liveStatus = { connected: false, framesSent: 0 };
-      if (voiceActive && voiceEngineMode !== 'offline-sapi') {
-        void setVoiceActive(false).catch(() => {});
-      }
-    }
-    security.updatePermissions(settings.permissions);
-    store.saveSettings(settings);
-    registerEmergencyHotkey();
-    broadcastState();
-    return settings;
-  };
   ipcMain.handle('settings:get', () => settings);
-  ipcMain.handle('settings:update', (_e, partial: Partial<AppSettings>) => applySettingsPatch(partial));
+  ipcMain.handle('settings:update', (_e, partial: BridgeSettingsPatch) => applySettingsPatch(partial));
   ipcMain.handle('settings:reset', () => {
     settings = createDefaultSettings();
     security.updatePermissions(settings.permissions);
@@ -3065,6 +3071,48 @@ function registerIpc(): void {
     broadcastState();
     return settings;
   });
+}
+
+function applySettingsPatch(partial: BridgeSettingsPatch): AppSettings {
+  const mergedProviders = { ...settings.providers };
+  if (partial.providers) {
+    for (const k of Object.keys(settings.providers) as Array<keyof AppSettings['providers']>) {
+      if (partial.providers[k]) {
+        mergedProviders[k] = mergeProviderWithPatch(mergedProviders[k], partial.providers[k]);
+      }
+    }
+  }
+  const nextProvider = partial.ai?.provider && mergedProviders[partial.ai.provider]
+    ? partial.ai.provider
+    : settings.ai.provider;
+  const nextAiBase = mergeProviderWithPatch(mergedProviders[nextProvider], partial.ai);
+  const nextAi = {
+    provider: nextProvider,
+    ...nextAiBase,
+  };
+  mergedProviders[nextProvider] = { ...nextAiBase };
+  const nextPermissions = partial.permissions
+    ? { ...settings.permissions, ...partial.permissions, sparkBridgeEnabled: false as const }
+    : settings.permissions;
+  settings = {
+    ...settings,
+    ...partial,
+    ai: nextAi,
+    providers: mergedProviders,
+    permissions: nextPermissions,
+  };
+  if (settings.permissions.localProcessingOnly) {
+    liveStream.stop();
+    liveStatus = { connected: false, framesSent: 0 };
+    if (voiceActive && voiceEngineMode !== 'offline-sapi') {
+      void setVoiceActive(false).catch(() => {});
+    }
+  }
+  security.updatePermissions(settings.permissions);
+  store.saveSettings(settings);
+  registerEmergencyHotkey();
+  broadcastState();
+  return settings;
 }
 
 async function runWorkflowById(id: string, dryRun: boolean): Promise<{ status: string; logs: WorkflowRunLog[] }> {
@@ -3134,7 +3182,7 @@ app.whenReady().then(async () => {
   }
 
   const userData = app.getPath('userData');
-  store = new SessionStore(userData);
+  store = new SessionStore(userData, createElectronSafeStorageCodec(safeStorage));
   settings = store.loadSettings();
   security = new SecurityManager(settings.permissions, (entry) => {
     if (entry.level === 'block' || entry.level === 'stop') {
@@ -3232,10 +3280,7 @@ app.whenReady().then(async () => {
     switch (cmd) {
       case 'getState':
         return {
-          state: {
-            ...getSnapshotState(),
-            windowVisible: Boolean(mainWin && !mainWin.isDestroyed() && mainWin.isVisible()),
-          },
+          state: getBridgeSnapshotState(),
           history: assistantHistory.slice(-100),
         };
       case 'showWindow':
@@ -3291,52 +3336,8 @@ app.whenReady().then(async () => {
         pendingRedirectNote = '';
         return { ok: true };
       case 'updateSettings': {
-        const partial = (params.partial || {}) as Partial<AppSettings>;
-        const mergedProviders = { ...settings.providers };
-        if (partial.providers) {
-          for (const k of Object.keys(settings.providers) as Array<keyof AppSettings['providers']>) {
-            if (partial.providers[k]) {
-              mergedProviders[k] = { ...mergedProviders[k], ...partial.providers[k] };
-            }
-          }
-        }
-        const nextProvider = partial.ai?.provider && mergedProviders[partial.ai.provider]
-          ? partial.ai.provider
-          : settings.ai.provider;
-        const nextAi = {
-          provider: nextProvider,
-          ...mergedProviders[nextProvider],
-          ...(partial.ai || {}),
-        };
-        nextAi.provider = nextProvider;
-        mergedProviders[nextProvider] = {
-          model: nextAi.model,
-          baseUrl: nextAi.baseUrl,
-          apiKey: nextAi.apiKey,
-          supportsVision: nextAi.supportsVision,
-          temperature: nextAi.temperature,
-        };
-        settings = {
-          ...settings,
-          ...partial,
-          ai: nextAi,
-          providers: mergedProviders,
-          permissions: partial.permissions
-            ? { ...settings.permissions, ...partial.permissions, sparkBridgeEnabled: false }
-            : settings.permissions,
-        };
-        if (settings.permissions.localProcessingOnly) {
-          liveStream.stop();
-          liveStatus = { connected: false, framesSent: 0 };
-          if (voiceActive && voiceEngineMode !== 'offline-sapi') {
-            void setVoiceActive(false).catch(() => {});
-          }
-        }
-        security.updatePermissions(settings.permissions);
-        store.saveSettings(settings);
-        registerEmergencyHotkey();
-        broadcastState();
-        return settings;
+        const partial = (params.partial || {}) as BridgeSettingsPatch;
+        return redactSettingsForBridge(applySettingsPatch(partial));
       }
       case 'resetSettings':
         settings = createDefaultSettings();
@@ -3344,7 +3345,7 @@ app.whenReady().then(async () => {
         store.saveSettings(settings);
         registerEmergencyHotkey();
         broadcastState();
-        return settings;
+        return redactSettingsForBridge(settings);
       case 'listOllamaModels':
         return aiService.listOllamaModels(
           typeof params.baseUrl === 'string' && params.baseUrl ? params.baseUrl : settings.providers.ollama.baseUrl
@@ -3375,10 +3376,7 @@ app.whenReady().then(async () => {
   });
   parentBridge.start();
   parentBridge.emit('ready', {
-    state: {
-      ...getSnapshotState(),
-      windowVisible: Boolean(mainWin && !mainWin.isDestroyed() && mainWin.isVisible()),
-    },
+    state: getBridgeSnapshotState(),
     history: assistantHistory.slice(-100),
   });
 

@@ -1,4 +1,26 @@
-﻿[
+[
+  {
+    "version": "2.1.0",
+    "date": "2026-12-30",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Conheça o Boss Bot para os seus projetos. Planeje objetivos com divisão de tarefas por regras, alertas de supervisão, controles de pausa e retomada e aprovações de segurança obrigatórias.",
+          "Projects Core e Intelligence agora estão integrados. Organize pastas, acompanhe a saúde do projeto e revise lições opcionais entre projetos com segredos ocultados automaticamente.",
+          "A segurança do Screen Dive foi reforçada. Validação de URL mais segura, criptografia de segredos e configurações de modelo mais claras protegem suas sessões."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "As aprovações não são mais executadas duas vezes. Clicar duas vezes em Aprovar não cria bots duplicados e ações com falha exibem erros claros.",
+          "O Boss Bot verifica se as pastas do projeto realmente existem antes de atribuir tarefas. Pastas ausentes são recusadas mesmo em modo leitura e escrita."
+        ]
+      }
+    ]
+  },
   {
     "version": "0.92.0",
     "date": "2026-12-17",
@@ -117,7 +139,9 @@
   {
     "version": "0.89.0",
     "date": "2026-12-13",
-    "notices": ["Atualize o servidor em que você entrou para a versão 0.89.0 para usar os novos recursos do servidor."],
+    "notices": [
+      "Atualize o servidor em que você entrou para a versão 0.89.0 para usar os novos recursos do servidor."
+    ],
     "groups": [
       {
         "type": "added",
@@ -148,7 +172,9 @@
   {
     "version": "0.88.0",
     "date": "2026-12-10",
-    "notices": ["Atualize o servidor em que você entrou para a versão 0.88.0 para usar os novos recursos do servidor."],
+    "notices": [
+      "Atualize o servidor em que você entrou para a versão 0.88.0 para usar os novos recursos do servidor."
+    ],
     "groups": [
       {
         "type": "added",
@@ -177,7 +203,9 @@
   {
     "version": "0.87.0",
     "date": "2026-12-08",
-    "notices": ["Atualize o servidor em que você entrou para a versão 0.87.0 para usar os novos recursos do servidor."],
+    "notices": [
+      "Atualize o servidor em que você entrou para a versão 0.87.0 para usar os novos recursos do servidor."
+    ],
     "groups": [
       {
         "type": "added",
@@ -206,7 +234,9 @@
   {
     "version": "0.86.1",
     "date": "2026-12-08",
-    "notices": ["Atualize o servidor em que você entrou para a versão 0.86.1 para conectar os agentes do WhatsApp lá."],
+    "notices": [
+      "Atualize o servidor em que você entrou para a versão 0.86.1 para conectar os agentes do WhatsApp lá."
+    ],
     "groups": [
       {
         "type": "added",
@@ -222,14 +252,18 @@
       },
       {
         "type": "fixed",
-        "items": ["Um agente pode verificar o status dos colegas de novo quando uma mensagem na fila está danificada."]
+        "items": [
+          "Um agente pode verificar o status dos colegas de novo quando uma mensagem na fila está danificada."
+        ]
       }
     ]
   },
   {
     "version": "0.86.0",
     "date": "2026-12-07",
-    "notices": ["Atualize para a versão 0.86.0 o servidor em que você entrou para usar os novos recursos do servidor."],
+    "notices": [
+      "Atualize para a versão 0.86.0 o servidor em que você entrou para usar os novos recursos do servidor."
+    ],
     "groups": [
       {
         "type": "added",

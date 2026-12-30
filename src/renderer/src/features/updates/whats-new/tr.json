@@ -1,4 +1,26 @@
-﻿[
+[
+  {
+    "version": "2.1.0",
+    "date": "2026-12-30",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Projeleriniz için Boss Bot ile tanışın. Kural tabanlı görev dağılımı, denetim uyarıları, duraklatma ve devam etme kontrolleri ve atlanamayan güvenlik onaylarıyla hedeflerinizi planlayın.",
+          "Projects Core ve Intelligence artık yerleşik olarak geliyor. Klasörleri düzenleyin, proje sağlığını takip edin ve gizli bilgileri otomatik gizlenen isteğe bağlı projeler arası dersleri inceleyin.",
+          "Screen Dive güvenliği güçlendirildi. Daha güvenli URL doğrulaması, gizli bilgi şifreleme yardımcıları ve daha net model ayarları oturumlarınızı korur."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Onaylar artık iki kez çalıştırılmaz. Onayla düğmesine çift tıklamak yinelenen botlar oluşturmaz ve başarısız işlemler net hatalar bildirir.",
+          "Boss Bot, görev atamadan önce proje klasörlerinin gerçekten var olduğunu kontrol eder. Eksik klasörler okuma-yazma modunda olsa bile reddedilir."
+        ]
+      }
+    ]
+  },
   {
     "version": "0.92.0",
     "date": "2026-12-17",
@@ -117,7 +139,9 @@
   {
     "version": "0.89.0",
     "date": "2026-12-13",
-    "notices": ["Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.89.0 sürümüne güncelleyin."],
+    "notices": [
+      "Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.89.0 sürümüne güncelleyin."
+    ],
     "groups": [
       {
         "type": "added",
@@ -148,7 +172,9 @@
   {
     "version": "0.88.0",
     "date": "2026-12-10",
-    "notices": ["Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.88.0 sürümüne güncelleyin."],
+    "notices": [
+      "Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.88.0 sürümüne güncelleyin."
+    ],
     "groups": [
       {
         "type": "added",
@@ -161,7 +187,9 @@
       },
       {
         "type": "changed",
-        "items": ["E-posta adresinizin alan adında yazım hatası varsa oturum açma formu düzeltilmiş adresi gösterir."]
+        "items": [
+          "E-posta adresinizin alan adında yazım hatası varsa oturum açma formu düzeltilmiş adresi gösterir."
+        ]
       },
       {
         "type": "fixed",
@@ -175,7 +203,9 @@
   {
     "version": "0.87.0",
     "date": "2026-12-08",
-    "notices": ["Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.87.0 sürümüne güncelleyin."],
+    "notices": [
+      "Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.87.0 sürümüne güncelleyin."
+    ],
     "groups": [
       {
         "type": "added",
@@ -204,7 +234,9 @@
   {
     "version": "0.86.1",
     "date": "2026-12-08",
-    "notices": ["WhatsApp ajanlarını orada bağlamak için katıldığınız sunucuyu 0.86.1 sürümüne güncelleyin."],
+    "notices": [
+      "WhatsApp ajanlarını orada bağlamak için katıldığınız sunucuyu 0.86.1 sürümüne güncelleyin."
+    ],
     "groups": [
       {
         "type": "added",
@@ -220,14 +252,18 @@
       },
       {
         "type": "fixed",
-        "items": ["Kuyruktaki bir mesaj bozulduğunda bir ajan, ekip arkadaşlarının durumunu yeniden kontrol edebilir."]
+        "items": [
+          "Kuyruktaki bir mesaj bozulduğunda bir ajan, ekip arkadaşlarının durumunu yeniden kontrol edebilir."
+        ]
       }
     ]
   },
   {
     "version": "0.86.0",
     "date": "2026-12-07",
-    "notices": ["Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.86.0 sürümüne güncelleyin."],
+    "notices": [
+      "Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.86.0 sürümüne güncelleyin."
+    ],
     "groups": [
       {
         "type": "added",

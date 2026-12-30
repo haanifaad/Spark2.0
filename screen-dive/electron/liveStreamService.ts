@@ -8,6 +8,7 @@ import {
   WindowInfo,
 } from '../src/types/screendive';
 import { EngineClient } from './engineClient';
+import { DEFAULT_GEMINI_MODEL } from './modelConfig';
 import { SecurityManager } from './securityManager';
 
 export interface LiveStreamHost {
@@ -206,7 +207,7 @@ export class LiveStreamService {
     } catch {
       // fall back to default live model id
     }
-    return 'gemini-3.5-flash-lite';
+    return DEFAULT_GEMINI_MODEL;
   }
 
   private async connectGeminiLive(cfg: AiProviderConfig, host: LiveStreamHost): Promise<LiveSessionStatus> {

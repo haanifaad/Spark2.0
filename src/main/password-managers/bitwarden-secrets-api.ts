@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 
 export interface BitwardenSecretsConfig {
   serverUrl: string;
@@ -47,7 +47,7 @@ export function encryptEncString(plaintext: string, compositeKey64: Buffer, iv?:
   if (compositeKey64.length !== 64) throw new Error("Composite key must be 64 bytes.");
   const encKey = compositeKey64.subarray(0, 32);
   const macKey = compositeKey64.subarray(32, 64);
-  const nonce = iv ?? Buffer.alloc(16, 1);
+  const nonce = iv ?? randomBytes(16);
   const cipher = createCipheriv("aes-256-cbc", encKey, nonce);
   const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const mac = createHmac("sha256", macKey).update(Buffer.concat([nonce, ciphertext])).digest();
@@ -86,8 +86,8 @@ export async function authenticateBitwardenSecrets(
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ bearerToken: string; apiUrl: string; orgKey: Buffer }> {
   const tokenParts = config.accessToken.split(".");
-  if (tokenParts.length < 3) {
-    throw new Error("Invalid Bitwarden Secrets Manager access token format.");
+  if (tokenParts.length < 4 || tokenParts.some((part) => !part.trim())) {
+    throw new Error("Invalid Bitwarden Secrets Manager access token format (expected 4 non-empty segments).");
   }
   const clientId = `${tokenParts[0]}.${tokenParts[1]}`;
   const clientSecret = tokenParts[2] ?? "";
@@ -127,6 +127,74 @@ export async function authenticateBitwardenSecrets(
       bearerToken: json.access_token,
       apiUrl,
       orgKey: Buffer.from(payload.encryptionKey, "base64"),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function listBitwardenSecrets(
+  auth: { bearerToken: string; apiUrl: string; orgKey: Buffer },
+  organizationId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<BitwardenSecretSummary[]> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const res = await fetchImpl(`${auth.apiUrl}/organizations/${encodeURIComponent(organizationId)}/secrets`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${auth.bearerToken}` },
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`Bitwarden secrets list failed (${res.status}).`);
+    const json = (await res.json()) as { data?: Array<{ id?: string; key?: string; note?: string }> };
+    const out: BitwardenSecretSummary[] = [];
+    for (const item of json.data ?? []) {
+      if (!item.id || !item.key) continue;
+      out.push({
+        id: item.id,
+        key: decryptEncString(item.key, auth.orgKey),
+        ...(item.note ? { note: decryptEncString(item.note, auth.orgKey) } : {}),
+      });
+    }
+    return out;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function getBitwardenSecretValue(
+  auth: { bearerToken: string; apiUrl: string; orgKey: Buffer },
+  secretId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ id: string; key: string; value: string; note?: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const res = await fetchImpl(`${auth.apiUrl}/secrets/get-by-ids`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${auth.bearerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ids: [secretId] }),
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`Bitwarden secret fetch failed (${res.status}).`);
+    const json = (await res.json()) as {
+      data?: Array<{ id?: string; key?: string; value?: string; note?: string }>;
+    };
+    const item = json.data?.[0];
+    if (!item?.id || !item.key || !item.value) {
+      throw new Error("Bitwarden secret not found or incomplete.");
+    }
+    return {
+      id: item.id,
+      key: decryptEncString(item.key, auth.orgKey),
+      value: decryptEncString(item.value, auth.orgKey),
+      ...(item.note ? { note: decryptEncString(item.note, auth.orgKey) } : {}),
     };
   } finally {
     clearTimeout(timer);

@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Eye,
   GripVertical,
+  Image,
   Layers,
   Mic,
   MicOff,
@@ -19,6 +20,7 @@ import {
   Trash2,
   X,
 } from "@spark/ui";
+import { MarkdownMessageText } from "@spark/ui/features/conversation/MarkdownMessageText";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import {
   getFloatingSurfaceZIndex,
@@ -104,9 +106,34 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
   const [input, setInput] = createSignal("");
   const [layout, setLayout] = createSignal<PanelLayout>(loadPanelLayout());
   const [showJumpLatest, setShowJumpLatest] = createSignal(false);
+  const [includeScreenshot, setIncludeScreenshot] = createSignal(true);
+  const [confirmClear, setConfirmClear] = createSignal(false);
+  const [pendingMode, setPendingMode] = createSignal<ScreenDiveMode | null>(null);
   let feedRef: HTMLDivElement | undefined;
+  let textareaRef: HTMLTextAreaElement | undefined;
   let launcherRef: HTMLButtonElement | undefined;
   let wasNearBottom = true;
+
+  const resizeTextarea = () => {
+    if (!textareaRef) return;
+    textareaRef.style.height = "auto";
+    textareaRef.style.height = `${Math.min(112, Math.max(24, textareaRef.scrollHeight))}px`;
+  };
+
+  const requestModeChange = (next: ScreenDiveMode) => {
+    const current = screenDiveState()?.mode ?? "observe";
+    if (next === current) {
+      setPendingMode(null);
+      return;
+    }
+    // Require brief confirmation when escalating from Observe to Control or Automate.
+    if (current === "observe" && (next === "control" || next === "automate")) {
+      setPendingMode(next);
+      return;
+    }
+    setPendingMode(null);
+    void setScreenDiveMode(next);
+  };
 
   const updateLayout = (patch: Partial<PanelLayout>) => {
     setLayout((prev) => {
@@ -332,16 +359,22 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
     return null;
   };
 
-  const handleSubmit = async (event: SubmitEvent) => {
-    event.preventDefault();
+  const submitPrompt = async () => {
     const prompt = input().trim();
     if (!prompt || screenDiveBusy()) return;
     wasNearBottom = true;
     setInput("");
-    const ok = await sendScreenDivePrompt(prompt);
+    queueMicrotask(resizeTextarea);
+    const ok = await sendScreenDivePrompt(prompt, includeScreenshot());
     if (!ok && !input().trim()) {
       setInput(prompt);
+      queueMicrotask(resizeTextarea);
     }
+  };
+
+  const handleSubmit = (event: SubmitEvent) => {
+    event.preventDefault();
+    void submitPrompt();
   };
 
   return (
@@ -488,7 +521,7 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                       class={`screen-dive-mode-btn is-${option.id}${screenDiveState()?.mode === option.id ? " is-active" : ""}`}
                       title={option.hint}
                       aria-pressed={screenDiveState()?.mode === option.id ? "true" : "false"}
-                      onClick={() => void setScreenDiveMode(option.id)}
+                      onClick={() => requestModeChange(option.id)}
                     >
                       {option.label}
                     </button>
@@ -543,6 +576,66 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                 </Show>
               </div>
             </div>
+
+            <Show when={pendingMode()}>
+              {(nextMode) => (
+                <div class="screen-dive-banner screen-dive-guard-banner is-warn" role="alertdialog" aria-label="Confirm mode escalation">
+                  <span>
+                    <strong>Arm {nextMode() === "control" ? "Control" : "Automate"} mode?</strong>{" "}
+                    {nextMode() === "control"
+                      ? "Screen Dive will be allowed to click, type, and manage desktop windows."
+                      : "Screen Dive will be allowed to execute multi-step desktop workflows."}
+                  </span>
+                  <div class="screen-dive-guard-actions">
+                    <button
+                      type="button"
+                      class="screen-dive-inline-cta"
+                      onClick={() => setPendingMode(null)}
+                    >
+                      <span>Cancel</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="screen-dive-inline-cta is-confirm"
+                      onClick={() => {
+                        const target = nextMode();
+                        setPendingMode(null);
+                        void setScreenDiveMode(target);
+                      }}
+                    >
+                      <span>Arm {nextMode() === "control" ? "Control" : "Automate"}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </Show>
+
+            <Show when={confirmClear()}>
+              <div class="screen-dive-banner screen-dive-guard-banner is-error" role="alertdialog" aria-label="Confirm clear history">
+                <span>
+                  <strong>Clear history?</strong> This removes the current Screen Dive conversation.
+                </span>
+                <div class="screen-dive-guard-actions">
+                  <button
+                    type="button"
+                    class="screen-dive-inline-cta"
+                    onClick={() => setConfirmClear(false)}
+                  >
+                    <span>Cancel</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="screen-dive-inline-cta is-confirm"
+                    onClick={() => {
+                      setConfirmClear(false);
+                      void clearScreenDiveHistory();
+                    }}
+                  >
+                    <span>Clear</span>
+                  </button>
+                </div>
+              </div>
+            </Show>
 
             <Show when={screenDiveState()?.emergencyStopped}>
               <div class="screen-dive-banner is-error screen-dive-stop-banner" role="alert">
@@ -645,12 +738,32 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                     {(entry) => (
                       <div class={`screen-dive-message is-${entry.role}`}>
                         <div class="screen-dive-bubble">
-                          <div>{entry.text}</div>
-                          <Show when={entry.provider || entry.model}>
-                            <div class="screen-dive-meta">
-                              {[entry.provider, entry.model].filter(Boolean).join(" · ")}
+                          <Show
+                            when={entry.role !== "user"}
+                            fallback={<div>{entry.text}</div>}
+                          >
+                            <div class="screen-dive-markdown">
+                              <MarkdownMessageText
+                                body={entry.text}
+                                agents={[]}
+                                onSelectAgent={() => {}}
+                                onOpenLink={(url) => {
+                                  if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener,noreferrer");
+                                }}
+                              />
                             </div>
                           </Show>
+                          <div class="screen-dive-meta-row">
+                            <span class={`screen-dive-meta-badge is-mode-${entry.mode}`}>{entry.mode}</span>
+                            <Show when={entry.role === "assistant" && screenDiveState()?.ocrAvailable}>
+                              <span class="screen-dive-meta-badge is-ocr">OCR</span>
+                            </Show>
+                            <Show when={entry.provider || entry.model}>
+                              <span class="screen-dive-meta">
+                                {[entry.provider, entry.model].filter(Boolean).join(" · ")}
+                              </span>
+                            </Show>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -665,73 +778,102 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
               </Show>
             </div>
 
-            <form class="screen-dive-composer" onSubmit={(e) => void handleSubmit(e)}>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                type="button"
-                class={`screen-dive-mic${screenDiveState()?.voiceActive ? " is-listening" : ""}`}
-                title={screenDiveState()?.voiceActive ? "Mute continuous voice" : "Start continuous hands-free voice"}
-                aria-label={screenDiveState()?.voiceActive ? "Mute voice input" : "Start voice input"}
-                aria-pressed={screenDiveState()?.voiceActive ? "true" : "false"}
-                onClick={() => void setScreenDiveVoice(!screenDiveState()?.voiceActive)}
-              >
-                <Show when={screenDiveState()?.voiceActive} fallback={<Mic aria-hidden="true" />}>
-                  <MicOff aria-hidden="true" />
+            <div class="screen-dive-composer-wrap">
+              <div class="screen-dive-composer-status">
+                <button
+                  type="button"
+                  class={`screen-dive-attach-chip${includeScreenshot() ? " is-active" : ""}`}
+                  aria-pressed={includeScreenshot() ? "true" : "false"}
+                  title="Toggle attaching a live screenshot with your prompt"
+                  onClick={() => setIncludeScreenshot((prev) => !prev)}
+                >
+                  <Image aria-hidden="true" />
+                  <span>{includeScreenshot() ? "Screenshot attached" : "Text only"}</span>
+                </button>
+                <Show when={!screenDiveState()?.emergencyStopped && activeMode() !== "observe"}>
+                  <span class={`screen-dive-armed-chip is-mode-${activeMode()}`}>
+                    {activeMode() === "control" ? "Control armed" : "Automate armed"}
+                  </span>
                 </Show>
-              </Button>
-              <input
-                type="text"
-                class="screen-dive-input"
-                placeholder={
-                  screenDiveState()?.voiceActive
-                    ? screenDiveState()?.voiceStatus || "Listening continuously…"
-                    : "Tell Screen Dive what to do on your screen…"
-                }
-                value={input()}
-                onInput={(e) => setInput(e.currentTarget.value)}
-              />
-              <Show when={screenDiveMessages().length > 0}>
+              </div>
+              <form class="screen-dive-composer" onSubmit={(e) => handleSubmit(e)}>
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   type="button"
-                  class="screen-dive-icon-btn"
-                  title="Clear history"
-                  aria-label="Clear Screen Dive history"
-                  onClick={() => void clearScreenDiveHistory()}
+                  class={`screen-dive-mic${screenDiveState()?.voiceActive ? " is-listening" : ""}`}
+                  title={screenDiveState()?.voiceActive ? "Mute continuous voice" : "Start continuous hands-free voice"}
+                  aria-label={screenDiveState()?.voiceActive ? "Mute voice input" : "Start voice input"}
+                  aria-pressed={screenDiveState()?.voiceActive ? "true" : "false"}
+                  onClick={() => void setScreenDiveVoice(!screenDiveState()?.voiceActive)}
                 >
-                  <Trash2 aria-hidden="true" />
+                  <Show when={screenDiveState()?.voiceActive} fallback={<Mic aria-hidden="true" />}>
+                    <MicOff aria-hidden="true" />
+                  </Show>
                 </Button>
-              </Show>
-              <Show
-                when={screenDiveState()?.assistantRunning}
-                fallback={
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  class="screen-dive-input screen-dive-textarea"
+                  placeholder={
+                    screenDiveState()?.voiceActive
+                      ? screenDiveState()?.voiceStatus || "Listening continuously…"
+                      : "Tell Screen Dive what to do… (Enter to send, Shift+Enter newline)"
+                  }
+                  value={input()}
+                  onInput={(e) => {
+                    setInput(e.currentTarget.value);
+                    resizeTextarea();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void submitPrompt();
+                    }
+                  }}
+                />
+                <Show when={screenDiveMessages().length > 0}>
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    type="submit"
-                    class="screen-dive-send"
-                    aria-label="Send instruction"
-                    disabled={!input().trim() || screenDiveBusy()}
+                    type="button"
+                    class="screen-dive-icon-btn"
+                    title="Clear history"
+                    aria-label="Clear Screen Dive history"
+                    onClick={() => setConfirmClear(true)}
                   >
-                    <Send aria-hidden="true" />
+                    <Trash2 aria-hidden="true" />
                   </Button>
-                }
-              >
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  type="button"
-                  class="screen-dive-send is-stop"
-                  title="Stop current task"
-                  aria-label="Stop current task"
-                  onClick={() => void stopScreenDiveAssistant()}
+                </Show>
+                <Show
+                  when={screenDiveState()?.assistantRunning}
+                  fallback={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      type="submit"
+                      class="screen-dive-send"
+                      aria-label="Send instruction"
+                      disabled={!input().trim() || screenDiveBusy()}
+                    >
+                      <Send aria-hidden="true" />
+                    </Button>
+                  }
                 >
-                  <Square aria-hidden="true" />
-                </Button>
-              </Show>
-            </form>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    type="button"
+                    class="screen-dive-send is-stop"
+                    title="Stop current task"
+                    aria-label="Stop current task"
+                    onClick={() => void stopScreenDiveAssistant()}
+                  >
+                    <Square aria-hidden="true" />
+                  </Button>
+                </Show>
+              </form>
+            </div>
 
             <div
               class={`screen-dive-resize-handle is-dock-${layout().dock}`}

@@ -73,9 +73,9 @@ export function EmailScreen(props: {
   );
   const pendingCompose = () => (model.data.overview === null ? null : emailComposeRequest(props.serverId));
   return (
-    <div class="email-window-page" style={{ display: "flex", "flex-direction": "column" }}>
+    <div class="email-window-page" style={{ display: "flex", "flex-direction": "column", height: "100%", "min-height": 0, "min-width": 0, overflow: "hidden" }}>
       <EmailTriageToolbar serverId={props.serverId} />
-      <div style={{ flex: 1, "min-height": 0 }}>
+      <div style={{ flex: 1, "min-height": 0, "min-width": 0 }}>
         <EmailView
           model={model}
           voice={voice}

@@ -71,23 +71,31 @@ SPARK coordinates local AI provider CLIs (such as Codex App Server, Claude Code,
 - **Prompt-Driven Agents & Multi-Provider Runtime:** Each agent maintains an isolated session, persistent workspace, model/reasoning settings, context compaction, and FIFO message queues with pause/resume/cancel/crash recovery.
 - **Proactive Assistance & Follow-Ups:** Built-in proactivity checks deadlines and offers private follow-ups or draft replies (`Settings > Proactivity`), prioritizing urgent items across chats and shared channels.
 - **Shared Channel Chats & Agent-to-Agent Messaging:** Task ownership, explicit delegation, reactions, managed transfers, and Stop/Resume/Reassign/Archive/Restore controls.
-- **Persistent Embedded Browser & Google Meet Integration:** Sandboxed Electron `WebContentsView` per agent or named profile; agents can also join Google Meet sessions (`/meet <url>`) as guests when participants are informed per [PRIVACY.md](PRIVACY.md#google-meet).
+- **Persistent Embedded Browser & Multi-Platform Meeting Notes:** Sandboxed Electron `WebContentsView` per agent or named profile; agents can join Google Meet sessions (`/meet <url>`) and parse Microsoft Teams, Jitsi, and `@notes` meeting commands per [PRIVACY.md](PRIVACY.md#google-meet).
+- **Screen Dive Visual Companion (`screen-dive/` -> `vendor/screen-dive/`):** User-only visual desktop interaction companion featuring automatic PII/secret privacy redaction (OCR + BGRA bitmap masking), a sandboxed declarative plugin action runner, Interactive Coach/Tutor mode, multi-signal UI anchors (`uia_find` -> `ocr_screen` -> fallback coordinates), and cross-platform Observe capture.
 - **Ask About the Screen:** Global screenshot/region annotation overlay (`Option+Space` on macOS, `Alt+Q` on Windows/Linux; `Shift+` variants in dev) for fast capture or voice dictation to an agent.
-- **Computer Use (`cua-driver`):** Optional desktop automation across macOS, Windows, and Linux through the bundled native driver.
+- **Computer Use (`cua-driver`):** Optional desktop automation across macOS, Windows, and Linux through the bundled native driver, paired with accessibility-anchored Saved Steps recipes with strict safety refusals.
 - **MCP Support & Remote Access:** Optional stdio/HTTPS [MCP server](docs/openbot-mcp.md) and [remote MCP OAuth access](docs/openbot-mcp-remote.md) for external clients and peer SPARK hosts.
-- **Routines, Typed Workflows & Webhooks:** Scheduled tasks, Slack/Discord/GitHub/Telegram/email workflow triggers, and webhook ingress ([docs/automation.md](docs/automation.md), [docs/webhooks.md](docs/webhooks.md)).
+- **Routines, Typed Workflows & Event Automations:** Scheduled tasks, Slack/Discord/GitHub/Telegram/email triggers, webhook ingress ([docs/automation.md](docs/automation.md), [docs/webhooks.md](docs/webhooks.md)), and SQLite-persisted isolated child-process Event Automations with 7-day deduplication and checkpoint resume/timeout support.
 - **Ecosystem Clients & Channels:** SolidJS web workspace (`apps/web`), Expo mobile + Watch companion (`apps/mobile`), Obsidian sidebar plugin (`apps/obsidian-plugin`), Chrome browser extension (`apps/browser-extension`), plus Slack, Discord, Telegram, Email, and WhatsApp (`@spark/whatsapp`) integrations.
-- **SPARK 2.0 Feature Engines (Verified in Unit & Protocol Tests — see `plans/` `020`–`026`):**
+- **SPARK 2.0 Core Feature Suite (End-to-End Desktop, Team API `V10`, Preload & UI):**
   - *Global Command Palette (`020`):* Fuzzy matcher (`packages/ui/src/components/fuzzy-match.ts`), recent commands, prefix mode chips, and xterm shortcut integration inside `GlobalSearch.tsx`.
-  - *Agent Memory Inspector (`021`):* Recall provenance tracking (`0088-agent-memory-recall-provenance.ts`), manual `site` editing, `lastUsedAt`, 8 KB budget meter UI, and JSON/Markdown export/import.
-  - *Workflow Dry-Run & Debugger (`022`):* Ephemeral side-effect-free simulation (`src/backend/workflows/workflow-dry-run.ts`), loop-aware validation, and skipped/stopped canvas states.
-  - *Workspace Diff & Rollback (`023`):* Per-turn Git-aware (`GIT_INDEX_FILE`) & bounded Shadow snapshots (`0089`/`0090` schema `workspace-diff-v1`), raw-byte SHA-256 conflict detection, path/symlink containment, and turn/file revert (`src/backend/workspace-snapshots/`).
-  - *Voice Session & Streaming Chunker (`024`):* Incremental Markdown/code-fence-aware `StreamingSentenceChunker` and interruptible barge-in `VoiceSessionController` built for `sherpa-onnx` (`parakeet-tdt-0.6b-v3`, `supertonic-3`, `silero_vad_v5`) and cloud adapters.
-  - *Smart Inbox Triage (`025`):* Per-member non-destructive aggregator (`src/backend/smart-inbox/`) and Team API `smart-inbox-v1` capability across follow-ups, assistance offers, routine deliveries, and workflow runs.
-  - *Encrypted Backups & Restore (`026`):* Streaming `.sparkbackup` chunked AES-256-GCM + `scrypt` archives over ZIP64 + `VACUUM INTO`, schema migration dry-run & atomic DB swap, Local FS / S3 SigV4 / WebDAV adapters, and scheduled retention pruning (`src/backend/backup/`, `src/main/backup-scheduler.ts`).
+  - *Agent Memory Inspector & Scoped Thread Memory (`021`):* Recall provenance tracking (`0088`), budget meter UI, JSON/Markdown export/import (`TurnExtrasFooter.tsx`, `AgentMemoriesView.tsx`), plus isolated per-thread Markdown notes (`100` lines / `12 KB`), `0600` atomic writes with secret scrubbing, global archive rollover, and an undo journal.
+  - *Workflow Dry-Run & Debugger (`022`):* Ephemeral side-effect-free simulation and trigger test harness (`WorkflowRunsDrawer.tsx`, `WorkflowCanvas.tsx`).
+  - *Workspace Diff & Rollback (`023`):* Per-turn Git-aware (`GIT_INDEX_FILE`) & bounded Shadow snapshots (`0090`, `workspace-diff-v1`), raw-byte SHA-256 conflict detection, and per-file / whole-turn revert (`TurnExtrasFooter.tsx`).
+  - *Voice Session, Streaming Chunker & Extra TTS (`024`):* Incremental `StreamingSentenceChunker` and interruptible barge-in `VoiceSessionController` alongside `sherpa-onnx`, ElevenLabs, Groq, xAI, Cartesia, Fish Audio, and local loopback Chatterbox TTS + light-model reply suggestions.
+  - *Smart Inbox Triage (`025`):* Unified Desktop & Web Smart Inbox (`SmartInboxPage.tsx`, `smart-inbox-v1`) with `J`/`K`/`E`/`H` triage shortcuts across follow-ups, proactive offers, routine deliveries, and blocked runs.
+  - *Encrypted Backups & Restore (`026`):* Streaming `.sparkbackup` chunked AES-256-GCM + `scrypt` archives over ZIP64 + `VACUUM INTO`, passphrase/S3 SigV4/WebDAV configuration, cold-start scheduler catch-up, schema dry-run, and atomic DB swap (`SettingsBackupSection.tsx`).
+- **SPARK 2.0 Intelligence, Diagnostics & Team Resilience (`0091`–`0093`):**
+  - *Workspace Guardrails & Action Audit (`0091`):* Per-agent guardrail profiles (`read-only`, `workspace-safe`, `full-power`) and redacted per-turn tool audit trails in `TurnExtrasFooter.tsx`.
+  - *Smart Model & Cost Router + 429 Failover:* Tiered prompt classification (`fast`, `coding`, `deep-reasoning`), mid-run rate-limit failover telemetry, plus a fast Decision Router (`Cloudflare Workers AI`, `TypeSafe Jev`, `OpenRouter Decisions`, Custom Endpoints) for channel auto-routing.
+  - *Local Knowledge Collections (`0092`):* SQLite FTS5 BM25 RAG collections with `openbot.search_knowledge` agent tool and `KnowledgeCollectionsPanel.tsx`.
+  - *CRM Deal Kanban, Email AI Triage, `.sparkrecipe` & Swarm Presets:* Pipeline Kanban view (`CrmKanban.tsx`), automated email classification & CRM extraction (`EmailTriageToolbar`), portable `.sparkrecipe` bundles, and `SwarmBoardBar` team presets.
+  - *Diagnostics (`Doctor` & `Sentinel`):* Non-destructive `PRAGMA quick_check` & config diagnostics (`doctor-runner.ts`), WAL-safe read-only `Sentinel` health scanner writing scrubbed `issues.jsonl` outside the data directory, and Settings UI controls (`SparkControlPanels.tsx`).
+  - *Resilience & Secret Integrations (`0093`):* SQLite-persisted Team Incidents coordinator (`retry_thread` caps and crash-storm muting wired into `AgentService`), Burst parallel fan-out & merge jobs, isolated child-process Script Skill Burgers (`ask.ai` / `ask.decide`), and a zero-SDK Bitwarden Secrets Manager (`bws://`) HKDF-SHA256 + random-IV Type-2 EncString client.
+- **Interactive Product Website (`Webpage/`):** Next.js 15 showcase featuring an interactive Capability Playground (`/capabilities`) and a client-side WebCrypto SHA-256 artifact verifier (`/download`).
 
-### Partially Wired / In-Progress Areas
-- Full end-to-end desktop/mobile Settings UI & IPC panels for newly added Plan `023`–`026` backend modules (backend engines and unit/contract suites exist; remaining host-wide wiring and dedicated UI screens are incremental).
+### Tracked Roadmap Items
 - Upstream open engineering items tracked in [plans/README.md](plans/README.md): centralized D1 host whitelist completion (`002`), full conversation branch client parity (`010`), migration/compatibility gates (`011`), pool server archiving (`012`), and full proactive assistance rollout (`019`).
 
 ---
@@ -110,7 +118,7 @@ Remote / Account Plane
 ```
 
 - `src/main`: Electron lifecycle, window security, local protocol, tray/shortcuts, voice worker supervision, backup scheduler, and IPC registration.
-- `src/backend`: Provider adapters, persistence, SQLite migrations (`0008`–`0090`), message scheduling, transfers, browser host, smart inbox, workspace snapshots, and encrypted backups.
+- `src/backend`: Provider adapters, persistence, SQLite migrations (`0008`–`0093`), message scheduling, transfers, browser host, smart inbox, workspace snapshots, encrypted backups, guardrails, FTS5 knowledge collections, diagnostics (`doctor`/`sentinel`), isolated event automations, team incidents, burst fan-out, and decision routing.
 - `src/preload`: Context-isolated preload exposing only the typed `window.openbot` bridge (`IPC_ENDPOINTS`), verified by `bun run verify:preload`.
 - `src/renderer`: Desktop SolidJS interface.
 - `apps/auth-api`, `apps/landing`, `apps/web`, `apps/mobile`, `apps/mobile-updates`, `apps/obsidian-plugin`, `apps/browser-extension`, `apps/site-router`, `apps/status`, `apps/discord-app`, `apps/slack-app`, `apps/telegram-app`: Ecosystem apps and integrations.
@@ -144,7 +152,7 @@ Pinned versions from [package.json](package.json):
 - **Desktop Shell:** Electron + `electron-vite` + `electron-builder`
 - **Frontend UI:** SolidJS (`2.0.3`), `@kobalte/core` (`2.0.0-alpha.0`), Tailwind CSS (`4.3.5`), Storybook
 - **Language, Validation & Tooling:** TypeScript (`7.0.2`), Effect (`4.2.1`), Zod (`4.6.7`), Biome, Vitest (`4.1.12`), Knip
-- **Persistence:** SQLite (`node:sqlite` + contiguous versioned migrations through v90)
+- **Persistence:** SQLite (`node:sqlite` + contiguous versioned migrations through v93)
 - **Cloud & Realtime:** Cloudflare Workers / D1 / R2 (`wrangler` `4.152.0`), TanStack Start, WebRTC + coturn
 - **Mobile & Local Voice:** Expo SDK 58 (`apps/mobile`), `sherpa-onnx` native speech/transcription worker host (`silero_vad_v5.onnx`, `parakeet-tdt-0.6b-v3`, `supertonic-3`)
 
@@ -152,25 +160,25 @@ Pinned versions from [package.json](package.json):
 
 ## Installation
 
-SPARK 2.0 (`v2.0.0`) verified builds are published on [GitHub Releases](https://github.com/haanifaad/Spark2.0/releases/tag/v2.0.0). See the [Release Matrix](docs/SPARK-RELEASE-MATRIX.md) for SHA-256 checksums and signing status, and the [Distribution Guide](docs/SPARK-DISTRIBUTION-GUIDE.md) for detailed instructions.
+SPARK 2.0 (`v2.1.0`) verified builds are published on [GitHub Releases](https://github.com/haanifaad/Spark2.0/releases/tag/v2.1.0). See the [Release Matrix](docs/SPARK-RELEASE-MATRIX.md) for SHA-256 checksums and signing status, and the [Distribution Guide](docs/SPARK-DISTRIBUTION-GUIDE.md) for detailed instructions.
 
 ### Windows (x64)
-1. Download [`SPARK-Setup-x64.exe`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Setup-x64.exe) (NSIS installer) or [`SPARK-Portable-x64.exe`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Portable-x64.exe) (portable).
-2. Verify checksums against [`SHA256SUMS.txt`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SHA256SUMS.txt), then run the installer or portable executable.
+1. Download [`SPARK-Setup-x64.exe`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Setup-x64.exe) (NSIS installer) or [`SPARK-Portable-x64.exe`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Portable-x64.exe) (portable).
+2. Verify checksums against [`SHA256SUMS.txt`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SHA256SUMS.txt), then run the installer or portable executable.
 
 ### macOS 13+ (Apple Silicon & Intel — unsigned)
-1. Download [`SPARK-macOS-arm64.dmg`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-macOS-arm64.dmg) (Apple silicon) or [`SPARK-macOS-x64.dmg`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-macOS-x64.dmg) (Intel). Also available as `.zip` archives.
+1. Download [`SPARK-macOS-arm64.dmg`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-macOS-arm64.dmg) (Apple silicon) or [`SPARK-macOS-x64.dmg`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-macOS-x64.dmg) (Intel). Also available as `.zip` archives.
 2. Drag `SPARK.app` to Applications. Because these initial builds are unsigned, run `xattr -dr com.apple.quarantine /Applications/SPARK.app` if Gatekeeper blocks the first launch.
 
 ### Linux (x64 & ARM64 AppImage)
-1. Download [`SPARK-Linux-x64.AppImage`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Linux-x64.AppImage) or [`SPARK-Linux-arm64.AppImage`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Linux-arm64.AppImage).
+1. Download [`SPARK-Linux-x64.AppImage`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Linux-x64.AppImage) or [`SPARK-Linux-arm64.AppImage`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Linux-arm64.AppImage).
 2. Make it executable (`chmod +x SPARK-Linux-*.AppImage`) and run it (`fusermount3` / `fuse3`; no `libfuse2` required).
 
 ### Mobile, Extensions, Web & Self-Hosted Docker
-- **Android / Wear OS (testing, unsigned):** [`SPARK-Android-testing.apk`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Android-testing.apk), [`SPARK-Android-testing.aab`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Android-testing.aab), [`SPARK-WearOS-testing.apk`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-WearOS-testing.apk), [`SPARK-WearOS-testing.aab`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-WearOS-testing.aab)
-- **Extensions:** [`SPARK-Chrome-Extension.zip`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Chrome-Extension.zip), [`SPARK-Obsidian-Plugin.zip`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Obsidian-Plugin.zip)
-- **Web Deployment Bundles:** [`SPARK-Web-Bundle.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Web-Bundle.tar.gz), [`SPARK-Landing-Bundle.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Landing-Bundle.tar.gz), [`SPARK-Status-Bundle.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Status-Bundle.tar.gz)
-- **Self-Hosted Docker (`linux/amd64`):** [`SPARK-Docker-linux-x64.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-Docker-linux-x64.tar.gz) + [`SPARK-docker-compose.yaml`](https://github.com/haanifaad/Spark2.0/releases/download/v2.0.0/SPARK-docker-compose.yaml)
+- **Android / Wear OS (testing, unsigned):** [`SPARK-Android-testing.apk`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Android-testing.apk), [`SPARK-Android-testing.aab`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Android-testing.aab), [`SPARK-WearOS-testing.apk`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-WearOS-testing.apk), [`SPARK-WearOS-testing.aab`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-WearOS-testing.aab)
+- **Extensions:** [`SPARK-Chrome-Extension.zip`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Chrome-Extension.zip), [`SPARK-Obsidian-Plugin.zip`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Obsidian-Plugin.zip)
+- **Web Deployment Bundles:** [`SPARK-Web-Bundle.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Web-Bundle.tar.gz), [`SPARK-Landing-Bundle.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Landing-Bundle.tar.gz), [`SPARK-Status-Bundle.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Status-Bundle.tar.gz)
+- **Self-Hosted Docker (`linux/amd64`):** [`SPARK-Docker-linux-x64.tar.gz`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-Docker-linux-x64.tar.gz) + [`SPARK-docker-compose.yaml`](https://github.com/haanifaad/Spark2.0/releases/download/v2.1.0/SPARK-docker-compose.yaml)
 
 On Ubuntu 23.10+ and Debian 13, install the shipped AppArmor profile rather than passing `--no-sandbox`:
 
@@ -307,10 +315,10 @@ See [docs/development-environment.md](docs/development-environment.md) and [docs
 
 ## Current Development Status
 
-- **Package Version:** `0.92.0` (`package.json`), actively evolving into **SPARK 2.0** under Zohin-X.
-- **Upstream Baseline & Migrations:** Schema migrations `0008`–`0090` implemented; compatibility and upgrade safety invariants enforced via `AGENTS.md` and Team API v10 protocol checks (`bun run test:team-protocol-v10`).
-- **Completed SPARK 2.0 Core Waves (`plans/020`–`026`):** Core backend/renderer modules and unit tests for Command Palette fuzzy matching, Memory Inspector recall provenance, Workflow Dry-Run, Git/Shadow Workspace Snapshots & Rollback, Voice Session FSM & Sentence Chunker, Smart Inbox Triage, and `.sparkbackup` Streaming Encryption & Atomic Restore pass unit/migration/contract checks (`89` test cases passing across Waves 1–4 suites).
-- **Known Gaps:** Desktop Encrypted Backup schedule/manual backup IPC and Settings UI (`plans/026`) are now wired, while Plans `021`–`025` dedicated IPC/UI panels (plus backup restore and S3/WebDAV config UI) remain incremental. Secondary upstream preview/email/macOS `.icns` assets still await dedicated SPARK 2.0 updates, and production desktop/mobile signing secrets must be supplied in GitHub Actions to produce signed releases.
+- **Package Version:** `2.0.1` (`package.json`), actively evolving as **SPARK 2.0** under Zohin-X.
+- **Upstream Baseline & Migrations:** Schema migrations `0008`–`0093` implemented; compatibility and upgrade safety invariants enforced via `AGENTS.md`, `verify:preload` (`1226` bridged methods), and Team API `V10` protocol checks.
+- **Completed SPARK 2.0 Feature Suite (`plans/020`–`026` & `0091`–`0093`):** End-to-end Desktop, Team API `V10`, Preload, and UI support for Encrypted Backups & Restore, Workflow Dry-Run, Memory Provenance & Export/Import, Smart Inbox, Workspace Diff & Rollback, Voice Session & Streaming Chunker, Guardrails & Audits, Model/Decision Routers, Local FTS5 RAG, `.sparkrecipe` Bundles, Swarm Presets, CRM Kanban, Email Triage, Doctor & Sentinel Diagnostics, Isolated Event Automations, Team Incidents, Burst Fan-Out, Saved Steps, Script Skill Burgers, Scoped Thread Memory, and Zero-SDK Bitwarden Secrets (`bws://`), alongside Screen Dive privacy redaction/coach/anchors and the `Webpage/` Capability Playground & SHA-256 Verifier.
+- **Known Gaps:** Secondary upstream preview/email/macOS `.icns` assets still await dedicated SPARK 2.0 updates, and production desktop/mobile signing secrets must be supplied in GitHub Actions to produce signed releases.
 
 ---
 

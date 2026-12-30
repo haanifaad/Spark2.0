@@ -1,5 +1,6 @@
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import vm from "node:vm";
+import { createInterface } from "node:readline";
 
 export interface BurgerAskRequest {
   kind: "ai" | "decide";
@@ -23,11 +24,48 @@ interface BurgerRunState {
   pendingKey: string | null;
 }
 
-class PauseForJudgmentError extends Error {
-  constructor(readonly ask: BurgerAskRequest) {
-    super(`PAUSE:${ask.stepKey}`);
-  }
+const UNSAFE_BURGER_PATTERN = /\b(?:process|globalThis|require|__proto__|constructor)\b|\bimport\s*\(/;
+const BURGER_WALL_TIMEOUT_MS = 10_000;
+
+const BURGER_CHILD_RUNNER = `
+import { createInterface } from "node:readline";
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const lines = [];
+let resolveLine = null;
+rl.on("line", (line) => {
+  if (resolveLine) { const r = resolveLine; resolveLine = null; r(line); }
+  else lines.push(line);
+});
+function nextLine() {
+  if (lines.length > 0) return Promise.resolve(lines.shift());
+  return new Promise((resolve) => { resolveLine = resolve; });
 }
+const init = JSON.parse(await nextLine());
+async function rpc(msg) {
+  process.stdout.write(JSON.stringify(msg) + "\\n");
+  const resp = JSON.parse(await nextLine());
+  if (!resp.ok) throw new Error(resp.error || "Step failed");
+  return resp.value;
+}
+const step = {
+  app: (id, payload) => rpc({ op: "step", kind: "app", id, payload }),
+  shell: (id, payload) => rpc({ op: "step", kind: "shell", id, payload }),
+  browser: (id, payload) => rpc({ op: "step", kind: "browser", id, payload }),
+  file: (id, payload) => rpc({ op: "step", kind: "file", id, payload }),
+};
+const ask = {
+  ai: (id, req) => rpc({ op: "ask", kind: "ai", id, req }),
+  decide: (id, req) => rpc({ op: "ask", kind: "decide", id, req }),
+};
+try {
+  const fn = new Function("args", "step", "ask", "return (async function() {\\n" + init.code + "\\n})();");
+  const output = await fn(init.args, step, ask);
+  process.stdout.write(JSON.stringify({ op: "done", output }) + "\\n");
+} catch (err) {
+  process.stdout.write(JSON.stringify({ op: "error", message: err?.message || String(err) }) + "\\n");
+}
+process.exit(0);
+`;
 
 export function extractScriptFromSkillMarkdown(markdown: string): string | null {
   const match = /```(?:js|javascript)\s*\n([\s\S]*?)```/i.exec(markdown);
@@ -44,6 +82,13 @@ export class ScriptBurgerRunner {
       runStep: (kind: "app" | "shell" | "browser" | "file", id: string, payload: Record<string, unknown>) => Promise<unknown>;
     },
   ): Promise<BurgerRunResult> {
+    if (UNSAFE_BURGER_PATTERN.test(code)) {
+      return {
+        status: "failed",
+        runId: randomUUID(),
+        error: "Script Burger references disallowed runtime globals or prototype properties.",
+      };
+    }
     const runState: BurgerRunState = {
       runId: randomUUID(),
       code,
@@ -84,97 +129,103 @@ export class ScriptBurgerRunner {
       return `${prefix}:${id}#${idx}`;
     };
 
-    const memoStep = async (
-      kind: "app" | "shell" | "browser" | "file",
-      id: string,
-      payload: Record<string, unknown>,
-    ) => {
-      const key = nextKey(kind, id);
-      if (runState.memo.has(key)) return runState.memo.get(key);
-      const val = await executors.runStep(kind, id, payload);
-      runState.memo.set(key, val);
-      return val;
-    };
+    const child = spawn(process.execPath, ["--input-type=module", "-e", BURGER_CHILD_RUNNER], {
+      env: { ELECTRON_RUN_AS_NODE: "1" },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
 
-    const step = {
-      app: (id: string, payload: Record<string, unknown>) => memoStep("app", id, payload),
-      shell: (id: string, payload: Record<string, unknown>) => memoStep("shell", id, payload),
-      browser: (id: string, payload: Record<string, unknown>) => memoStep("browser", id, payload),
-      file: (id: string, payload: Record<string, unknown>) => memoStep("file", id, payload),
-    };
+    return new Promise<BurgerRunResult>((resolve) => {
+      let settled = false;
+      const finish = (res: BurgerRunResult) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (!child.killed) child.kill("SIGKILL");
+        resolve(res);
+      };
 
-    const ask = {
-      ai: async (id: string, req: { label?: string; prompt: string; input?: unknown }) => {
-        const key = nextKey("ask.ai", id);
-        if (runState.memo.has(key)) return runState.memo.get(key);
-        throw new PauseForJudgmentError({
-          kind: "ai",
-          stepKey: key,
-          label: req.label,
-          prompt: req.prompt,
-          input: req.input,
-        });
-      },
-      decide: async (id: string, req: { label?: string; prompt: string; cases: string[]; input?: unknown }) => {
-        const key = nextKey("ask.decide", id);
-        if (runState.memo.has(key)) {
-          const val = String(runState.memo.get(key));
-          if (!req.cases.includes(val)) {
-            throw new Error(`Decide response "${val}" must be one of: ${req.cases.join(", ")}`);
-          }
-          return val;
+      const timer = setTimeout(() => {
+        this.runs.delete(runState.runId);
+        finish({ status: "failed", runId: runState.runId, error: "Script Burger execution timed out." });
+      }, BURGER_WALL_TIMEOUT_MS);
+
+      const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
+      rl.on("line", async (line) => {
+        if (settled) return;
+        let msg: Record<string, unknown>;
+        try {
+          msg = JSON.parse(line) as Record<string, unknown>;
+        } catch {
+          return;
         }
-        throw new PauseForJudgmentError({
-          kind: "decide",
-          stepKey: key,
-          label: req.label,
-          prompt: req.prompt,
-          cases: req.cases,
-          input: req.input,
-        });
-      },
-    };
-
-    try {
-      const sandbox = vm.createContext({
-        args: structuredClone(runState.args),
-        step,
-        ask,
-        JSON,
-        Math,
-        Date,
-        Array,
-        Object,
-        Map,
-        Set,
-        RegExp,
-        Promise,
+        if (msg.op === "done") {
+          this.runs.delete(runState.runId);
+          finish({ status: "completed", runId: runState.runId, output: msg.output, completedSteps: runState.memo.size });
+          return;
+        }
+        if (msg.op === "error") {
+          this.runs.delete(runState.runId);
+          finish({ status: "failed", runId: runState.runId, error: String(msg.message ?? "Script Burger failed.") });
+          return;
+        }
+        if (msg.op === "step") {
+          const kind = msg.kind as "app" | "shell" | "browser" | "file";
+          const id = String(msg.id ?? "");
+          const key = nextKey(kind, id);
+          try {
+            const value = runState.memo.has(key)
+              ? runState.memo.get(key)
+              : await executors.runStep(kind, id, (msg.payload as Record<string, unknown>) ?? {});
+            runState.memo.set(key, value);
+            child.stdin.write(`${JSON.stringify({ ok: true, value })}\n`);
+          } catch (err) {
+            child.stdin.write(
+              `${JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "Step failed" })}\n`,
+            );
+          }
+          return;
+        }
+        if (msg.op === "ask") {
+          const kind = msg.kind === "decide" ? "decide" : "ai";
+          const id = String(msg.id ?? "");
+          const req = (msg.req as { label?: string; prompt: string; cases?: string[]; input?: unknown }) ?? { prompt: "" };
+          const key = nextKey(`ask.${kind}`, id);
+          if (runState.memo.has(key)) {
+            const val = runState.memo.get(key);
+            if (kind === "decide" && Array.isArray(req.cases) && !req.cases.includes(String(val))) {
+              child.stdin.write(
+                `${JSON.stringify({ ok: false, error: `Decide response must be one of: ${req.cases.join(", ")}` })}\n`,
+              );
+              return;
+            }
+            child.stdin.write(`${JSON.stringify({ ok: true, value: val })}\n`);
+            return;
+          }
+          runState.pendingKey = key;
+          finish({
+            status: "paused",
+            runId: runState.runId,
+            ask: {
+              kind,
+              stepKey: key,
+              label: req.label,
+              prompt: req.prompt,
+              ...(req.cases ? { cases: req.cases } : {}),
+              input: req.input,
+            },
+            completedSteps: runState.memo.size,
+          });
+        }
       });
-      const wrapped = `(async function() {\n${runState.code}\n})()`;
-      const output = await vm.runInContext(wrapped, sandbox, { timeout: 5_000 });
-      this.runs.delete(runState.runId);
-      return {
-        status: "completed",
-        runId: runState.runId,
-        output,
-        completedSteps: runState.memo.size,
-      };
-    } catch (err) {
-      if (err instanceof PauseForJudgmentError) {
-        runState.pendingKey = err.ask.stepKey;
-        return {
-          status: "paused",
-          runId: runState.runId,
-          ask: err.ask,
-          completedSteps: runState.memo.size,
-        };
-      }
-      this.runs.delete(runState.runId);
-      return {
-        status: "failed",
-        runId: runState.runId,
-        error: err instanceof Error ? err.message : "Script Burger failed.",
-      };
-    }
+
+      child.on("exit", (code) => {
+        if (!settled && code !== 0) {
+          this.runs.delete(runState.runId);
+          finish({ status: "failed", runId: runState.runId, error: `Script Burger process exited (${code}).` });
+        }
+      });
+
+      child.stdin.write(`${JSON.stringify({ code: runState.code, args: runState.args })}\n`);
+    });
   }
 }

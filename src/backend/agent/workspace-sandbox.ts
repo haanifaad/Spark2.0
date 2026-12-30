@@ -25,14 +25,26 @@ const unwritableFolders = new Set<string>();
 type FolderAgent = Pick<AgentSummary, "id" | "additionalFolders">;
 
 let channelFoldersOf: (agentId: string) => readonly string[] = () => [];
+let projectFoldersOf: (agentId: string) => readonly string[] = () => [];
 
 export function setChannelFolderSource(source: (agentId: string) => readonly string[]): void {
   channelFoldersOf = source;
 }
 
+export function setProjectFolderSource(source: (agentId: string) => readonly string[]): void {
+  projectFoldersOf = source;
+}
+
 export function effectiveAgentFolders(agent: FolderAgent): string[] {
   const own = agent.additionalFolders ?? [];
-  return [...own, ...channelFoldersOf(agent.id).filter((folder) => !own.includes(folder))];
+  const merged = [...own];
+  for (const folder of channelFoldersOf(agent.id)) {
+    if (!merged.includes(folder)) merged.push(folder);
+  }
+  for (const folder of projectFoldersOf(agent.id)) {
+    if (!merged.includes(folder)) merged.push(folder);
+  }
+  return merged;
 }
 
 export const checkAgentFolders = Effect.fn("checkAgentFolders")(function* (agent: FolderAgent) {

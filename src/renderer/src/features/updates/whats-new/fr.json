@@ -1,4 +1,26 @@
-﻿[
+[
+  {
+    "version": "2.1.0",
+    "date": "2026-12-30",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Découvrez Boss Bot pour vos projets. Planifiez des objectifs avec un découpage de tâches par règles, des alertes de supervision, des contrôles pause/reprise et des approbations de sécurité incontournables.",
+          "Projects Core et Intelligence sont désormais intégrés. Organisez les dossiers, suivez la santé du projet et consultez des leçons inter-projets facultatives avec masquage automatique des secrets.",
+          "La sécurité de Screen Dive est renforcée. La validation d’URL plus sûre, le chiffrement des secrets et des réglages de modèle plus clairs protègent vos sessions."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Les approbations ne s’exécutent plus deux fois. Un double-clic sur Approuver ne crée pas de bots en double, et les échecs affichent une erreur claire.",
+          "Boss Bot vérifie que les dossiers du projet existent avant d’assigner des tâches. Les dossiers manquants sont refusés même en lecture-écriture."
+        ]
+      }
+    ]
+  },
   {
     "version": "0.92.0",
     "date": "2026-12-17",

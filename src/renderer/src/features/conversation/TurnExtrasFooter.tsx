@@ -32,6 +32,7 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
   const [revertStatus, setRevertStatus] = createSignal<string | null>(null);
   const [auditsOpen, setAuditsOpen] = createSignal(false);
   const [audits, setAudits] = createSignal<TurnActionAuditEntry[] | null>(null);
+  const [auditsError, setAuditsError] = createSignal<string | null>(null);
 
   const turnId = () => props.message.turnId;
   const eligible = () =>
@@ -71,11 +72,12 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
     setAuditsOpen(true);
     const turn = turnId();
     if (audits() !== null || !turn) return;
+    setAuditsError(null);
     try {
       const serverId = props.server?.id ?? LOCAL_SERVER_ID;
       setAudits(await window.openbot.sparkFeatures.listTurnAudits({ agentId: props.agentId, turnId: turn }, serverId));
-    } catch {
-      setAudits([]);
+    } catch (error) {
+      setAuditsError(error instanceof Error ? error.message : "Could not load action audit log.");
     }
   }
 
@@ -248,26 +250,33 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
             style={{
               padding: "8px 10px",
               "border-radius": "8px",
-              border: "1px solid var(--border, rgba(255,255,255,0.1))",
+              border: "1px solid var(--border)",
               background: "var(--surface-2, rgba(255,255,255,0.03))",
               display: "grid",
               gap: "4px",
-              "max-width": "560px",
+              "max-width": "min(560px, 100%)",
+              "min-width": 0,
+              "overflow-wrap": "anywhere",
             }}
           >
             <Show
-              when={(audits()?.length ?? 0) > 0}
-              fallback={<span>No tool or command actions were recorded in this turn.</span>}
+              when={!auditsError()}
+              fallback={<span role="alert" style={{ color: "var(--destructive, #f87171)" }}>{auditsError()}</span>}
             >
-              <For each={audits() ?? []}>
-                {(entry) => (
-                  <div style={{ display: "flex", gap: "6px", "align-items": "baseline" }}>
-                    <Badge variant="outline">{entry.category}</Badge>
-                    <span style={{ "font-family": "monospace" }}>{entry.targetSummary}</span>
-                    <span style={{ opacity: 0.7 }}>{entry.status}</span>
-                  </div>
-                )}
-              </For>
+              <Show
+                when={(audits()?.length ?? 0) > 0}
+                fallback={<span>No tool or command actions were recorded in this turn.</span>}
+              >
+                <For each={audits() ?? []}>
+                  {(entry) => (
+                    <div style={{ display: "flex", gap: "6px", "align-items": "baseline", "flex-wrap": "wrap" }}>
+                      <Badge variant="outline">{entry.category}</Badge>
+                      <span style={{ "font-family": "monospace", "overflow-wrap": "anywhere" }}>{entry.targetSummary}</span>
+                      <span style={{ opacity: 0.7 }}>{entry.status}</span>
+                    </div>
+                  )}
+                </For>
+              </Show>
             </Show>
           </div>
         </Show>
@@ -277,11 +286,13 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
             style={{
               padding: "8px 10px",
               "border-radius": "8px",
-              border: "1px solid var(--border, rgba(255,255,255,0.1))",
+              border: "1px solid var(--border)",
               background: "var(--surface-2, rgba(255,255,255,0.03))",
               display: "grid",
               gap: "4px",
-              "max-width": "520px",
+              "max-width": "min(520px, 100%)",
+              "min-width": 0,
+              "overflow-wrap": "anywhere",
             }}
           >
             <Show when={!recallsLoading()} fallback={<span>Loading recalled memories…</span>}>
@@ -320,11 +331,13 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
             style={{
               padding: "10px 12px",
               "border-radius": "8px",
-              border: "1px solid var(--border, rgba(255,255,255,0.1))",
+              border: "1px solid var(--border)",
               background: "var(--surface-2, rgba(255,255,255,0.03))",
               display: "grid",
               gap: "8px",
-              "max-width": "680px",
+              "max-width": "min(680px, 100%)",
+              "min-width": 0,
+              "overflow-wrap": "anywhere",
             }}
           >
             <Show when={!diffLoading()} fallback={<span>Loading workspace diff…</span>}>

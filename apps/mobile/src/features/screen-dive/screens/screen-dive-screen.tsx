@@ -20,6 +20,7 @@ import {
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useCSSVariable } from "uniwind";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceReader,
@@ -65,19 +66,66 @@ import {
 
 const logoSource = require("../assets/screen-dive-logo.png");
 
-const BG_NAVY = "#071120";
-const SURFACE = "#0d1c32";
-const SURFACE_ALT = "#11243f";
-const BORDER = "rgba(44, 230, 245, 0.18)";
-const CYAN = "#2ce6f5";
-const CYAN_SOFT = "rgba(44, 230, 245, 0.14)";
-const TEXT_PRIMARY = "#eaf4ff";
-const TEXT_MUTED = "#8aa5c4";
-const DANGER = "#ff5d6c";
-const DANGER_BG = "rgba(255, 93, 108, 0.14)";
-const AMBER = "#ffb547";
-const AMBER_BG = "rgba(255, 181, 71, 0.14)";
-const GREEN = "#3ee08e";
+type MobileSdColors = {
+  bg: string;
+  surface: string;
+  surfaceAlt: string;
+  border: string;
+  accent: string;
+  accentText: string;
+  accentSoft: string;
+  textPrimary: string;
+  textMuted: string;
+  textOnAccent: string;
+  danger: string;
+  dangerBg: string;
+  dangerBorder: string;
+  amber: string;
+  amberBg: string;
+  green: string;
+};
+
+function useScreenDiveColors(): MobileSdColors {
+  const vars = useCSSVariable([
+    "--spark-bg-canvas",
+    "--spark-bg-surface",
+    "--spark-bg-control",
+    "--spark-border-strong",
+    "--spark-accent",
+    "--spark-accent-text",
+    "--spark-accent-soft",
+    "--spark-text-primary",
+    "--spark-text-muted",
+    "--spark-text-on-accent",
+    "--spark-danger",
+    "--spark-danger-soft",
+    "--spark-danger-border",
+    "--spark-warning",
+    "--spark-warning-soft",
+    "--spark-success",
+  ]);
+  return useMemo(
+    () => ({
+      bg: String(vars[0]),
+      surface: String(vars[1]),
+      surfaceAlt: String(vars[2]),
+      border: String(vars[3]),
+      accent: String(vars[4]),
+      accentText: String(vars[5]),
+      accentSoft: String(vars[6]),
+      textPrimary: String(vars[7]),
+      textMuted: String(vars[8]),
+      textOnAccent: String(vars[9]),
+      danger: String(vars[10]),
+      dangerBg: String(vars[11]),
+      dangerBorder: String(vars[12]),
+      amber: String(vars[13]),
+      amberBg: String(vars[14]),
+      green: String(vars[15]),
+    }),
+    [vars],
+  );
+}
 
 const POLL_INTERVAL_MS = 2_000;
 
@@ -93,17 +141,21 @@ const QUICK_COMMANDS = [
   "Arrange open windows side by side",
 ] as const;
 
-function statusMeta(state: ScreenDiveState | null, connected: boolean): { label: string; color: string } {
-  if (!connected) return { label: "Offline", color: TEXT_MUTED };
-  if (!state) return { label: "Connecting…", color: TEXT_MUTED };
-  if (state.emergencyStopped) return { label: "EMERGENCY STOP", color: DANGER };
-  if (state.standaloneConflict) return { label: "Standalone open", color: AMBER };
-  if (!state.installed) return { label: "Not installed", color: AMBER };
-  if (state.assistantRunning) return { label: "Acting…", color: CYAN };
-  if (state.voiceActive) return { label: "Listening", color: GREEN };
-  if (state.starting) return { label: "Starting…", color: AMBER };
-  if (state.running) return { label: "Ready", color: GREEN };
-  return { label: "Standby", color: TEXT_MUTED };
+function statusMeta(
+  state: ScreenDiveState | null,
+  connected: boolean,
+  colors: MobileSdColors,
+): { label: string; color: string } {
+  if (!connected) return { label: "Offline", color: colors.textMuted };
+  if (!state) return { label: "Connecting…", color: colors.textMuted };
+  if (state.emergencyStopped) return { label: "EMERGENCY STOP", color: colors.danger };
+  if (state.standaloneConflict) return { label: "Standalone open", color: colors.amber };
+  if (!state.installed) return { label: "Not installed", color: colors.amber };
+  if (state.assistantRunning) return { label: "Acting…", color: colors.accentText };
+  if (state.voiceActive) return { label: "Listening", color: colors.green };
+  if (state.starting) return { label: "Starting…", color: colors.amber };
+  if (state.running) return { label: "Ready", color: colors.green };
+  return { label: "Standby", color: colors.textMuted };
 }
 
 function mergeMessages(remote: ScreenDiveMessage[], optimistic: ScreenDiveMessage[]): ScreenDiveMessage[] {
@@ -116,6 +168,24 @@ function mergeMessages(remote: ScreenDiveMessage[], optimistic: ScreenDiveMessag
 }
 
 export function ScreenDiveScreen() {
+  const colors = useScreenDiveColors();
+  const {
+    bg: BG_NAVY,
+    surface: SURFACE,
+    surfaceAlt: SURFACE_ALT,
+    border: BORDER,
+    accent: CYAN,
+    accentSoft: CYAN_SOFT,
+    textPrimary: TEXT_PRIMARY,
+    textMuted: TEXT_MUTED,
+    textOnAccent: TEXT_ON_ACCENT,
+    danger: DANGER,
+    dangerBg: DANGER_BG,
+    dangerBorder: DANGER_BORDER,
+    amber: AMBER,
+    amberBg: AMBER_BG,
+    green: GREEN,
+  } = colors;
   const insets = useSafeAreaInsets();
   const appActive = useAppActive();
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
@@ -319,7 +389,7 @@ export function ScreenDiveScreen() {
     ]);
   }, [remoteDesktopConnection, serverId]);
 
-  const status = statusMeta(state, connection !== null);
+  const status = statusMeta(state, connection !== null, colors);
   const controlsDisabled =
     actionBusy !== null || !state || !state.installed || state.standaloneConflict || connection === null;
   const sendDisabled =
@@ -529,7 +599,7 @@ export function ScreenDiveScreen() {
               alignItems: "center",
               gap: 8,
               backgroundColor: DANGER_BG,
-              borderColor: "rgba(255, 93, 108, 0.35)",
+              borderColor: DANGER_BORDER,
               borderWidth: 1,
               borderRadius: 12,
               padding: 12,
@@ -594,7 +664,7 @@ export function ScreenDiveScreen() {
               alignItems: "center",
               gap: 8,
               backgroundColor: AMBER_BG,
-              borderColor: "rgba(255, 181, 71, 0.4)",
+              borderColor: AMBER,
               borderWidth: 1,
               borderRadius: 12,
               padding: 12,
@@ -614,7 +684,7 @@ export function ScreenDiveScreen() {
               alignItems: "center",
               gap: 8,
               backgroundColor: AMBER_BG,
-              borderColor: "rgba(255, 181, 71, 0.4)",
+              borderColor: AMBER,
               borderWidth: 1,
               borderRadius: 12,
               padding: 12,
@@ -640,14 +710,15 @@ export function ScreenDiveScreen() {
           >
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               <InfoChip
+                colors={colors}
                 icon={<Monitor color={CYAN} size={12} />}
                 label={`${state.settings.ai.provider} · ${state.settings.ai.model || "default"}`}
               />
               {state.ocrAvailable ? (
-                <InfoChip label={`OCR ${state.ocrLanguage || "ready"}`} />
+                <InfoChip colors={colors} label={`OCR ${state.ocrLanguage || "ready"}`} />
               ) : null}
               {state.activeWindowTitle ? (
-                <InfoChip label={state.activeWindowTitle} />
+                <InfoChip colors={colors} label={state.activeWindowTitle} />
               ) : null}
             </View>
 
@@ -688,6 +759,7 @@ export function ScreenDiveScreen() {
 
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               <ActionPill
+                colors={colors}
                 icon={state.overlayVisible ? <Eye color={CYAN} size={15} /> : <EyeOff color={TEXT_MUTED} size={15} />}
                 label="Overlay"
                 active={state.overlayVisible}
@@ -697,6 +769,7 @@ export function ScreenDiveScreen() {
                 }
               />
               <ActionPill
+                colors={colors}
                 icon={<Layers color={state.hudVisible ? CYAN : TEXT_MUTED} size={15} />}
                 label="HUD"
                 active={state.hudVisible}
@@ -704,6 +777,7 @@ export function ScreenDiveScreen() {
                 onPress={() => void runAction("hud", (conn) => setScreenDiveHud(conn, !state.hudVisible))}
               />
               <ActionPill
+                colors={colors}
                 icon={state.voiceActive ? <Mic color={GREEN} size={15} /> : <MicOff color={TEXT_MUTED} size={15} />}
                 label="Host Mic"
                 active={state.voiceActive}
@@ -712,6 +786,7 @@ export function ScreenDiveScreen() {
                 onPress={() => void runAction("voice", (conn) => setScreenDiveVoice(conn, !state.voiceActive))}
               />
               <ActionPill
+                colors={colors}
                 icon={<ExternalLink color={TEXT_MUTED} size={15} />}
                 label="Open Studio"
                 active={state.windowVisible}
@@ -719,6 +794,7 @@ export function ScreenDiveScreen() {
                 onPress={() => void runAction("studio", (conn) => openScreenDiveStudio(conn))}
               />
               <ActionPill
+                colors={colors}
                 icon={<CircleStop color={DANGER} size={15} />}
                 label={state.emergencyStopped ? "Stopped" : "E-Stop"}
                 active={state.emergencyStopped}
@@ -795,9 +871,9 @@ export function ScreenDiveScreen() {
                   style={{
                     alignSelf: isUser ? "flex-end" : "flex-start",
                     maxWidth: "88%",
-                    backgroundColor: isUser ? "rgba(44, 230, 245, 0.16)" : SURFACE,
+                    backgroundColor: isUser ? CYAN_SOFT : SURFACE,
                     borderWidth: 1,
-                    borderColor: isUser ? "rgba(44, 230, 245, 0.45)" : BORDER,
+                    borderColor: isUser ? CYAN : BORDER,
                     borderRadius: 16,
                     paddingHorizontal: 13,
                     paddingVertical: 10,
@@ -913,7 +989,7 @@ export function ScreenDiveScreen() {
               opacity: sendDisabled ? 0.45 : pressed ? 0.75 : 1,
             })}
           >
-            <Send color={sendDisabled ? TEXT_MUTED : BG_NAVY} size={17} />
+            <Send color={sendDisabled ? TEXT_MUTED : TEXT_ON_ACCENT} size={17} />
           </Pressable>
         )}
       </View>
@@ -921,7 +997,7 @@ export function ScreenDiveScreen() {
   );
 }
 
-function InfoChip({ icon, label }: { icon?: ReactNode; label: string }) {
+function InfoChip({ colors, icon, label }: { colors: MobileSdColors; icon?: ReactNode; label: string }) {
   return (
     <View
       style={{
@@ -931,14 +1007,14 @@ function InfoChip({ icon, label }: { icon?: ReactNode; label: string }) {
         paddingHorizontal: 8,
         paddingVertical: 4,
         borderRadius: 8,
-        backgroundColor: SURFACE_ALT,
+        backgroundColor: colors.surfaceAlt,
         borderWidth: 1,
-        borderColor: BORDER,
+        borderColor: colors.border,
         maxWidth: "100%",
       }}
     >
       {icon}
-      <Typography.Paragraph numberOfLines={1} style={{ color: TEXT_MUTED, fontSize: 11 }}>
+      <Typography.Paragraph numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11 }}>
         {label}
       </Typography.Paragraph>
     </View>
@@ -946,13 +1022,15 @@ function InfoChip({ icon, label }: { icon?: ReactNode; label: string }) {
 }
 
 function ActionPill({
+  colors,
   icon,
   label,
   active,
-  activeColor = CYAN,
+  activeColor,
   disabled,
   onPress,
 }: {
+  colors: MobileSdColors;
   icon: ReactNode;
   label: string;
   active: boolean;
@@ -960,6 +1038,7 @@ function ActionPill({
   disabled: boolean;
   onPress: () => void;
 }) {
+  const resolvedActiveColor = activeColor ?? colors.accentText;
   return (
     <Pressable
       accessibilityRole="button"
@@ -973,16 +1052,16 @@ function ActionPill({
         paddingHorizontal: 11,
         paddingVertical: 8,
         borderRadius: 11,
-        backgroundColor: active ? "rgba(44, 230, 245, 0.14)" : SURFACE_ALT,
+        backgroundColor: active ? colors.accentSoft : colors.surfaceAlt,
         borderWidth: 1,
-        borderColor: active ? activeColor : BORDER,
+        borderColor: active ? resolvedActiveColor : colors.border,
         opacity: disabled ? 0.45 : pressed ? 0.72 : 1,
       })}
     >
       {icon}
       <Typography.Paragraph
         style={{
-          color: active ? activeColor : TEXT_PRIMARY,
+          color: active ? resolvedActiveColor : colors.textPrimary,
           fontSize: 12,
           fontWeight: active ? "700" : "500",
         }}
