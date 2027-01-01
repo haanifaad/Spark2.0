@@ -33,6 +33,7 @@ import type {
 } from "@spark/contracts/ipc-projects";
 import { databaseRow, databaseRows, optionalStringColumn, requiredStringColumn } from "../database/database-rows";
 import { cachedStatement } from "../database/statement-cache";
+import { withTransaction } from "../database/sqlite-transaction";
 import { detectDecisionConflicts } from "./project-policy-engine";
 import type { ProjectStore } from "./project-store";
 
@@ -143,45 +144,49 @@ export class ProjectIntelligenceStore {
     const nowMs = Date.now();
     const grantedAt = new Date(nowMs).toISOString();
     const expiresAt = new Date(nowMs + durationMinutes * 60_000).toISOString();
-    cachedStatement(
-      this.db,
-      `INSERT OR REPLACE INTO project_turbo_grants (project_id, revert_preset, granted_at, expires_at)
-       VALUES (?, ?, ?, ?)`,
-    ).run(projectId, revertPreset, grantedAt, expiresAt);
-    this.projects.update({ projectId, guardrailPreset: "full-power" });
-    this.appendEvent({
-      projectId,
-      kind: "permission.turbo_granted",
-      summary: `Temporary Turbo enabled for ${durationMinutes} min (reverts to ${revertPreset}).`,
+    return withTransaction(this.db, () => {
+      cachedStatement(
+        this.db,
+        `INSERT OR REPLACE INTO project_turbo_grants (project_id, revert_preset, granted_at, expires_at)
+         VALUES (?, ?, ?, ?)`,
+      ).run(projectId, revertPreset, grantedAt, expiresAt);
+      this.projects.update({ projectId, guardrailPreset: "full-power" });
+      this.appendEvent({
+        projectId,
+        kind: "permission.turbo_granted",
+        summary: `Temporary Turbo enabled for ${durationMinutes} min (reverts to ${revertPreset}).`,
+      });
+      return {
+        projectId,
+        revertPreset,
+        grantedAt,
+        expiresAt,
+        active: true,
+        remainingSeconds: durationMinutes * 60,
+      };
     });
-    return {
-      projectId,
-      revertPreset,
-      grantedAt,
-      expiresAt,
-      active: true,
-      remainingSeconds: durationMinutes * 60,
-    };
   }
 
   revokeTurbo(projectId: string, expired = false, overrideRevert?: ProjectGuardrailPreset): void {
-    const row = databaseRow(
-      cachedStatement(this.db, `SELECT revert_preset FROM project_turbo_grants WHERE project_id = ?`).get(projectId),
-    );
-    const revertPreset =
-      overrideRevert ??
-      (row ? (requiredStringColumn(row, "revert_preset") as ProjectGuardrailPreset) : "workspace-safe");
-    cachedStatement(this.db, `DELETE FROM project_turbo_grants WHERE project_id = ?`).run(projectId);
-    const existing = this.projects.get(projectId);
-    if (existing && existing.guardrailPreset === "full-power") {
-      this.projects.update({ projectId, guardrailPreset: revertPreset });
-    }
-    this.appendEvent({
-      projectId,
-      kind: expired ? "permission.turbo_expired" : "permission.turbo_revoked",
-      summary: expired
-        ? `Temporary Turbo expired; reverted to ${revertPreset}.`
-        : `Temporary Turbo cancelled; reverted to ${revertPreset}.`,
+    withTransaction(this.db, () => {
+      const row = databaseRow(
+        cachedStatement(this.db, `SELECT revert_preset FROM project_turbo_grants WHERE project_id = ?`).get(projectId),
+      );
+      const revertPreset =
+        overrideRevert ??
+        (row ? (requiredStringColumn(row, "revert_preset") as ProjectGuardrailPreset) : "workspace-safe");
+      cachedStatement(this.db, `DELETE FROM project_turbo_grants WHERE project_id = ?`).run(projectId);
+      const existing = this.projects.get(projectId);
+      if (existing && existing.guardrailPreset === "full-power") {
+        this.projects.update({ projectId, guardrailPreset: revertPreset });
+      }
+      this.appendEvent({
+        projectId,
+        kind: expired ? "permission.turbo_expired" : "permission.turbo_revoked",
+        summary: expired
+          ? `Temporary Turbo expired; reverted to ${revertPreset}.`
+          : `Temporary Turbo cancelled; reverted to ${revertPreset}.`,
+      });
     });
   }
 
@@ -382,28 +387,44 @@ export class ProjectIntelligenceStore {
   // ── Project X-Ray Graph Persistence ───────────────────────────────────────
   saveXRayReport(report: ProjectXRayReport): void {
     const now = report.scannedAt;
-    cachedStatement(this.db, `DELETE FROM project_graph_nodes WHERE project_id = ?`).run(report.projectId);
-    cachedStatement(this.db, `DELETE FROM project_graph_edges WHERE project_id = ?`).run(report.projectId);
-    const insertNode = cachedStatement(
-      this.db,
-      `INSERT OR REPLACE INTO project_graph_nodes (project_id, node_id, kind, label, path, metadata_json, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const node of report.nodes) {
-      insertNode.run(report.projectId, node.nodeId, node.kind, node.label, node.path, node.metadataJson, now);
-    }
-    const insertEdge = cachedStatement(
-      this.db,
-      `INSERT OR IGNORE INTO project_graph_edges (project_id, source_id, target_id, edge_kind)
-       VALUES (?, ?, ?, ?)`,
-    );
-    for (const edge of report.edges) {
-      insertEdge.run(report.projectId, edge.sourceId, edge.targetId, edge.edgeKind);
-    }
-    this.appendEvent({
-      projectId: report.projectId,
-      kind: "xray.completed",
-      summary: `X-Ray scanned ${report.fileCount} files, ${report.apiRoutes.length} APIs, ${report.schemaFiles.length} schemas (${report.blockedSecretFiles} secret files blocked).`,
+    const summaryMeta = JSON.stringify({
+      fileCount: report.fileCount,
+      directoryCount: report.directoryCount,
+      blockedSecretFiles: report.blockedSecretFiles,
+      detectedScripts: report.detectedScripts,
+      nodeCount: report.nodeCount,
+      edgeCount: report.edgeCount,
+    });
+    withTransaction(this.db, () => {
+      cachedStatement(this.db, `DELETE FROM project_graph_nodes WHERE project_id = ?`).run(report.projectId);
+      cachedStatement(this.db, `DELETE FROM project_graph_edges WHERE project_id = ?`).run(report.projectId);
+      const insertNode = cachedStatement(
+        this.db,
+        `INSERT OR REPLACE INTO project_graph_nodes (project_id, node_id, kind, label, path, metadata_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      let attachedSummary = false;
+      for (const node of report.nodes) {
+        const meta = !attachedSummary && node.kind === "repo" ? summaryMeta : node.metadataJson;
+        if (!attachedSummary && node.kind === "repo") attachedSummary = true;
+        insertNode.run(report.projectId, node.nodeId, node.kind, node.label, node.path, meta, now);
+      }
+      if (!attachedSummary) {
+        insertNode.run(report.projectId, `xray:meta:${report.projectId}`, "xray_meta", "summary", null, summaryMeta, now);
+      }
+      const insertEdge = cachedStatement(
+        this.db,
+        `INSERT OR IGNORE INTO project_graph_edges (project_id, source_id, target_id, edge_kind)
+         VALUES (?, ?, ?, ?)`,
+      );
+      for (const edge of report.edges) {
+        insertEdge.run(report.projectId, edge.sourceId, edge.targetId, edge.edgeKind);
+      }
+      this.appendEvent({
+        projectId: report.projectId,
+        kind: "xray.completed",
+        summary: `X-Ray scanned ${report.fileCount} files, ${report.apiRoutes.length} APIs, ${report.schemaFiles.length} schemas (${report.blockedSecretFiles} secret files blocked).`,
+      });
     });
   }
 
@@ -415,20 +436,55 @@ export class ProjectIntelligenceStore {
          FROM project_graph_nodes WHERE project_id = ?`,
       ).all(projectId),
     );
-    if (nodes.length === 0) return null;
+    const firstNode = nodes[0];
+    if (!firstNode) return null;
     const edges = databaseRows(
       cachedStatement(
         this.db,
         `SELECT source_id, target_id, edge_kind FROM project_graph_edges WHERE project_id = ?`,
       ).all(projectId),
     );
-    const parsedNodes: ProjectGraphNode[] = nodes.map((r) => ({
+    const allParsedNodes: ProjectGraphNode[] = nodes.map((r) => ({
       nodeId: requiredStringColumn(r, "node_id"),
       kind: requiredStringColumn(r, "kind"),
       label: requiredStringColumn(r, "label"),
       path: optionalStringColumn(r, "path"),
       metadataJson: requiredStringColumn(r, "metadata_json"),
     }));
+    const metaNode = allParsedNodes.find(
+      (n) => (n.kind === "repo" && n.metadataJson !== "{}") || n.kind === "xray_meta",
+    );
+    let fileCount = allParsedNodes.filter((n) => n.kind !== "repo" && n.kind !== "module" && n.kind !== "xray_meta").length;
+    let directoryCount = allParsedNodes.filter((n) => n.kind === "module").length;
+    let blockedSecretFiles = 0;
+    let detectedScripts: Record<string, string> = {};
+    if (metaNode) {
+      try {
+        const parsed = JSON.parse(metaNode.metadataJson) as {
+          fileCount?: unknown;
+          directoryCount?: unknown;
+          blockedSecretFiles?: unknown;
+          detectedScripts?: unknown;
+        };
+        if (typeof parsed.fileCount === "number" && Number.isFinite(parsed.fileCount)) fileCount = parsed.fileCount;
+        if (typeof parsed.directoryCount === "number" && Number.isFinite(parsed.directoryCount)) {
+          directoryCount = parsed.directoryCount;
+        }
+        if (typeof parsed.blockedSecretFiles === "number" && Number.isFinite(parsed.blockedSecretFiles)) {
+          blockedSecretFiles = parsed.blockedSecretFiles;
+        }
+        if (parsed.detectedScripts && typeof parsed.detectedScripts === "object" && !Array.isArray(parsed.detectedScripts)) {
+          const cleanScripts: Record<string, string> = {};
+          for (const [k, v] of Object.entries(parsed.detectedScripts)) {
+            if (typeof v === "string") cleanScripts[k] = v;
+          }
+          detectedScripts = cleanScripts;
+        }
+      } catch {
+        detectedScripts = {};
+      }
+    }
+    const parsedNodes = allParsedNodes.filter((n) => n.kind !== "xray_meta");
     const parsedEdges: ProjectGraphEdge[] = edges.map((r) => ({
       sourceId: requiredStringColumn(r, "source_id"),
       targetId: requiredStringColumn(r, "target_id"),
@@ -436,14 +492,14 @@ export class ProjectIntelligenceStore {
     }));
     return {
       projectId,
-      scannedAt: requiredStringColumn(nodes[0]!, "updated_at"),
-      fileCount: parsedNodes.filter((n) => n.kind !== "repo" && n.kind !== "module").length,
-      directoryCount: parsedNodes.filter((n) => n.kind === "module").length,
+      scannedAt: requiredStringColumn(firstNode, "updated_at"),
+      fileCount,
+      directoryCount,
       entryPoints: parsedNodes.filter((n) => n.kind === "entry").map((n) => n.label),
       apiRoutes: parsedNodes.filter((n) => n.kind === "api").map((n) => n.label),
       schemaFiles: parsedNodes.filter((n) => n.kind === "db_schema").map((n) => n.label),
-      detectedScripts: {},
-      blockedSecretFiles: 0,
+      detectedScripts,
+      blockedSecretFiles,
       nodeCount: parsedNodes.length,
       edgeCount: parsedEdges.length,
       nodes: parsedNodes,
@@ -567,7 +623,10 @@ export class ProjectIntelligenceStore {
       `UPDATE project_review_comments SET status = ? WHERE project_id = ? AND id = ?`,
     ).run(input.status, input.projectId, input.commentId);
     const row = databaseRow(
-      cachedStatement(this.db, `SELECT * FROM project_review_comments WHERE id = ?`).get(input.commentId),
+      cachedStatement(
+        this.db,
+        `SELECT * FROM project_review_comments WHERE project_id = ? AND id = ?`,
+      ).get(input.projectId, input.commentId),
     );
     if (!row) throw new Error("Review comment not found.");
     return {
@@ -655,28 +714,30 @@ export class ProjectIntelligenceStore {
   }
 
   importBlueprint(blueprint: SparkProjectBlueprint, folders: string[] = []) {
-    const created = this.projects.create({
-      name: blueprint.name,
-      description: blueprint.description,
-      folders,
-      defaultMode: blueprint.defaultMode,
-      guardrailPreset: blueprint.guardrailPreset,
+    return withTransaction(this.db, () => {
+      const created = this.projects.create({
+        name: blueprint.name,
+        description: blueprint.description,
+        folders,
+        defaultMode: blueprint.defaultMode,
+        guardrailPreset: blueprint.guardrailPreset,
+      });
+      for (const rule of blueprint.rules) {
+        this.addRule({ projectId: created.id, ...rule });
+      }
+      for (const dec of blueprint.decisions) {
+        this.addDecision({ projectId: created.id, ...dec });
+      }
+      for (const task of blueprint.tasks) {
+        this.createTask({ projectId: created.id, ...task });
+      }
+      this.appendEvent({
+        projectId: created.id,
+        kind: "blueprint.imported",
+        summary: `Imported .sparkproject blueprint (${blueprint.rules.length} rules, ${blueprint.decisions.length} decisions, ${blueprint.tasks.length} tasks).`,
+      });
+      return created;
     });
-    for (const rule of blueprint.rules) {
-      this.addRule({ projectId: created.id, ...rule });
-    }
-    for (const dec of blueprint.decisions) {
-      this.addDecision({ projectId: created.id, ...dec });
-    }
-    for (const task of blueprint.tasks) {
-      this.createTask({ projectId: created.id, ...task });
-    }
-    this.appendEvent({
-      projectId: created.id,
-      kind: "blueprint.imported",
-      summary: `Imported .sparkproject blueprint (${blueprint.rules.length} rules, ${blueprint.decisions.length} decisions, ${blueprint.tasks.length} tasks).`,
-    });
-    return created;
   }
 
   #hydrateTask(row: Record<string, unknown>): ProjectTask {

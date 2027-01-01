@@ -14,6 +14,7 @@ import type {
   ProjectVerificationRun,
   ProjectXRayReport,
 } from "@spark/contracts/ipc-projects";
+import { redactText } from "@spark/logging";
 
 export interface PlannedTaskDraft {
   title: string;
@@ -304,9 +305,9 @@ export function analyzeAgentCommunications(
   const conflictPairs = new Set<string>();
   for (let i = 0; i < messages.length; i += 1) {
     for (let j = i + 1; j < messages.length; j += 1) {
-      const a = messages[i]!;
-      const b = messages[j]!;
-      if (a.sender === b.sender) continue;
+      const a = messages[i];
+      const b = messages[j];
+      if (!a || !b || a.sender === b.sender) continue;
       const pairKey = [a.sender, b.sender].sort().join("::");
       if (conflictPairs.has(pairKey)) continue;
       const wa = wordsOf(a.text);
@@ -328,12 +329,12 @@ export function analyzeAgentCommunications(
 
   // 2. Detect missing info / unanswered questions
   const questionMsgs = messages.filter((m) => m.text.includes("?") || /\b(need|waiting on|blocked by|missing)\b/i.test(m.text));
-  if (questionMsgs.length > 0) {
-    const latest = questionMsgs.at(-1)!;
+  const latestQuestion = questionMsgs.at(-1);
+  if (latestQuestion) {
     insights.push({
       kind: "missing_info",
-      title: `Information dependency raised by ${latest.sender}`,
-      summary: latest.text.slice(0, 220),
+      title: `Information dependency raised by ${latestQuestion.sender}`,
+      summary: latestQuestion.text.slice(0, 220),
       involvedAgents: [...new Set(questionMsgs.map((m) => m.sender))],
       recommendedAction: "Route the question to the owning specialist bot or request user input.",
     });
@@ -363,12 +364,12 @@ export function analyzeAgentCommunications(
 
   // 4. Decision summary for multi-message threads
   const decisionMsgs = messages.filter((m) => /\b(decide|agreed|use |approve|let's go with|chosen)\b/i.test(m.text));
-  if (decisionMsgs.length > 0) {
-    const latest = decisionMsgs.at(-1)!;
+  const latestDecision = decisionMsgs.at(-1);
+  if (latestDecision) {
     insights.push({
       kind: "decision_summary",
       title: "Actionable decision ready to record",
-      summary: `${latest.sender}: ${latest.text.slice(0, 220)}`,
+      summary: `${latestDecision.sender}: ${latestDecision.text.slice(0, 220)}`,
       involvedAgents: [...new Set(messages.map((m) => m.sender))],
       recommendedAction: "Save as a Project Decision so all bots follow the same direction.",
     });
@@ -455,8 +456,9 @@ export function assessProjectHealth(params: {
   tasks: readonly BossBotTask[];
   verifyRuns: readonly ProjectVerificationRun[];
   reviewComments: readonly ProjectReviewComment[];
+  untrustedExecutableFolders?: number;
 }): BossBotHealthReport {
-  const { project, xray, tasks, verifyRuns, reviewComments } = params;
+  const { project, xray, tasks, verifyRuns, reviewComments, untrustedExecutableFolders = 0 } = params;
 
   const missingFolders = project.folders.filter((f) => !f.found).length;
   const openComments = reviewComments.filter((c) => c.status === "open").length;
@@ -478,9 +480,7 @@ export function assessProjectHealth(params: {
     Math.min(100, Math.round(passRatio * 90 + (failedTasks === 0 ? 10 : -Math.min(25, failedTasks * 8)))),
   );
 
-  const securityFindings =
-    (xray?.blockedSecretFiles ?? 0) +
-    project.folders.filter((f) => !f.trusted).length;
+  const securityFindings = (xray?.blockedSecretFiles ?? 0) + untrustedExecutableFolders;
   const techDebtCount = openComments + failedTasks;
   const progressPercent = activeTasks === 0 ? 0 : Math.round((completedTasks / activeTasks) * 100);
 
@@ -520,10 +520,11 @@ export function assessProjectHealth(params: {
 
 /** Strips absolute paths, env secrets, and bearer tokens before opt-in cross-project lesson storage. */
 export function sanitizeLessonText(raw: string): string {
-  return raw
-    .replace(/[A-Za-z]:\\[^\s"'`,;]+/g, "<path>")
-    .replace(/\/(?:Users|home|var|etc|tmp)\/[^\s"'`,;]+/g, "<path>")
-    .replace(/\b(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{12,}|Bearer\s+[A-Za-z0-9._-]+)\b/g, "<redacted>")
+  return redactText(raw)
+    .replace(/[A-Za-z]:\\(?:[^\s"'`,;]+\\)*[^\s"'`,;]+/g, "<path>")
+    .replace(/(?:\/(?:Users|home|var|etc|tmp|opt|srv|mnt|root|Volumes))\/[^\s"'`,;]+/g, "<path>")
+    .replace(/\b(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{12,}|glpat-[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{8,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|npm_[A-Za-z0-9]{20,}|Bearer\s+[A-Za-z0-9._-]+|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b/g, "<redacted>")
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/[^:\s/]+:)[^@\s/]+@/gi, "$1<redacted>@")
     .replace(/\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)\s*=\s*)[^\s,;]+/gi, "$1<redacted>")
     .trim();
 }

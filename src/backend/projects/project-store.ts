@@ -18,6 +18,7 @@ import {
 } from "@spark/contracts/ipc-projects";
 import { databaseRow, databaseRows, optionalStringColumn, requiredStringColumn } from "../database/database-rows";
 import { cachedStatement } from "../database/statement-cache";
+import { withTransaction } from "../database/sqlite-transaction";
 
 function folderExistsSync(path: string): boolean {
   try {
@@ -74,41 +75,44 @@ export class ProjectStore {
     }
 
     const primaryFolderPath =
-      input.primaryFolderPath && dedupedFolders.some((f) => normalizePathKey(f) === normalizePathKey(input.primaryFolderPath!))
+      input.primaryFolderPath &&
+      dedupedFolders.some((f) => normalizePathKey(f) === normalizePathKey(input.primaryFolderPath ?? ""))
         ? resolve(input.primaryFolderPath)
         : (dedupedFolders[0] ?? null);
 
-    cachedStatement(
-      this.db,
-      `INSERT INTO projects (
-        id, name, description, location_type, server_id, primary_folder_path,
-        default_mode, guardrail_preset, lifecycle_stage, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
-    ).run(
-      id,
-      input.name.trim(),
-      input.description?.trim() ?? "",
-      input.serverId ? "remote" : "local",
-      input.serverId ?? null,
-      primaryFolderPath,
-      input.defaultMode ?? "local",
-      input.guardrailPreset ?? "inherit",
-      now,
-      now,
-    );
+    return withTransaction(this.db, () => {
+      cachedStatement(
+        this.db,
+        `INSERT INTO projects (
+          id, name, description, location_type, server_id, primary_folder_path,
+          default_mode, guardrail_preset, lifecycle_stage, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+      ).run(
+        id,
+        input.name.trim(),
+        input.description?.trim() ?? "",
+        input.serverId ? "remote" : "local",
+        input.serverId ?? null,
+        primaryFolderPath,
+        input.defaultMode ?? "local",
+        input.guardrailPreset ?? "inherit",
+        now,
+        now,
+      );
 
-    const insertFolder = cachedStatement(
-      this.db,
-      `INSERT OR IGNORE INTO project_folders (project_id, path, access_mode, sort_order, added_at)
-       VALUES (?, ?, 'read-write', ?, ?)`,
-    );
-    dedupedFolders.forEach((folderPath, index) => {
-      insertFolder.run(id, folderPath, index, now);
+      const insertFolder = cachedStatement(
+        this.db,
+        `INSERT OR IGNORE INTO project_folders (project_id, path, access_mode, sort_order, added_at)
+         VALUES (?, ?, 'read-write', ?, ?)`,
+      );
+      dedupedFolders.forEach((folderPath, index) => {
+        insertFolder.run(id, folderPath, index, now);
+      });
+
+      const created = this.get(id);
+      if (!created) throw new Error("Failed to load created project.");
+      return created;
     });
-
-    const created = this.get(id);
-    if (!created) throw new Error("Failed to load created project.");
-    return created;
   }
 
   update(input: UpdateProjectInput): ProjectSummary {
@@ -163,7 +167,13 @@ export class ProjectStore {
         throw new Error(`Project folder limit (${PROJECT_FOLDER_LIMIT}) reached.`);
       }
       const now = new Date().toISOString();
-      const nextSort = existing.folders.length;
+      const maxSortRow = databaseRow(
+        cachedStatement(
+          this.db,
+          `SELECT COALESCE(MAX(sort_order), -1) AS max_sort FROM project_folders WHERE project_id = ?`,
+        ).get(projectId),
+      );
+      const nextSort = Number(maxSortRow?.max_sort ?? -1) + 1;
       cachedStatement(
         this.db,
         `INSERT OR IGNORE INTO project_folders (project_id, path, access_mode, sort_order, added_at)
@@ -263,12 +273,16 @@ export class ProjectStore {
   addExclusion(projectId: string, rawPath: string): ProjectSummary {
     const existing = this.get(projectId);
     if (!existing) throw new Error("Project not found.");
-    const now = new Date().toISOString();
-    cachedStatement(
-      this.db,
-      `INSERT OR IGNORE INTO project_exclusions (project_id, path, added_at) VALUES (?, ?, ?)`,
-    ).run(projectId, resolve(rawPath), now);
-    this.#touch(projectId, now);
+    const resolvedPath = resolve(rawPath);
+    const key = normalizePathKey(resolvedPath);
+    if (!existing.exclusions.some((ex) => normalizePathKey(ex) === key)) {
+      const now = new Date().toISOString();
+      cachedStatement(
+        this.db,
+        `INSERT OR IGNORE INTO project_exclusions (project_id, path, added_at) VALUES (?, ?, ?)`,
+      ).run(projectId, resolvedPath, now);
+      this.#touch(projectId, now);
+    }
     const updated = this.get(projectId);
     if (!updated) throw new Error("Project not found.");
     return updated;
@@ -277,11 +291,15 @@ export class ProjectStore {
   removeExclusion(projectId: string, rawPath: string): ProjectSummary {
     const existing = this.get(projectId);
     if (!existing) throw new Error("Project not found.");
-    cachedStatement(
-      this.db,
-      `DELETE FROM project_exclusions WHERE project_id = ? AND path = ?`,
-    ).run(projectId, resolve(rawPath));
-    this.#touch(projectId, new Date().toISOString());
+    const targetKey = normalizePathKey(rawPath);
+    const match = existing.exclusions.find((ex) => normalizePathKey(ex) === targetKey);
+    if (match) {
+      cachedStatement(
+        this.db,
+        `DELETE FROM project_exclusions WHERE project_id = ? AND path = ?`,
+      ).run(projectId, match);
+      this.#touch(projectId, new Date().toISOString());
+    }
     const updated = this.get(projectId);
     if (!updated) throw new Error("Project not found.");
     return updated;
@@ -308,7 +326,7 @@ export class ProjectStore {
          WHERE pt.agent_id = ? AND pf.access_mode = 'read-write'`,
       ).all(agentId),
     );
-    return rows.map((row) => requiredStringColumn(row, "path"));
+    return rows.map((row) => requiredStringColumn(row, "path")).filter((folderPath) => folderExistsSync(folderPath));
   }
 
   #touch(projectId: string, now: string): void {

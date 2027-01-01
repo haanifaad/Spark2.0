@@ -5,6 +5,9 @@ import {
   type BossBotActionKind,
   type BossBotApproval,
   type BossBotApprovalStatus,
+  type BossBotChatAttachment,
+  type BossBotChatMessage,
+  type BossBotChatStep,
   type BossBotCommInsightKind,
   type BossBotCommunicationInsight,
   type BossBotConfig,
@@ -58,6 +61,26 @@ export class BossBotStore {
    * Idempotent provisioning: enforces strictly 1 Boss Bot per Project at the
    * SQLite persistence layer (`project_id PRIMARY KEY` + `INSERT OR IGNORE`).
    */
+  backfillAllProjects(): number {
+    const now = new Date().toISOString();
+    const result = cachedStatement(
+      this.db,
+      `INSERT OR IGNORE INTO boss_bot_configs (
+        project_id, name, badge, status, permission_preset,
+        auto_create_bots, allow_cross_project_learning,
+        managed_bot_types_json, limits_json, created_at, updated_at
+      )
+      SELECT id, 'Boss Bot', 'Master', 'idle', 'workspace-safe', 1, 0, ?, ?, ?, ?
+      FROM projects`,
+    ).run(
+      JSON.stringify([...BOSS_BOT_MANAGED_BOT_TYPES]),
+      JSON.stringify(DEFAULT_BOSS_BOT_RESOURCE_LIMITS),
+      now,
+      now,
+    );
+    return Number(result.changes ?? 0);
+  }
+
   ensureForProject(projectId: string): BossBotConfig {
     const now = new Date().toISOString();
     cachedStatement(
@@ -413,7 +436,9 @@ export class BossBotStore {
       params.taskId,
     );
     this.#syncBotActiveCounts(params.projectId);
-    return this.getTask(params.projectId, params.taskId)!;
+    const updated = this.getTask(params.projectId, params.taskId);
+    if (!updated) throw new Error("Task disappeared after update.");
+    return updated;
   }
 
   transitionTask(params: {
@@ -489,7 +514,9 @@ export class BossBotStore {
       if (params.nextState === "completed") this.adjustBotCounters(params.projectId, task.assignedBotId, { success: 1 });
       else if (params.nextState === "failed") this.adjustBotCounters(params.projectId, task.assignedBotId, { failure: 1 });
     }
-    return this.getTask(params.projectId, params.taskId)!;
+    const updated = this.getTask(params.projectId, params.taskId);
+    if (!updated) throw new Error("Task disappeared after transition.");
+    return updated;
   }
 
   // ── Approvals ──────────────────────────────────────────────────────────────
@@ -801,6 +828,77 @@ export class BossBotStore {
       tags: parseStringArray(requiredStringColumn(r, "tags_json")),
       createdAt: requiredStringColumn(r, "created_at"),
     }));
+  }
+
+  // ── Persistent Boss Bot Chat Messages ──────────────────────────────────────
+  listMessages(projectId: string, limit = 120): BossBotChatMessage[] {
+    const safeLimit = Math.max(1, Math.min(limit, 500));
+    const rows = databaseRows(
+      cachedStatement(
+        this.db,
+        `SELECT id, project_id, role, text, steps_json, attachments_json, approval_id, created_at
+         FROM (
+           SELECT rowid AS _rid, id, project_id, role, text, steps_json, attachments_json, approval_id, created_at
+           FROM boss_bot_messages
+           WHERE project_id = ?
+           ORDER BY created_at DESC, rowid DESC
+           LIMIT ?
+         )
+         ORDER BY created_at ASC, _rid ASC`,
+      ).all(projectId, safeLimit),
+    );
+    return rows.map((row) => ({
+      id: requiredStringColumn(row, "id"),
+      projectId: requiredStringColumn(row, "project_id"),
+      role: requiredStringColumn(row, "role") as BossBotChatMessage["role"],
+      text: requiredStringColumn(row, "text"),
+      steps: parseJson<BossBotChatStep[]>(requiredStringColumn(row, "steps_json"), []),
+      attachments: parseJson<BossBotChatAttachment[]>(requiredStringColumn(row, "attachments_json"), []),
+      approvalId: optionalStringColumn(row, "approval_id"),
+      createdAt: requiredStringColumn(row, "created_at"),
+    }));
+  }
+
+  addMessage(params: {
+    projectId: string;
+    role: BossBotChatMessage["role"];
+    text: string;
+    steps?: BossBotChatStep[];
+    attachments?: BossBotChatAttachment[];
+    approvalId?: string | null;
+  }): BossBotChatMessage {
+    const id = `bbmsg-${randomUUID()}`;
+    const now = new Date().toISOString();
+    const steps = params.steps ?? [];
+    const attachments = params.attachments ?? [];
+    cachedStatement(
+      this.db,
+      `INSERT INTO boss_bot_messages (id, project_id, role, text, steps_json, attachments_json, approval_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      params.projectId,
+      params.role,
+      params.text,
+      JSON.stringify(steps),
+      JSON.stringify(attachments),
+      params.approvalId ?? null,
+      now,
+    );
+    return {
+      id,
+      projectId: params.projectId,
+      role: params.role,
+      text: params.text,
+      steps,
+      attachments,
+      approvalId: params.approvalId ?? null,
+      createdAt: now,
+    };
+  }
+
+  clearMessages(projectId: string): void {
+    cachedStatement(this.db, `DELETE FROM boss_bot_messages WHERE project_id = ?`).run(projectId);
   }
 
   // ── Hydrators ──────────────────────────────────────────────────────────────

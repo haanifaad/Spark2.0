@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { migration as migration0094 } from "../migrations/0094-projects-core";
 import { migration as migration0095 } from "../migrations/0095-project-intelligence";
 import { migration as migration0096 } from "../migrations/0096-boss-bot";
+import { migration as migration0097 } from "../migrations/0097-boss-bot-chat";
 import { analyzeAgentCommunications, sanitizeLessonText } from "./boss-bot-intelligence";
 import { negotiateTaskAssignment } from "./boss-bot-policy";
 import { BossBotService } from "./boss-bot-service";
@@ -30,6 +31,7 @@ function makeHarness(options?: {
   migration0094.up(db, now);
   migration0095.up(db, now);
   migration0096.up(db, now);
+  migration0097.up(db, now);
   const projects = new ProjectStore(db);
   const intel = new ProjectIntelligenceStore(db, projects);
   const bossBot = new BossBotService({
@@ -323,7 +325,8 @@ describe("Boss Bot — decomposition, negotiation, state machine, verification, 
     });
     expect(exported.lesson).not.toContain("Haani");
     expect(exported.lesson).not.toContain("supersecret123");
-    expect(sanitizeLessonText("Bearer abcdefgh.123456")).toContain("<redacted>");
+    expect(sanitizeLessonText("Bearer abcdefgh.123456")).not.toContain("abcdefgh");
+    expect(sanitizeLessonText("Bearer abcdefgh.123456")).toMatch(/\[redacted\]|<redacted>/);
     expect(bossBot.listCrossProjectLessons(project.id)).toHaveLength(1);
   });
 
@@ -390,5 +393,214 @@ describe("Boss Bot — decomposition, negotiation, state machine, verification, 
     });
     expect(res.hasProjectAccess).toBe(false);
     expect(res.accepted).toBe(false);
+  });
+
+  it("answers folder questions with real disk scan, blocks secrets, never creates dummy tasks, and handles real bots/channels", async () => {
+    const repo = makeTempDir("spark-bb-real-");
+    writeFileSync(join(repo, "notes.txt"), "hello world");
+    writeFileSync(join(repo, ".env"), "SECRET=supersecret");
+
+    const { projects, bossBot } = makeHarness();
+    const delegatedCalls: Array<{ agentId: string; text: string }> = [];
+    const realAgents = [
+      {
+        id: "agent-builder",
+        name: "Builder",
+        description: "Codes features",
+        provider: "codex",
+        model: "gpt-5",
+        avatarSeed: "builder",
+        avatarHue: null,
+        avatarColor: null,
+      },
+    ];
+    bossBot.setRuntimeBridge({
+      listRealAgents: () => realAgents,
+      createRealAgent: async (input) => {
+        const created = {
+          id: "agent-new",
+          name: input.name,
+          description: input.description,
+          provider: "codex",
+          model: "gpt-5",
+          avatarSeed: "new",
+          avatarHue: null,
+          avatarColor: null,
+        };
+        realAgents.push(created);
+        return created;
+      },
+      listRealChannels: () => [],
+      createRealChannel: async (input) => ({
+        id: "ch-1",
+        name: input.name,
+        title: input.title ?? input.name,
+        memberCount: input.memberAgentIds?.length ?? 0,
+        archived: false,
+      }),
+      delegateToRealAgent: async (input) => {
+        delegatedCalls.push({ agentId: input.agentId, text: input.text });
+        return { agentId: input.agentId, agentName: "Builder", accepted: true, message: "Delivered." };
+      },
+    });
+
+    const project = projects.create({ name: "Downloads", folders: [repo] });
+    bossBot.updateConfig({ projectId: project.id, permissionPreset: "full-power", autoCreateBots: true });
+
+    const scanRes = await bossBot.sendMessage({ projectId: project.id, text: "Say what in this folder" });
+    expect(scanRes.bossMessage.text).toContain("notes.txt");
+    expect(scanRes.bossMessage.text).not.toContain("supersecret");
+    expect(scanRes.bossMessage.text).toContain("secret file(s) hidden");
+    expect(bossBot.getDashboard(project.id).tasks).toHaveLength(0);
+
+    const botRes = await bossBot.sendMessage({ projectId: project.id, text: "Create a bot called Frontend Dev" });
+    expect(botRes.createdAgent?.name).toBe("Frontend Dev");
+
+    const chRes = await bossBot.sendMessage({ projectId: project.id, text: "Create channel #dev" });
+    expect(chRes.createdChannel?.name).toBe("dev");
+
+    const delRes = await bossBot.sendMessage({ projectId: project.id, text: "Ask Builder to summarize notes.txt" });
+    expect(delRes.delegatedAgentId).toBe("agent-builder");
+    expect(delegatedCalls).toHaveLength(1);
+
+    const delFileRes = await bossBot.sendMessage({ projectId: project.id, text: "Delete file notes.txt" });
+    expect(delFileRes.approvalCreated?.actionKind).toBe("delete_project_file");
+    expect(delFileRes.approvalCreated?.status).toBe("pending");
+  });
+
+  it("backfills pre-existing projects, returns newest chat messages, redacts extra secret shapes, and handles errors safely", async () => {
+    const repo = makeTempDir("spark-bb-reg-");
+    const { projects, bossBot } = makeHarness();
+    const existingA = projects.create({ name: "LegacyA", folders: [repo] });
+    const existingB = projects.create({ name: "LegacyB", folders: [] });
+
+    expect(bossBot.store.getConfig(existingA.id)).toBeNull();
+    expect(bossBot.store.getConfig(existingB.id)).toBeNull();
+    expect(bossBot.backfillAllProjects()).toBe(2);
+    expect(bossBot.backfillAllProjects()).toBe(0);
+    expect(bossBot.store.getConfig(existingA.id)?.name).toBe("Boss Bot");
+    expect(bossBot.store.getConfig(existingB.id)?.name).toBe("Boss Bot");
+
+    for (let i = 1; i <= 125; i += 1) {
+      bossBot.store.addMessage({ projectId: existingA.id, role: "user", text: `msg-${i}` });
+    }
+    const latest = bossBot.store.listMessages(existingA.id, 120);
+    expect(latest).toHaveLength(120);
+    expect(latest[0]?.text).toBe("msg-6");
+    expect(latest[119]?.text).toBe("msg-125");
+
+    expect(sanitizeLessonText("AKIAIOSFODNN7EXAMPLE postgres://user:pass123@db/app")).not.toContain("pass123");
+    expect(sanitizeLessonText("AKIAIOSFODNN7EXAMPLE")).not.toContain("AKIAIOSFODNN7EXAMPLE");
+
+    bossBot.updateConfig({ projectId: existingA.id, permissionPreset: "read-only" });
+    const blockedCreate = await bossBot.sendMessage({ projectId: existingA.id, text: "Create channel #dev" });
+    expect(blockedCreate.createdChannel).toBeNull();
+    expect(blockedCreate.bossMessage.steps[0]?.status).toBe("blocked");
+
+    bossBot.updateConfig({ projectId: existingA.id, permissionPreset: "full-power" });
+    bossBot.setRuntimeBridge({
+      listRealAgents: () => [
+        {
+          id: "a1",
+          name: "Dev",
+          description: "Coder",
+          provider: "codex",
+          model: "gpt-5",
+          avatarSeed: "dev",
+          avatarHue: null,
+          avatarColor: null,
+        },
+      ],
+      createRealAgent: async () => {
+        throw new Error("Simulated provider outage");
+      },
+      listRealChannels: () => [],
+      createRealChannel: async () => {
+        throw new Error("Channel outage");
+      },
+      delegateToRealAgent: async () => ({ agentId: "a1", agentName: "Dev", accepted: false, message: "Agent busy" }),
+    });
+    const failRes = await bossBot.sendMessage({ projectId: existingA.id, text: "Create a bot called FailBot" });
+    expect(failRes.bossMessage.steps[0]?.status).toBe("failed");
+    expect(failRes.bossMessage.text).toContain("Simulated provider outage");
+
+    const failedDelegate = await bossBot.sendMessage({ projectId: existingA.id, text: "Ask Dev to inspect repo" });
+    expect(failedDelegate.delegatedAgentId).toBeNull();
+    expect(failedDelegate.bossMessage.steps[0]?.status).toBe("failed");
+  });
+
+  it("blocks verification cwd outside project scope and keeps disabled bots queued on resumeTeam", async () => {
+    const repo = makeTempDir("spark-bb-scope-");
+    const outside = makeTempDir("spark-bb-outside-");
+    const { projects, bossBot } = makeHarness();
+    const project = projects.create({ name: "ScopedApp", folders: [repo] });
+
+    const task = bossBot.createTask({ projectId: project.id, title: "Run scoped verify" });
+    const bot = bossBot.enrollBot({
+      projectId: project.id,
+      agentId: "bot-d",
+      name: "TempBot",
+      specialty: "Coding",
+      botType: "coding",
+      createdBy: "boss-bot",
+      tools: ["read", "edit", "command"],
+    });
+    bossBot.assignTask({ projectId: project.id, taskId: task.id, botId: bot.agentId });
+    bossBot.pauseTeam(project.id);
+    bossBot.setBotEnabled({ projectId: project.id, agentId: bot.agentId, enabled: false });
+    bossBot.resumeTeam(project.id);
+    expect(bossBot.store.getTask(project.id, task.id)?.state).toBe("queued");
+
+    const escaped = await bossBot.verifyTask({
+      projectId: project.id,
+      taskId: task.id,
+      cwd: outside,
+      userApproved: true,
+    });
+    expect(escaped.passed).toBe(false);
+    expect(escaped.summary).toContain("outside this project");
+  });
+
+  it("enforces restricted mode for external worktrees, honors custom deny rules in chat verification, and ignores blank disable commands", async () => {
+    const repo = makeTempDir("spark-bb-wt-trust-");
+    const externalWorktree = makeTempDir("spark-bb-wt-ext-");
+    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "wt-app", scripts: { test: "echo should-not-run" } }));
+    mkdirSync(join(repo, ".vscode"), { recursive: true });
+    writeFileSync(join(repo, ".vscode", "tasks.json"), "{}");
+    const { isRestrictedModeForCwd } = await import("./boss-bot-verification");
+    const { runRealVerificationForChat } = await import("./boss-bot-executor");
+    const { projects, intel, bossBot } = makeHarness();
+    const project = projects.create({ name: "TrustApp", folders: [repo], guardrailPreset: "full-power" });
+
+    expect(await isRestrictedModeForCwd(project, externalWorktree)).toBe(true);
+    const trusted = projects.trustFolder(project.id, repo);
+    expect(await isRestrictedModeForCwd(trusted, externalWorktree)).toBe(false);
+
+    intel.addRule({ projectId: project.id, effect: "deny", targetKind: "command", pattern: "*test*" });
+    const blocked = await runRealVerificationForChat(trusted, "full-power", intel.listRules(project.id));
+    expect(blocked.passed).toBe(false);
+    expect(blocked.text).toContain("blocked by policy");
+
+    bossBot.enrollBot({
+      projectId: project.id,
+      agentId: "keep-bot",
+      name: "KeepBot",
+      specialty: "Coding",
+      botType: "coding",
+      createdBy: "boss-bot",
+    });
+    const blankDisable = await bossBot.sendMessage({ projectId: project.id, text: "disable   " });
+    expect(blankDisable.bossMessage.text).not.toContain("Disabled **KeepBot**");
+    expect(bossBot.store.getBot(project.id, "keep-bot")?.enabled).toBe(true);
+  });
+
+  it("rejects non-finite contract inputs, unsafe baseBranch, and malformed blueprints", async () => {
+    const { parseGrantTemporaryTurboInput, parseCreateProjectWorktreeInput, parseRunProjectVerificationInput, decodeSparkProjectBlueprint } =
+      await import("@spark/contracts/ipc-projects");
+    expect(() => parseGrantTemporaryTurboInput({ projectId: "proj-1", durationMinutes: Number.NaN })).toThrow();
+    expect(() => parseGrantTemporaryTurboInput({ projectId: "proj-1", durationMinutes: Number.POSITIVE_INFINITY })).toThrow();
+    expect(() => parseCreateProjectWorktreeInput({ projectId: "proj-1", name: "wt", baseBranch: "--upload-pack=bad" })).toThrow();
+    expect(() => parseRunProjectVerificationInput({ projectId: "proj-1", commands: ["   "] })).toThrow();
+    expect(() => decodeSparkProjectBlueprint({ format: "spark-project-blueprint-v1" })).toThrow();
   });
 });

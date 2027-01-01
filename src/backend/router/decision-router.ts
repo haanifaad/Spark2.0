@@ -155,6 +155,15 @@ export async function routeChannelSpeaker(
   }
 }
 
+export const REDACTED_DECISION_API_KEY = "********";
+
+export function redactDecisionRouterConfig(config: DecisionRouterConfig): DecisionRouterConfig {
+  return {
+    ...config,
+    apiKey: config.apiKey ? REDACTED_DECISION_API_KEY : "",
+  };
+}
+
 export class DecisionRouterStore {
   constructor(private readonly db: DatabaseSync) {}
 
@@ -200,6 +209,8 @@ export class DecisionRouterStore {
     if (input.baseUrl?.trim()) {
       validateDecisionBaseUrl(input.baseUrl.trim());
     }
+    const trimmedKey = input.apiKey.trim();
+    const apiKey = trimmedKey === REDACTED_DECISION_API_KEY ? this.getConfig().apiKey : trimmedKey;
     const threshold = Math.max(0.1, Math.min(0.99, input.confidenceThreshold ?? 0.6));
     cachedStatement(
       this.db,
@@ -218,7 +229,7 @@ export class DecisionRouterStore {
     ).run(
       input.enabled ? 1 : 0,
       input.provider,
-      input.apiKey.trim(),
+      apiKey,
       (input.accountId ?? "").trim(),
       (input.baseUrl ?? "").trim(),
       (input.model ?? "").trim(),

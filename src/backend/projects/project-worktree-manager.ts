@@ -35,6 +35,25 @@ export async function listProjectWorktrees(repoPath: string): Promise<ProjectWor
   return entries;
 }
 
+function normalizeComparablePath(target: string): string {
+  const resolved = resolve(target);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+export async function isRegisteredProjectWorktree(repoPath: string, worktreePath: string): Promise<boolean> {
+  const targetKey = normalizeComparablePath(worktreePath);
+  const worktrees = await listProjectWorktrees(repoPath);
+  return worktrees.some((entry) => normalizeComparablePath(entry.path) === targetKey);
+}
+
+function assertValidBaseBranch(baseBranch: string): string {
+  const trimmed = baseBranch.trim();
+  if (trimmed.startsWith("-") || !/^[A-Za-z0-9._/@-]+$/.test(trimmed)) {
+    throw new Error("Invalid base branch name.");
+  }
+  return trimmed;
+}
+
 export async function createProjectWorktree(
   repoPath: string,
   name: string,
@@ -46,7 +65,7 @@ export async function createProjectWorktree(
   const targetPath = join(rootDir, slug);
   const branchName = `spark/${slug}`;
   const args = ["worktree", "add", "-b", branchName, targetPath];
-  if (baseBranch?.trim()) args.push(baseBranch.trim());
+  if (baseBranch?.trim()) args.push(assertValidBaseBranch(baseBranch));
   await runGit(repoPath, args);
   const headRes = await runGit(targetPath, ["rev-parse", "--short", "HEAD"], { allowExitCodes: [0, 128] });
   return {
@@ -73,6 +92,11 @@ export async function getProjectWorktreeDiff(worktreePath: string): Promise<Proj
 }
 
 export async function removeProjectWorktree(repoPath: string, worktreePath: string, force = false): Promise<void> {
-  const args = ["worktree", "remove", ...(force ? ["--force"] : []), resolve(worktreePath)];
+  const resolvedTarget = resolve(worktreePath);
+  const registered = await isRegisteredProjectWorktree(repoPath, resolvedTarget);
+  if (!registered || normalizeComparablePath(resolvedTarget) === normalizeComparablePath(repoPath)) {
+    throw new Error("Worktree path does not belong to this project.");
+  }
+  const args = ["worktree", "remove", ...(force ? ["--force"] : []), "--", resolvedTarget];
   await runGit(repoPath, args);
 }

@@ -162,4 +162,32 @@ describe("OpenBotIntegrationStore", () => {
     const removed = await store.removeImportedAgent(localId);
     expect(removed.importedAgents).toEqual([]);
   });
+
+  it("supports async safeStorage vault encryption, decryption, and reconnect persistence", async () => {
+    const dir = makeTempDir();
+    const vault = {
+      isAvailable: async () => true,
+      encrypt: async (plain: string) => `v2:${Buffer.from(plain, "utf8").toString("base64")}`,
+      decrypt: async (cipher: string) => {
+        if (!cipher.startsWith("v2:")) throw new Error("unexpected cipher");
+        return Buffer.from(cipher.slice(3), "base64").toString("utf8");
+      },
+    };
+    const store1 = new OpenBotIntegrationStore({ userDataPath: dir, adapter: createMockAdapter(), vault });
+    const connected1 = await store1.connect({
+      serverUrl: "http://127.0.0.1:4100",
+      authKind: "bearer-token",
+      secret: "valid-secret",
+    });
+    expect(connected1.status).toBe("connected");
+    expect(connected1.hasStoredSecret).toBe(true);
+
+    // Reloaded store reconnects without re-supplying secret by decrypting asynchronously.
+    const store2 = new OpenBotIntegrationStore({ userDataPath: dir, adapter: createMockAdapter(), vault });
+    const connected2 = await store2.connect({
+      serverUrl: "http://127.0.0.1:4100",
+      authKind: "bearer-token",
+    });
+    expect(connected2.status).toBe("connected");
+  });
 });

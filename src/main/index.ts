@@ -1163,9 +1163,10 @@ function registerIpcHandlers({
       openbotIntegration: new OpenBotIntegrationStore({
         userDataPath: app.getPath("userData"),
         vault: {
-          isAvailable: () => safeStorage.isEncryptionAvailable(),
-          encrypt: (plainText) => safeStorage.encryptString(plainText).toString("base64"),
-          decrypt: (cipherText) => safeStorage.decryptString(Buffer.from(cipherText, "base64")),
+          isAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
+          encrypt: async (plainText) => (await safeStorage.encryptStringAsync(plainText)).toString("base64"),
+          decrypt: async (cipherText) =>
+            (await safeStorage.decryptStringAsync(Buffer.from(cipherText, "base64"))).result,
         },
       }),
     }),
@@ -1225,7 +1226,7 @@ function registerIpcHandlers({
     ...crmIpcHandlers({ crm, remoteServers }),
     ...emailIpcHandlers({ email, remoteServers, getMainWindow: getDialogParent, translate: language.translate }),
     ...smartInboxIpcHandlers({ smartInbox, host, remoteServers }),
-    ...projectIpcHandlers({ service, getMainWindow: getDialogParent }),
+    ...projectIpcHandlers({ service, host, remoteServers, getMainWindow: getDialogParent }),
     ...workspaceDiffIpcHandlers({ service, remoteServers }),
     ...sparkFeaturesIpcHandlers({ service, remoteServers }),
     ...routineResultIpcHandlers({ routineResults, remoteServers }),

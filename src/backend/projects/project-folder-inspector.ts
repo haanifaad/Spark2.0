@@ -28,6 +28,28 @@ const EXECUTABLE_CONFIGS = [
   ".claude/settings.json",
 ] as const;
 
+const PACKAGE_LIFECYCLE_SCRIPTS = ["preinstall", "install", "postinstall", "prepare"] as const;
+
+async function detectPackageLifecycleScripts(folderPath: string): Promise<string[]> {
+  const pkgPath = join(folderPath, "package.json");
+  try {
+    const raw = await readFile(pkgPath, "utf8");
+    const parsed = JSON.parse(raw) as { scripts?: Record<string, unknown> };
+    const scripts = parsed.scripts;
+    if (!scripts || typeof scripts !== "object") return [];
+    const hits: string[] = [];
+    for (const name of PACKAGE_LIFECYCLE_SCRIPTS) {
+      const value = scripts[name];
+      if (typeof value === "string" && value.trim().length > 0) {
+        hits.push(`package.json (scripts.${name})`);
+      }
+    }
+    return hits;
+  } catch {
+    return [];
+  }
+}
+
 async function pathExists(candidate: string): Promise<boolean> {
   return stat(candidate).then(
     () => true,
@@ -74,7 +96,7 @@ export async function inspectProjectFolder(rawPath: string): Promise<ProjectFold
     };
   }
 
-  const [{ isGitRepo, gitBranch }, stackHits, instructionHits, execHits] = await Promise.all([
+  const [{ isGitRepo, gitBranch }, stackHits, instructionHits, execHits, pkgLifecycleHits] = await Promise.all([
     readGitBranch(folderPath),
     Promise.all(
       STACK_MARKERS.map(async ([file, label]) => ((await pathExists(join(folderPath, file))) ? label : null)),
@@ -85,11 +107,12 @@ export async function inspectProjectFolder(rawPath: string): Promise<ProjectFold
     Promise.all(
       EXECUTABLE_CONFIGS.map(async (file) => ((await pathExists(join(folderPath, file))) ? file : null)),
     ),
+    detectPackageLifecycleScripts(folderPath),
   ]);
 
   const stackMarkers = [...new Set(stackHits.filter((item): item is string => item !== null))];
   const instructionFiles = instructionHits.filter((item) => item !== null);
-  const executableConfigs = execHits.filter((item) => item !== null);
+  const executableConfigs = [...execHits.filter((item) => item !== null), ...pkgLifecycleHits];
 
   return {
     path: folderPath,

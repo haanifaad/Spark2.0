@@ -520,6 +520,7 @@ import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@spark/contracts/team-proto
 import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@spark/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@spark/contracts/team-protocol/whatsapp-read-only-v1";
 import { SMART_INBOX_CAPABILITY } from "@spark/contracts/team-protocol/smart-inbox-v1";
+import { PROJECTS_TEAM_CAPABILITY } from "@spark/contracts/team-protocol/projects-v1";
 import { WORKFLOW_BUILDER_CAPABILITY } from "@spark/contracts/team-protocol/workflow-builder-v1";
 import {
   WORKFLOW_PRESENCE_CAPABILITY,
@@ -670,6 +671,7 @@ import { routeDiscordAccess } from "./team-api/route-discord-access";
 import { routeEmail } from "./team-api/route-email";
 import { routeEvents } from "./team-api/route-events";
 import { routeSmartInbox } from "./team-api/route-smart-inbox";
+import { routeProjects } from "./team-api/route-projects";
 import { routeSparkFeatures } from "./team-api/route-spark-features";
 import { routeFeedbackWithdraw } from "./team-api/route-feedback-withdraw";
 import { routeFiles } from "./team-api/route-files";
@@ -2100,7 +2102,8 @@ export class TeamApiServer {
       if ((await routeAgentMemoryProvenance(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeWorkspaceDiff(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeSmartInbox(context, this.#options.smartInbox)) === "handled") return;
-      if ((await routeSparkFeatures(context, this.#options.agents)) === "handled") return;
+      if ((await routeProjects(context, this.#options.agents)) === "handled") return;
+      if ((await routeSparkFeatures(context, this.#options.agents, hidden, newAgentHidden)) === "handled") return;
       if ((await routeWorkspaceDirectory(context, this.#options.agents, hidden)) === "handled") return;
       if (
         (await routeSpreadsheetCells(context, { agents: this.#options.agents, hiddenAgentIds: hidden })) === "handled"
@@ -4380,6 +4383,12 @@ export class TeamApiServer {
         if (capability === WATCH_RELAY_TEAM_CAPABILITY) return this.#options.watchRelay?.available() === true;
         if (capability === SCREEN_DIVE_CAPABILITY) return this.#options.screenDive?.() !== undefined;
         if (capability === SMART_INBOX_CAPABILITY) return this.#options.smartInbox !== undefined;
+        if (capability === PROJECTS_TEAM_CAPABILITY)
+          return (
+            this.#options.agents.projects !== undefined &&
+            this.#options.agents.projectIntelligence !== undefined &&
+            this.#options.agents.bossBot !== undefined
+          );
         if (capability === PLUGIN_CATALOG_CAPABILITY) return this.#options.pluginCatalogLoaded?.() === true;
         return true;
       },

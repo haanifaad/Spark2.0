@@ -269,6 +269,9 @@ export type TeamApiAgents = TeamApiAgentMethods & {
   >;
   readonly meetEnabled?: boolean;
   readonly meetModelSettings?: AgentService["meetModelSettings"];
+  readonly projects?: AgentService["projects"];
+  readonly projectIntelligence?: AgentService["projectIntelligence"];
+  readonly bossBot?: AgentService["bossBot"];
   on: (event: "event", listener: (event: AgentEvent, memberId?: string) => void) => void;
   off: (event: "event", listener: (event: AgentEvent, memberId?: string) => void) => void;
 };

@@ -42,8 +42,57 @@ export async function detectVerificationCommands(cwd: string): Promise<string[]>
   return [...new Set(cmds)];
 }
 
-export async function runVerificationStep(cwd: string, command: string): Promise<ProjectVerificationStepResult> {
+function terminateProcessTree(child: ReturnType<typeof spawn>, isWin: boolean): void {
+  const pid = child.pid;
+  if (typeof pid !== "number") {
+    try {
+      child.kill();
+    } catch {
+      // ignore already exited child
+    }
+    return;
+  }
+  if (isWin) {
+    try {
+      const killer = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], {
+        windowsHide: true,
+        stdio: "ignore",
+      });
+      killer.once("error", () => {
+        try {
+          child.kill();
+        } catch {
+          // ignore
+        }
+      });
+      killer.unref();
+    } catch {
+      try {
+        child.kill();
+      } catch {
+        // ignore
+      }
+    }
+    return;
+  }
+  try {
+    process.kill(-pid, "SIGTERM");
+  } catch {
+    try {
+      child.kill("SIGTERM");
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function runVerificationStep(
+  cwd: string,
+  command: string,
+  options?: { timeoutMs?: number },
+): Promise<ProjectVerificationStepResult> {
   const started = Date.now();
+  const timeoutMs = options?.timeoutMs ?? STEP_TIMEOUT_MS;
   return await new Promise<ProjectVerificationStepResult>((resolveStep) => {
     let output = "";
     let finished = false;
@@ -54,6 +103,7 @@ export async function runVerificationStep(cwd: string, command: string): Promise
       {
         cwd,
         windowsHide: true,
+        detached: !isWin,
         stdio: ["ignore", "pipe", "pipe"],
       },
     );
@@ -61,15 +111,15 @@ export async function runVerificationStep(cwd: string, command: string): Promise
     const timer = setTimeout(() => {
       if (finished) return;
       finished = true;
-      child.kill();
+      terminateProcessTree(child, isWin);
       resolveStep({
         command,
         exitCode: 124,
         passed: false,
-        output: `${output}\n[Timed out after ${STEP_TIMEOUT_MS / 1000}s]`.slice(-MAX_OUTPUT_CHARS),
+        output: `${output}\n[Timed out after ${timeoutMs / 1000}s]`.slice(-MAX_OUTPUT_CHARS),
         durationMs: Date.now() - started,
       });
-    }, STEP_TIMEOUT_MS);
+    }, timeoutMs);
 
     const append = (chunk: Buffer) => {
       if (output.length < MAX_OUTPUT_CHARS * 2) {

@@ -5,7 +5,7 @@ import type {
   ProjectTurboGrant,
   VoiceProjectIntent,
 } from "@spark/contracts/ipc-projects";
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { LocalPermissionsPicker } from "./LocalPermissionsPicker";
 
 export interface ProjectContextBarProps {
@@ -30,6 +30,28 @@ function presetLabel(preset: ProjectGuardrailPreset): string {
 
 export function ProjectContextBar(props: ProjectContextBarProps) {
   const [permMenuOpen, setPermMenuOpen] = createSignal(false);
+  let menuContainerRef: HTMLDivElement | undefined;
+
+  createEffect(
+    () => permMenuOpen(),
+    (open) => {
+      if (!open) return;
+      const handlePointerDown = (event: MouseEvent) => {
+        if (menuContainerRef && event.target instanceof Node && !menuContainerRef.contains(event.target)) {
+          setPermMenuOpen(false);
+        }
+      };
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") setPermMenuOpen(false);
+      };
+      window.addEventListener("mousedown", handlePointerDown);
+      window.addEventListener("keydown", handleKeyDown);
+      return () => {
+        window.removeEventListener("mousedown", handlePointerDown);
+        window.removeEventListener("keydown", handleKeyDown);
+      };
+    },
+  );
 
   const handleSubmit = async () => {
     const text = props.draft.trim();
@@ -43,7 +65,7 @@ export function ProjectContextBar(props: ProjectContextBarProps) {
   };
 
   return (
-    <div class="relative border-t border-white/10 bg-[#0d0f13]/95 px-4 pb-3 pt-2 backdrop-blur">
+    <div ref={menuContainerRef} class="relative border-t border-white/10 bg-[#0d0f13]/95 px-4 pb-3 pt-2 backdrop-blur">
       {/* Floating Local Permissions popover */}
       <Show when={permMenuOpen()}>
         <div class="absolute bottom-full right-4 z-40 mb-2 w-[360px] shadow-2xl">

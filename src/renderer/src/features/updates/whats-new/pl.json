@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.1.1",
+    "date": "2026-12-31",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Rozmawiaj z Boss Botem w projekcie. Twórz boty i kanały lub deleguj zadania w rozmowie.",
+          "Zarządzaj projektami na połączonych hostach SPARK z dostępem opartym na rolach."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Asynchroniczny bezpieczny magazyn zwiększa niezawodność kopii zapasowych i integracji."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-30",
     "notices": [],

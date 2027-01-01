@@ -391,6 +391,96 @@ export interface BossBotSupervisionReport {
   reassignedTaskIds: string[];
 }
 
+export interface BossBotChatStep {
+  id: string;
+  label: string;
+  detail: string;
+  status: "done" | "running" | "failed" | "blocked";
+  durationMs?: number;
+}
+
+export interface BossBotChatAttachment {
+  kind: "folder" | "file" | "agent" | "channel" | "task";
+  label: string;
+  ref: string;
+}
+
+export interface BossBotChatMessage {
+  id: string;
+  projectId: string;
+  role: "user" | "boss" | "system";
+  text: string;
+  steps: BossBotChatStep[];
+  attachments: BossBotChatAttachment[];
+  approvalId: string | null;
+  createdAt: string;
+}
+
+export interface BossBotRealAgentSummary {
+  id: string;
+  name: string;
+  description: string;
+  provider: string;
+  model: string;
+  avatarSeed: string;
+  avatarHue: number | null;
+  avatarColor: string | null;
+}
+
+export interface BossBotRealChannelSummary {
+  id: string;
+  name: string;
+  title: string;
+  memberCount: number;
+  archived: boolean;
+}
+
+export interface SendBossBotMessageInput {
+  projectId: string;
+  text: string;
+  allowSubagents?: boolean;
+}
+
+export interface SendBossBotMessageResult {
+  userMessage: BossBotChatMessage;
+  bossMessage: BossBotChatMessage;
+  approvalCreated: BossBotApproval | null;
+  createdAgent: BossBotRealAgentSummary | null;
+  createdChannel: BossBotRealChannelSummary | null;
+  delegatedAgentId: string | null;
+}
+
+export interface CreateRealProjectAgentInput {
+  projectId: string;
+  name: string;
+  description: string;
+  botType?: BossBotManagedBotType;
+  specialty?: string;
+  provider?: string;
+  model?: string;
+}
+
+export interface CreateRealProjectChannelInput {
+  projectId: string;
+  name: string;
+  title?: string;
+  instructions?: string;
+  memberAgentIds?: string[];
+}
+
+export interface DelegateToRealAgentInput {
+  projectId: string;
+  agentId: string;
+  text: string;
+}
+
+export interface DelegateToRealAgentResult {
+  agentId: string;
+  agentName: string;
+  accepted: boolean;
+  message: string;
+}
+
 export interface BossBotDashboardSnapshot {
   config: BossBotConfig;
   bots: BossBotMember[];
@@ -402,6 +492,9 @@ export interface BossBotDashboardSnapshot {
   traces: BossBotDecisionTrace[];
   insights: BossBotCommunicationInsight[];
   lessons: BossBotCrossProjectLesson[];
+  messages: BossBotChatMessage[];
+  realAgents: BossBotRealAgentSummary[];
+  realChannels: BossBotRealChannelSummary[];
   safetyMatrix: readonly BossBotSafetyRule[];
 }
 
@@ -783,7 +876,9 @@ export function parseTransitionBossBotTaskInput(value: unknown): TransitionBossB
     taskId: value.taskId,
     nextState: value.nextState,
     ...(value.error === null || isString(value.error) ? { error: value.error } : {}),
-    ...(isNumber(value.tokensUsed) ? { tokensUsed: Math.max(0, Math.round(value.tokensUsed)) } : {}),
+    ...(isNumber(value.tokensUsed) && Number.isFinite(value.tokensUsed)
+      ? { tokensUsed: Math.max(0, Math.round(value.tokensUsed)) }
+      : {}),
     ...(isString(value.reason) ? { reason: value.reason.trim().slice(0, 500) } : {}),
   };
 }
@@ -899,7 +994,18 @@ export function decodeBossBotActionEvaluation(v: unknown): BossBotActionEvaluati
 }
 
 export function decodeBossBotDashboardSnapshot(v: unknown): BossBotDashboardSnapshot {
-  if (!isDynamicRecord(v) || !isDynamicRecord(v.config) || !Array.isArray(v.bots) || !Array.isArray(v.tasks)) {
+  if (
+    !isDynamicRecord(v) ||
+    !isDynamicRecord(v.config) ||
+    !Array.isArray(v.bots) ||
+    !Array.isArray(v.tasks) ||
+    !Array.isArray(v.approvals) ||
+    !Array.isArray(v.runs) ||
+    !Array.isArray(v.messages) ||
+    !Array.isArray(v.realAgents) ||
+    !Array.isArray(v.realChannels) ||
+    !isDynamicRecord(v.health)
+  ) {
     throw new Error("Invalid Boss Bot dashboard snapshot.");
   }
   return v as unknown as BossBotDashboardSnapshot;
@@ -995,4 +1101,104 @@ export function decodeBossBotCrossProjectLesson(v: unknown): BossBotCrossProject
 export function decodeBossBotCrossProjectLessonList(v: unknown): BossBotCrossProjectLesson[] {
   if (!Array.isArray(v)) throw new Error("Invalid Boss Bot lessons.");
   return v as BossBotCrossProjectLesson[];
+}
+
+export function parseSendBossBotMessageInput(value: unknown): SendBossBotMessageInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.projectId)) {
+    throw new Error("Invalid Boss Bot message input.");
+  }
+  const text = asBoundedString(value.text, 4000);
+  if (!text) throw new Error("Message cannot be empty.");
+  return {
+    projectId: value.projectId,
+    text,
+    ...(isBoolean(value.allowSubagents) ? { allowSubagents: value.allowSubagents } : {}),
+  };
+}
+
+export function parseCreateRealProjectAgentInput(value: unknown): CreateRealProjectAgentInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.projectId)) {
+    throw new Error("Invalid project bot creation input.");
+  }
+  const name = asBoundedString(value.name, 80);
+  if (!name) throw new Error("Bot name is required.");
+  const description = asBoundedString(value.description, 600) ?? `Specialist bot for this project.`;
+  return {
+    projectId: value.projectId,
+    name,
+    description,
+    ...(isOneOf(BOSS_BOT_MANAGED_BOT_TYPES, value.botType) ? { botType: value.botType } : {}),
+    ...(isString(value.specialty) ? { specialty: value.specialty.trim().slice(0, 200) } : {}),
+    ...(isString(value.provider) ? { provider: value.provider.trim().slice(0, 120) } : {}),
+    ...(isString(value.model) ? { model: value.model.trim().slice(0, 160) } : {}),
+  };
+}
+
+export function parseCreateRealProjectChannelInput(value: unknown): CreateRealProjectChannelInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.projectId)) {
+    throw new Error("Invalid project channel creation input.");
+  }
+  const rawName = asBoundedString(value.name, 60);
+  if (!rawName) throw new Error("Channel name is required.");
+  const name = rawName.replace(/^#/, "").trim();
+  if (!name) throw new Error("Channel name is required.");
+  return {
+    projectId: value.projectId,
+    name,
+    ...(isString(value.title) ? { title: value.title.trim().slice(0, 120) } : {}),
+    ...(isString(value.instructions) ? { instructions: value.instructions.trim().slice(0, 2000) } : {}),
+    ...(isStringArray(value.memberAgentIds) ? { memberAgentIds: value.memberAgentIds.slice(0, 24) } : {}),
+  };
+}
+
+export function parseDelegateToRealAgentInput(value: unknown): DelegateToRealAgentInput {
+  if (
+    !isDynamicRecord(value) ||
+    !isIdentifier(value.projectId) ||
+    !isString(value.agentId) ||
+    !value.agentId.trim()
+  ) {
+    throw new Error("Invalid delegation input.");
+  }
+  const text = asBoundedString(value.text, 4000);
+  if (!text) throw new Error("Message text is required.");
+  return { projectId: value.projectId, agentId: value.agentId.trim(), text };
+}
+
+export function decodeSendBossBotMessageResult(v: unknown): SendBossBotMessageResult {
+  if (
+    !isDynamicRecord(v) ||
+    !isDynamicRecord(v.userMessage) ||
+    !isString(v.userMessage.id) ||
+    !isString(v.userMessage.text) ||
+    !isDynamicRecord(v.bossMessage) ||
+    !isString(v.bossMessage.id) ||
+    !isString(v.bossMessage.text) ||
+    !Array.isArray(v.bossMessage.steps) ||
+    !Array.isArray(v.bossMessage.attachments)
+  ) {
+    throw new Error("Invalid Boss Bot message result.");
+  }
+  return v as unknown as SendBossBotMessageResult;
+}
+
+export function decodeBossBotRealAgentSummary(v: unknown): BossBotRealAgentSummary {
+  if (!isDynamicRecord(v) || !isString(v.id) || !isString(v.name)) {
+    throw new Error("Invalid project agent summary.");
+  }
+  return v as unknown as BossBotRealAgentSummary;
+}
+
+export function decodeBossBotRealChannelSummary(v: unknown): BossBotRealChannelSummary {
+  if (!isDynamicRecord(v) || !isString(v.id) || !isString(v.name)) {
+    throw new Error("Invalid project channel summary.");
+  }
+  return v as unknown as BossBotRealChannelSummary;
+}
+
+export function decodeDelegateToRealAgentResult(v: unknown): DelegateToRealAgentResult {
+  if (!isDynamicRecord(v) || !isString(v.agentId) || !isBoolean(v.accepted)) {
+    throw new Error("Invalid delegation result.");
+  }
+  return v as unknown as DelegateToRealAgentResult;
 }

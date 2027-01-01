@@ -87,6 +87,7 @@ import { migration as migration0093 } from "./0093-openmaus-runtime-stores";
 import { migration as migration0094 } from "./0094-projects-core";
 import { migration as migration0095 } from "./0095-project-intelligence";
 import { migration as migration0096 } from "./0096-boss-bot";
+import { migration as migration0097 } from "./0097-boss-bot-chat";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -180,4 +181,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   migration0094,
   migration0095,
   migration0096,
+  migration0097,
 ];

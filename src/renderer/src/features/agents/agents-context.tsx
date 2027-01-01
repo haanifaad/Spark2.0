@@ -28,6 +28,7 @@ import { createSimpleContext } from "../../simple-context";
 import { useUiErrors } from "../../ui-errors";
 import type { AgentSettingsRequest } from "../conversation/conversation-types";
 import { useDirectMessages } from "../conversation/direct-messages-context";
+import { useProjects } from "../projects/projects-context";
 import { remoteAdminServer } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useWindowPage } from "../window/window-page-context";
@@ -45,6 +46,7 @@ const Agents = createSimpleContext({
   init: () => {
     const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
     const { activeDirectMember, setDirectTyping } = useDirectMessages();
+    const projects = useProjects();
     const windowPage = useWindowPage();
     const { uiErrors, setUiErrors, appendUiError } = useUiErrors();
 
@@ -247,6 +249,7 @@ const Agents = createSimpleContext({
 
     function openAgentSetup(): void {
       windowPage.showAgents();
+      projects.selectProject(null);
       if (agentSetupOpen()) return;
       setDirectTyping(false);
       resetAgentSetupDraft();

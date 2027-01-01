@@ -21,7 +21,7 @@ import type {
   SparkProjectBlueprint,
   VoiceProjectIntent,
 } from "@spark/contracts/ipc-projects";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { LocalPermissionsPicker } from "./LocalPermissionsPicker";
 import { ProjectContextBar } from "./ProjectContextBar";
 
@@ -29,10 +29,14 @@ type ProjectTab = "overview" | "tasks" | "xray" | "worktrees" | "verify" | "deci
 
 export interface ProjectWorkspaceViewProps {
   project: ProjectSummary;
+  serverId?: string;
+  isRemoteHost?: boolean;
+  dockInset?: boolean;
   onProjectUpdated: (project: ProjectSummary) => void;
   onClose: () => void;
   onStartAgentChat: () => void;
   onOpenBossBot?: () => void;
+  onArchiveProject?: () => void;
 }
 
 const TABS: ReadonlyArray<{ id: ProjectTab; label: string }> = [
@@ -50,6 +54,13 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
   const [tab, setTab] = createSignal<ProjectTab>("overview");
   const [statusMessage, setStatusMessage] = createSignal<string | null>(null);
   const [draft, setDraft] = createSignal("");
+  const [confirmArchive, setConfirmArchive] = createSignal(false);
+  let statusTimer: number | undefined;
+  let loadSeq = 0;
+
+  onCleanup(() => {
+    if (statusTimer !== undefined) window.clearTimeout(statusTimer);
+  });
 
   // Shared intelligence state
   const [tasks, setTasks] = createSignal<ProjectTask[]>([]);
@@ -89,20 +100,45 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
   const activeReplayEvent = createMemo(() => replayEvents()[replayIndex()] ?? null);
 
   const flash = (msg: string) => {
+    if (statusTimer !== undefined) window.clearTimeout(statusTimer);
     setStatusMessage(msg);
-    window.setTimeout(() => {
+    statusTimer = window.setTimeout(() => {
       if (statusMessage() === msg) setStatusMessage(null);
+      statusTimer = undefined;
     }, 3500);
   };
 
   async function loadAll(projectId: string) {
+    const reqId = ++loadSeq;
     const api = window.openbot.projects;
+    const sid = props.serverId;
+    if (props.isRemoteHost) {
+      const [taskList, decList] = await Promise.all([
+        api.listTasks({ projectId }, sid).catch(() => []),
+        api.listDecisions({ projectId }, sid).catch(() => []),
+      ]);
+      if (reqId !== loadSeq || props.project.id !== projectId) return;
+      setTasks(taskList);
+      setEvents([]);
+      setReplayIndex(0);
+      setDecisions(decList);
+      setRules([]);
+      setTurboGrant(null);
+      setXray(null);
+      setWorktrees([]);
+      setWorktreeDiff(null);
+      setVerifyCommands([]);
+      setSelectedVerifyCommands([]);
+      setVerifyRuns([]);
+      setReviewComments([]);
+      return;
+    }
     const [ctx, taskList, eventList, decList, ruleList, grant, report, wtList, cmds, runs, comments] =
       await Promise.all([
         api.getContextState({ projectId }).catch(() => null),
-        api.listTasks({ projectId }).catch(() => []),
+        api.listTasks({ projectId }, sid).catch(() => []),
         api.listEvents({ projectId }).catch(() => []),
-        api.listDecisions({ projectId }).catch(() => []),
+        api.listDecisions({ projectId }, sid).catch(() => []),
         api.listRules({ projectId }).catch(() => []),
         api.getTurboGrant({ projectId }).catch(() => null),
         api.getXRay({ projectId }).catch(() => null),
@@ -111,6 +147,7 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
         api.listVerificationRuns({ projectId }).catch(() => []),
         api.listReviewComments({ projectId }).catch(() => []),
       ]);
+    if (reqId !== loadSeq || props.project.id !== projectId) return;
     if (ctx) {
       if (TABS.some((t) => t.id === ctx.activeTab)) setTab(ctx.activeTab as ProjectTab);
       setDraft(ctx.lastPromptDraft);
@@ -123,6 +160,7 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
     setTurboGrant(grant);
     setXray(report);
     setWorktrees(wtList);
+    setWorktreeDiff(null);
     setVerifyCommands(cmds);
     setSelectedVerifyCommands(cmds);
     setVerifyRuns(runs);
@@ -132,6 +170,10 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
   createEffect(
     () => props.project.id,
     (projectId) => {
+      setConfirmArchive(false);
+      setConflictWarnings([]);
+      setPolicyEval(null);
+      setBlueprintJson("");
       void loadAll(projectId);
     },
   );
@@ -154,21 +196,29 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
     guardrailPreset?: ProjectGuardrailPreset;
     lifecycleStage?: ProjectLifecycleStage;
   }) => {
-    const updated = await window.openbot.projects.update({ projectId: props.project.id, ...patch });
-    props.onProjectUpdated(updated);
-    await refreshEvents();
+    try {
+      const updated = await window.openbot.projects.update({ projectId: props.project.id, ...patch });
+      props.onProjectUpdated(updated);
+      await refreshEvents();
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Could not update project.");
+    }
   };
 
   const handleAddFolder = async () => {
-    const picked = await window.openbot.projects.pickFolders();
-    if (picked.cancelled || picked.inspections.length === 0) return;
-    let latest = props.project;
-    for (const item of picked.inspections) {
-      latest = await window.openbot.projects.addFolder({ projectId: props.project.id, path: item.path });
+    try {
+      const picked = await window.openbot.projects.pickFolders();
+      if (picked.cancelled || picked.inspections.length === 0) return;
+      let latest = props.project;
+      for (const item of picked.inspections) {
+        latest = await window.openbot.projects.addFolder({ projectId: props.project.id, path: item.path });
+      }
+      props.onProjectUpdated(latest);
+      await refreshEvents();
+      flash(`Added ${picked.inspections.length} folder(s).`);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Could not add folder.");
     }
-    props.onProjectUpdated(latest);
-    await refreshEvents();
-    flash(`Added ${picked.inspections.length} folder(s).`);
   };
 
   const handleRunXRay = async () => {
@@ -178,6 +228,8 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
       setXray(report);
       await refreshEvents();
       flash(`X-Ray complete: ${report.fileCount} files scanned.`);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "X-Ray scan failed.");
     } finally {
       setXrayBusy(false);
     }
@@ -192,6 +244,8 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
       setVerifyRuns((prev) => [run, ...prev]);
       await refreshEvents();
       flash(`Verification ${run.status.toUpperCase()}.`);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Verification failed.");
     } finally {
       setVerifyBusy(false);
     }
@@ -217,30 +271,41 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
   };
 
   const handleGrantTurbo = async (minutes: number) => {
-    const grant = await window.openbot.projects.grantTemporaryTurbo({
-      projectId: props.project.id,
-      durationMinutes: minutes,
-    });
-    setTurboGrant(grant);
-    const updated = await window.openbot.projects.get({ projectId: props.project.id });
-    if (updated) props.onProjectUpdated(updated);
-    await refreshEvents();
-    flash(`Temporary Turbo enabled for ${minutes} min.`);
+    try {
+      const grant = await window.openbot.projects.grantTemporaryTurbo({
+        projectId: props.project.id,
+        durationMinutes: minutes,
+      });
+      setTurboGrant(grant);
+      const updated = await window.openbot.projects.get({ projectId: props.project.id });
+      if (updated) props.onProjectUpdated(updated);
+      await refreshEvents();
+      flash(`Temporary Turbo enabled for ${minutes} min.`);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Could not enable Temporary Turbo.");
+    }
   };
 
   const handleRevokeTurbo = async () => {
-    await window.openbot.projects.revokeTurbo({ projectId: props.project.id });
-    setTurboGrant(null);
-    const updated = await window.openbot.projects.get({ projectId: props.project.id });
-    if (updated) props.onProjectUpdated(updated);
-    await refreshEvents();
-    flash("Reverted from Temporary Turbo.");
+    try {
+      await window.openbot.projects.revokeTurbo({ projectId: props.project.id });
+      setTurboGrant(null);
+      const updated = await window.openbot.projects.get({ projectId: props.project.id });
+      if (updated) props.onProjectUpdated(updated);
+      await refreshEvents();
+      flash("Reverted from Temporary Turbo.");
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Could not revoke Temporary Turbo.");
+    }
   };
 
   return (
     <div class="flex h-full min-h-0 flex-1 flex-col bg-[#0f1116] text-[#f3f4f6]">
       {/* Header */}
-      <div class="flex items-center justify-between border-b border-white/10 px-5 py-3">
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-5 py-3"
+        style={{ "padding-right": props.dockInset ? "76px" : "56px" }}
+      >
         <div class="min-w-0">
           <div class="flex items-center gap-2.5">
             <h1 class="truncate text-[17px] font-semibold text-white">{props.project.name}</h1>
@@ -276,6 +341,40 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
           >
             {xrayBusy() ? "Scanning…" : "Run X-Ray"}
           </button>
+          <Show when={props.onArchiveProject}>
+            <Show
+              when={confirmArchive()}
+              fallback={
+                <button
+                  type="button"
+                  onClick={() => setConfirmArchive(true)}
+                  class="rounded-lg bg-white/6 px-2.5 py-1.5 text-[12px] text-amber-200/85 hover:bg-amber-500/20"
+                >
+                  Archive
+                </button>
+              }
+            >
+              <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmArchive(false);
+                    props.onArchiveProject?.();
+                  }}
+                  class="rounded-lg bg-amber-500/30 px-2.5 py-1.5 text-[12px] font-medium text-amber-100 hover:bg-amber-500/45"
+                >
+                  Confirm Archive
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmArchive(false)}
+                  class="rounded-lg bg-white/6 px-2 py-1.5 text-[12px] text-[#cbd5e1]"
+                >
+                  Cancel
+                </button>
+              </div>
+            </Show>
+          </Show>
           <button
             type="button"
             onClick={props.onClose}
@@ -382,12 +481,16 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                       <button
                         type="button"
                         onClick={async () => {
-                          props.onProjectUpdated(
-                            await window.openbot.projects.setPrimaryFolder({
-                              projectId: props.project.id,
-                              path: folder.path,
-                            }),
-                          );
+                          try {
+                            props.onProjectUpdated(
+                              await window.openbot.projects.setPrimaryFolder({
+                                projectId: props.project.id,
+                                path: folder.path,
+                              }),
+                            );
+                          } catch (err) {
+                            flash(err instanceof Error ? err.message : "Could not set primary folder.");
+                          }
                         }}
                         class="rounded bg-white/8 px-2 py-1 text-[#d1d5db] hover:bg-white/14"
                       >
@@ -397,13 +500,17 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                     <button
                       type="button"
                       onClick={async () => {
-                        props.onProjectUpdated(
-                          await window.openbot.projects.setFolderAccessMode({
-                            projectId: props.project.id,
-                            path: folder.path,
-                            accessMode: folder.accessMode === "read-write" ? "read-only" : "read-write",
-                          }),
-                        );
+                        try {
+                          props.onProjectUpdated(
+                            await window.openbot.projects.setFolderAccessMode({
+                              projectId: props.project.id,
+                              path: folder.path,
+                              accessMode: folder.accessMode === "read-write" ? "read-only" : "read-write",
+                            }),
+                          );
+                        } catch (err) {
+                          flash(err instanceof Error ? err.message : "Could not update folder mode.");
+                        }
                       }}
                       class="rounded bg-white/8 px-2 py-1 text-[#d1d5db] hover:bg-white/14"
                     >
@@ -413,14 +520,18 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                       <button
                         type="button"
                         onClick={async () => {
-                          props.onProjectUpdated(
-                            await window.openbot.projects.trustFolder({
-                              projectId: props.project.id,
-                              path: folder.path,
-                            }),
-                          );
-                          await refreshEvents();
-                          flash("Folder trusted.");
+                          try {
+                            props.onProjectUpdated(
+                              await window.openbot.projects.trustFolder({
+                                projectId: props.project.id,
+                                path: folder.path,
+                              }),
+                            );
+                            await refreshEvents();
+                            flash("Folder trusted.");
+                          } catch (err) {
+                            flash(err instanceof Error ? err.message : "Could not trust folder.");
+                          }
                         }}
                         class="rounded bg-amber-500/20 px-2 py-1 text-amber-200 hover:bg-amber-500/30"
                       >
@@ -430,13 +541,17 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                     <button
                       type="button"
                       onClick={async () => {
-                        props.onProjectUpdated(
-                          await window.openbot.projects.removeFolder({
-                            projectId: props.project.id,
-                            path: folder.path,
-                          }),
-                        );
-                        await refreshEvents();
+                        try {
+                          props.onProjectUpdated(
+                            await window.openbot.projects.removeFolder({
+                              projectId: props.project.id,
+                              path: folder.path,
+                            }),
+                          );
+                          await refreshEvents();
+                        } catch (err) {
+                          flash(err instanceof Error ? err.message : "Could not remove folder.");
+                        }
                       }}
                       class="rounded bg-white/8 px-2 py-1 text-red-300 hover:bg-red-500/20"
                     >
@@ -493,14 +608,21 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
               type="button"
               onClick={async () => {
                 if (!newTaskTitle().trim()) return;
-                const task = await window.openbot.projects.createTask({
-                  projectId: props.project.id,
-                  title: newTaskTitle().trim(),
-                  priority: newTaskPriority(),
-                });
-                setTasks((prev) => [task, ...prev]);
-                setNewTaskTitle("");
-                await refreshEvents();
+                try {
+                  const task = await window.openbot.projects.createTask(
+                    {
+                      projectId: props.project.id,
+                      title: newTaskTitle().trim(),
+                      priority: newTaskPriority(),
+                    },
+                    props.serverId,
+                  );
+                  setTasks((prev) => [task, ...prev]);
+                  setNewTaskTitle("");
+                  await refreshEvents();
+                } catch (err) {
+                  flash(err instanceof Error ? err.message : "Could not create task.");
+                }
               }}
               class="rounded-lg bg-[#2563eb] px-4 py-2 text-[12.5px] font-medium text-white hover:bg-[#1d4ed8]"
             >
@@ -518,13 +640,17 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                   <select
                     value={task.status}
                     onChange={async (e) => {
-                      const updated = await window.openbot.projects.updateTask({
-                        projectId: props.project.id,
-                        taskId: task.id,
-                        status: e.currentTarget.value as ProjectTaskStatus,
-                      });
-                      setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-                      await refreshEvents();
+                      try {
+                        const updated = await window.openbot.projects.updateTask({
+                          projectId: props.project.id,
+                          taskId: task.id,
+                          status: e.currentTarget.value as ProjectTaskStatus,
+                        });
+                        setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+                        await refreshEvents();
+                      } catch (err) {
+                        flash(err instanceof Error ? err.message : "Could not update task.");
+                      }
                     }}
                     class="rounded border border-white/10 bg-[#0d0f13] px-2 py-1 text-[11.5px] text-white"
                   >
@@ -537,8 +663,12 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                   <button
                     type="button"
                     onClick={async () => {
-                      await window.openbot.projects.deleteTask({ projectId: props.project.id, taskId: task.id });
-                      setTasks((prev) => prev.filter((t) => t.id !== task.id));
+                      try {
+                        await window.openbot.projects.deleteTask({ projectId: props.project.id, taskId: task.id });
+                        setTasks((prev) => prev.filter((t) => t.id !== task.id));
+                      } catch (err) {
+                        flash(err instanceof Error ? err.message : "Could not delete task.");
+                      }
                     }}
                     class="rounded px-2 py-1 text-[12px] text-[#9ca3af] hover:bg-red-500/20 hover:text-red-200"
                   >
@@ -629,14 +759,18 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
               type="button"
               onClick={async () => {
                 if (!newWorktreeName().trim()) return;
-                const entry = await window.openbot.projects.createWorktree({
-                  projectId: props.project.id,
-                  name: newWorktreeName().trim(),
-                });
-                setWorktrees((prev) => [...prev, entry]);
-                setNewWorktreeName("");
-                await refreshEvents();
-                flash(`Created worktree ${entry.branch}`);
+                try {
+                  const entry = await window.openbot.projects.createWorktree({
+                    projectId: props.project.id,
+                    name: newWorktreeName().trim(),
+                  });
+                  setWorktrees((prev) => [...prev, entry]);
+                  setNewWorktreeName("");
+                  await refreshEvents();
+                  flash(`Created worktree ${entry.branch}`);
+                } catch (err) {
+                  flash(err instanceof Error ? err.message : "Failed to create worktree.");
+                }
               }}
               class="rounded-lg bg-[#2563eb] px-4 py-2 text-[12.5px] font-medium text-white hover:bg-[#1d4ed8]"
             >
@@ -660,12 +794,16 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                     <button
                       type="button"
                       onClick={async () => {
-                        setWorktreeDiff(
-                          await window.openbot.projects.diffWorktree({
-                            projectId: props.project.id,
-                            worktreePath: wt.path,
-                          }),
-                        );
+                        try {
+                          setWorktreeDiff(
+                            await window.openbot.projects.diffWorktree({
+                              projectId: props.project.id,
+                              worktreePath: wt.path,
+                            }),
+                          );
+                        } catch (err) {
+                          flash(err instanceof Error ? err.message : "Failed to load worktree diff.");
+                        }
                       }}
                       class="rounded bg-white/8 px-2.5 py-1 text-[#d1d5db] hover:bg-white/14"
                     >
@@ -675,12 +813,16 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                       <button
                         type="button"
                         onClick={async () => {
-                          await window.openbot.projects.removeWorktree({
-                            projectId: props.project.id,
-                            worktreePath: wt.path,
-                          });
-                          setWorktrees((prev) => prev.filter((item) => item.path !== wt.path));
-                          await refreshEvents();
+                          try {
+                            await window.openbot.projects.removeWorktree({
+                              projectId: props.project.id,
+                              worktreePath: wt.path,
+                            });
+                            setWorktrees((prev) => prev.filter((item) => item.path !== wt.path));
+                            await refreshEvents();
+                          } catch (err) {
+                            flash(err instanceof Error ? err.message : "Failed to remove worktree.");
+                          }
                         }}
                         class="rounded bg-red-500/15 px-2.5 py-1 text-red-200 hover:bg-red-500/25"
                       >
@@ -724,14 +866,18 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                 type="button"
                 onClick={async () => {
                   if (!commentFile().trim() || !commentBody().trim()) return;
-                  const created = await window.openbot.projects.addReviewComment({
-                    projectId: props.project.id,
-                    filePath: commentFile().trim(),
-                    body: commentBody().trim(),
-                  });
-                  setReviewComments((prev) => [created, ...prev]);
-                  setCommentBody("");
-                  await refreshEvents();
+                  try {
+                    const created = await window.openbot.projects.addReviewComment({
+                      projectId: props.project.id,
+                      filePath: commentFile().trim(),
+                      body: commentBody().trim(),
+                    });
+                    setReviewComments((prev) => [created, ...prev]);
+                    setCommentBody("");
+                    await refreshEvents();
+                  } catch (err) {
+                    flash(err instanceof Error ? err.message : "Could not add review note.");
+                  }
                 }}
                 class="rounded-lg bg-white/10 px-3 py-1.5 text-[12px] text-white hover:bg-white/16"
               >
@@ -748,12 +894,16 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                   <button
                     type="button"
                     onClick={async () => {
-                      const updated = await window.openbot.projects.updateReviewComment({
-                        projectId: props.project.id,
-                        commentId: c.id,
-                        status: c.status === "resolved" ? "open" : "resolved",
-                      });
-                      setReviewComments((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+                      try {
+                        const updated = await window.openbot.projects.updateReviewComment({
+                          projectId: props.project.id,
+                          commentId: c.id,
+                          status: c.status === "resolved" ? "open" : "resolved",
+                        });
+                        setReviewComments((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+                      } catch (err) {
+                        flash(err instanceof Error ? err.message : "Could not update review note.");
+                      }
                     }}
                     class="text-[11px] text-[#9ca3af] hover:text-white"
                   >
@@ -865,18 +1015,22 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                   type="button"
                   onClick={async () => {
                     if (!newDecTitle().trim() || !newDecText().trim()) return;
-                    const res = await window.openbot.projects.addDecision({
-                      projectId: props.project.id,
-                      title: newDecTitle().trim(),
-                      decision: newDecText().trim(),
-                      rationale: newDecRationale().trim(),
-                    });
-                    setDecisions((prev) => [res.decision, ...prev]);
-                    setConflictWarnings(res.conflicts);
-                    setNewDecTitle("");
-                    setNewDecText("");
-                    setNewDecRationale("");
-                    await refreshEvents();
+                    try {
+                      const res = await window.openbot.projects.addDecision({
+                        projectId: props.project.id,
+                        title: newDecTitle().trim(),
+                        decision: newDecText().trim(),
+                        rationale: newDecRationale().trim(),
+                      });
+                      setDecisions((prev) => [res.decision, ...prev]);
+                      setConflictWarnings(res.conflicts);
+                      setNewDecTitle("");
+                      setNewDecText("");
+                      setNewDecRationale("");
+                      await refreshEvents();
+                    } catch (err) {
+                      flash(err instanceof Error ? err.message : "Could not save decision.");
+                    }
                   }}
                   class="rounded-lg bg-[#2563eb] px-3.5 py-1.5 text-[12px] font-medium text-white hover:bg-[#1d4ed8]"
                 >
@@ -975,14 +1129,18 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                   <button
                     type="button"
                     onClick={async () => {
-                      const isPath = /[\\/]|\.env|\.pem|\.key/i.test(policyTestInput());
-                      setPolicyEval(
-                        await window.openbot.projects.evaluateAction({
-                          projectId: props.project.id,
-                          targetKind: isPath ? "path" : "command",
-                          target: policyTestInput(),
-                        }),
-                      );
+                      try {
+                        const isPath = /[\\/]|\.env|\.pem|\.key/i.test(policyTestInput());
+                        setPolicyEval(
+                          await window.openbot.projects.evaluateAction({
+                            projectId: props.project.id,
+                            targetKind: isPath ? "path" : "command",
+                            target: policyTestInput(),
+                          }),
+                        );
+                      } catch (err) {
+                        flash(err instanceof Error ? err.message : "Policy evaluation failed.");
+                      }
                     }}
                     class="rounded-lg bg-[#2563eb] px-3 py-1.5 text-[12px] font-medium text-white"
                   >
@@ -1040,15 +1198,19 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                     type="button"
                     onClick={async () => {
                       if (!newRulePattern().trim()) return;
-                      const created = await window.openbot.projects.addRule({
-                        projectId: props.project.id,
-                        effect: newRuleEffect(),
-                        targetKind: newRuleTarget(),
-                        pattern: newRulePattern().trim(),
-                      });
-                      setRules((prev) => [created, ...prev]);
-                      setNewRulePattern("");
-                      await refreshEvents();
+                      try {
+                        const created = await window.openbot.projects.addRule({
+                          projectId: props.project.id,
+                          effect: newRuleEffect(),
+                          targetKind: newRuleTarget(),
+                          pattern: newRulePattern().trim(),
+                        });
+                        setRules((prev) => [created, ...prev]);
+                        setNewRulePattern("");
+                        await refreshEvents();
+                      } catch (err) {
+                        flash(err instanceof Error ? err.message : "Could not add rule.");
+                      }
                     }}
                     class="rounded bg-[#2563eb] px-3 py-1 text-[12px] font-medium text-white"
                   >
@@ -1066,11 +1228,15 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                       <button
                         type="button"
                         onClick={async () => {
-                          await window.openbot.projects.deleteRule({
-                            projectId: props.project.id,
-                            ruleId: rule.id,
-                          });
-                          setRules((prev) => prev.filter((r) => r.id !== rule.id));
+                          try {
+                            await window.openbot.projects.deleteRule({
+                              projectId: props.project.id,
+                              ruleId: rule.id,
+                            });
+                            setRules((prev) => prev.filter((r) => r.id !== rule.id));
+                          } catch (err) {
+                            flash(err instanceof Error ? err.message : "Could not delete rule.");
+                          }
                         }}
                         class="text-[#9ca3af] hover:text-red-300"
                       >
@@ -1088,11 +1254,15 @@ export function ProjectWorkspaceView(props: ProjectWorkspaceViewProps) {
                     <button
                       type="button"
                       onClick={async () => {
-                        const bp: SparkProjectBlueprint = await window.openbot.projects.exportBlueprint({
-                          projectId: props.project.id,
-                        });
-                        setBlueprintJson(JSON.stringify(bp, null, 2));
-                        flash("Blueprint exported (zero secrets).");
+                        try {
+                          const bp: SparkProjectBlueprint = await window.openbot.projects.exportBlueprint({
+                            projectId: props.project.id,
+                          });
+                          setBlueprintJson(JSON.stringify(bp, null, 2));
+                          flash("Blueprint exported (zero secrets).");
+                        } catch (err) {
+                          flash(err instanceof Error ? err.message : "Failed to export blueprint.");
+                        }
                       }}
                       class="rounded bg-white/10 px-2.5 py-1 text-[11px] text-white hover:bg-white/16"
                     >

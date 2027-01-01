@@ -24,9 +24,9 @@ import type { AdapterAuthSession, ExternalAgentProviderAdapter } from "../backen
 import { OpenBotAdapter } from "../backend/integrations/openbot-adapter";
 
 export interface IntegrationSecretVault {
-  isAvailable(): boolean;
-  encrypt(plainText: string): string;
-  decrypt(cipherText: string): string;
+  isAvailable(): boolean | Promise<boolean>;
+  encrypt(plainText: string): string | Promise<string>;
+  decrypt(cipherText: string): string | Promise<string>;
 }
 
 interface PersistedIntegrationRecord {
@@ -123,9 +123,14 @@ export class OpenBotIntegrationStore {
     if (secret) registerSecretValue(secret);
 
     let effectiveSecret = secret;
-    if (!effectiveSecret && input.authKind !== "none" && this.#persisted.encryptedSecret && this.#vault?.isAvailable()) {
+    if (
+      !effectiveSecret &&
+      input.authKind !== "none" &&
+      this.#persisted.encryptedSecret &&
+      (await this.#vault?.isAvailable())
+    ) {
       try {
-        effectiveSecret = this.#vault.decrypt(this.#persisted.encryptedSecret);
+        effectiveSecret = await this.#vault!.decrypt(this.#persisted.encryptedSecret);
         if (effectiveSecret) registerSecretValue(effectiveSecret);
       } catch {
         effectiveSecret = undefined;
@@ -158,8 +163,8 @@ export class OpenBotIntegrationStore {
       encryptedSecret:
         input.authKind === "none"
           ? null
-          : effectiveSecret && this.#vault?.isAvailable()
-            ? this.#vault.encrypt(effectiveSecret)
+          : effectiveSecret && (await this.#vault?.isAvailable())
+            ? await this.#vault!.encrypt(effectiveSecret)
             : this.#persisted.encryptedSecret,
     };
     await this.#save();

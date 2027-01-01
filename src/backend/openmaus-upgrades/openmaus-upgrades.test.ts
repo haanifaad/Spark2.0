@@ -326,22 +326,28 @@ describe("OpenMausBot -> Spark Upgrade Suite", () => {
 
   it("blocks prototype/process escapes in EventAutomations and ScriptBurgers and parses Teams/Jitsi/@notes + Extra TTS", async () => {
     const engine = new EventAutomationEngine();
-    const escapeAttempt = engine.simulate(
-      {
-        id: "sec-escape",
-        name: "Escape",
-        enabled: true,
-        code: `return { state: { p: ({}).constructor.constructor("return process")().pid } };`,
-      },
-      { id: "e1", type: "ping" },
-    );
-    expect(escapeAttempt.action).toBe("failed");
+    for (const payload of [
+      `return { state: { p: ({}).constructor.constructor("return process")().pid } };`,
+      `const c = "const" + "ructor"; return { state: { p: event[c][c]("return pro" + "cess")().pid } };`,
+      `const p = "pro" + "cess"; const g = "getBuiltin" + "Module"; return { state: { p: globalThis[p][g]("node:fs") } };`,
+      `return import("node:fs").then(() => ({ state: { ok: true } }));`,
+    ]) {
+      const escapeAttempt = engine.simulate(
+        { id: "sec-escape", name: "Escape", enabled: true, code: payload },
+        { id: "e1", type: "ping" },
+      );
+      expect(escapeAttempt.action).toBe("failed");
+    }
 
     const burger = new ScriptBurgerRunner();
-    const burgerEscape = await burger.start(`return ({}).constructor.constructor("return process")().pid;`, {}, {
-      runStep: async () => null,
-    });
-    expect(burgerEscape.status).toBe("failed");
+    for (const payload of [
+      `return ({}).constructor.constructor("return process")().pid;`,
+      `const c = "const" + "ructor"; return step.shell("a", {})[c][c]("return pro" + "cess")().pid;`,
+      `const c = "const" + "ructor"; return ({})[c][c]("return pro" + "cess")().pid;`,
+    ]) {
+      const burgerEscape = await burger.start(payload, {}, { runStep: async () => "ok" });
+      expect(burgerEscape.status).toBe("failed");
+    }
 
     const teams = parseMultiPlatformMeetingLink("https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc");
     expect(teams?.platform).toBe("microsoft-teams");
@@ -425,5 +431,13 @@ describe("OpenMausBot -> Spark Upgrade Suite", () => {
 
     const router2 = new DecisionRouterStore(db2.connection);
     expect(router2.getConfig()).toMatchObject({ enabled: true, provider: "workers-ai", accountId: "acc-1", confidenceThreshold: 0.7 });
+    const { REDACTED_DECISION_API_KEY } = await import("../router/decision-router");
+    const preserved = router2.setConfig({
+      enabled: false,
+      provider: "workers-ai",
+      apiKey: REDACTED_DECISION_API_KEY,
+      accountId: "acc-1",
+    });
+    expect(preserved.apiKey).toBe("cf-tok");
   });
 });

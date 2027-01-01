@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.1.1",
+    "date": "2026-12-31",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Projenizde Boss Bot ile sohbet edin. Konuşmadan bot ve kanal oluşturun veya görevleri devredin.",
+          "Bağlı SPARK ana bilgisayarlarındaki projeleri role dayalı erişimle yönetin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Eşzamansız güvenli depolama, yedekleme ve entegrasyon güvenilirliğini artırdı."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-30",
     "notices": [],

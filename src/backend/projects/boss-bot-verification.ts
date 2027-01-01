@@ -1,14 +1,49 @@
+import { resolve } from "node:path";
 import type { BossBotTask, VerifyBossBotTaskResult } from "@spark/contracts/ipc-boss-bot";
 import type { ProjectSummary, ProjectVerificationStepResult } from "@spark/contracts/ipc-projects";
+import { isPathInside } from "../path-containment";
+import { inspectProjectFolder } from "./project-folder-inspector";
 import type { ProjectIntelligenceStore } from "./project-intelligence-store";
+import { evaluateProjectPolicy } from "./project-policy-engine";
 import { detectVerificationCommands, runVerificationStep } from "./project-verifier";
-import { getProjectWorktreeDiff } from "./project-worktree-manager";
+import { getProjectWorktreeDiff, isRegisteredProjectWorktree } from "./project-worktree-manager";
+
+export async function isCwdAllowedForProject(project: ProjectSummary, targetCwd: string): Promise<boolean> {
+  const resolvedTarget = resolve(targetCwd);
+  if (project.folders.some((folder) => isPathInside(resolve(folder.path), resolvedTarget))) {
+    return true;
+  }
+  if (project.primaryFolderPath) {
+    return isRegisteredProjectWorktree(project.primaryFolderPath, resolvedTarget);
+  }
+  return false;
+}
+
+export async function isRestrictedModeForCwd(project: ProjectSummary, targetCwd: string): Promise<boolean> {
+  const resolvedTarget = resolve(targetCwd);
+  const matchingFolders = project.folders.filter((folder) => isPathInside(resolve(folder.path), resolvedTarget));
+  const candidates =
+    matchingFolders.length > 0
+      ? matchingFolders
+      : project.primaryFolderPath
+        ? project.folders.filter((folder) => folder.isPrimary)
+        : [];
+  const foldersToCheck =
+    candidates.length > 0 ? candidates : project.folders.slice(0, 1);
+  for (const folder of foldersToCheck) {
+    if (folder.trusted) continue;
+    const inspection = await inspectProjectFolder(folder.path);
+    if (inspection.needsTrust) return true;
+  }
+  return false;
+}
 
 export interface IndependentVerificationDeps {
   intel: ProjectIntelligenceStore;
   runStep?: (cwd: string, command: string) => Promise<ProjectVerificationStepResult>;
   detectCommands?: (cwd: string) => Promise<string[]>;
   inspectDiff?: (worktreePath: string) => Promise<{ statusLines: string[]; diffText: string }>;
+  checkCwdAllowed?: (project: ProjectSummary, targetCwd: string) => Promise<boolean>;
 }
 
 export interface IndependentVerificationEvidence {
@@ -19,12 +54,6 @@ export interface IndependentVerificationEvidence {
   checks: string[];
 }
 
-/**
- * Independent Verification Service:
- * Decoupled from Boss Bot's own LLM judgement. Evaluates objective evidence
- * (actual diffs, verification command exit codes, and acceptance criteria).
- * Hard rule: unverified work (especially Boss Bot's own work) can NEVER be marked completed.
- */
 export async function verifyTaskIndependently(params: {
   project: ProjectSummary;
   task: BossBotTask;
@@ -37,12 +66,22 @@ export async function verifyTaskIndependently(params: {
   const runStep = deps.runStep ?? runVerificationStep;
   const detect = deps.detectCommands ?? detectVerificationCommands;
   const inspectDiff = deps.inspectDiff ?? getProjectWorktreeDiff;
+  const checkAllowed = deps.checkCwdAllowed ?? isCwdAllowedForProject;
 
   const targetCwd = cwd ?? task.worktreePath ?? project.primaryFolderPath;
   const checks: string[] = [];
   let diffFileCount = 0;
 
-  // 1. Inspect real diff when a working directory is available
+  if (targetCwd && !(await checkAllowed(project, targetCwd))) {
+    return {
+      passed: false,
+      summary: "Blocked: verification working directory is outside this project's attached folders and worktrees.",
+      verificationRunId: null,
+      diffFileCount: 0,
+      checks: ["Blocked: cwd outside project scope."],
+    };
+  }
+
   if (targetCwd) {
     try {
       const diff = await inspectDiff(targetCwd);
@@ -59,7 +98,6 @@ export async function verifyTaskIndependently(params: {
     checks.push("No working directory attached; diff inspection skipped.");
   }
 
-  // 2. Run objective verification commands if provided or auto-detected
   let resolvedCommands = (commands ?? []).map((c) => c.trim()).filter(Boolean);
   if (resolvedCommands.length === 0 && targetCwd) {
     resolvedCommands = (await detect(targetCwd)).slice(0, 3);
@@ -69,6 +107,31 @@ export async function verifyTaskIndependently(params: {
   let commandsPassed: boolean | null = null;
 
   if (resolvedCommands.length > 0 && targetCwd) {
+    const usingRealShell = !deps.runStep;
+    const effectivePreset = deps.intel.resolveEffectivePreset(project.id);
+    if (usingRealShell) {
+      const restrictedMode = await isRestrictedModeForCwd(project, targetCwd);
+      const rules = deps.intel.listRules(project.id);
+      for (const cmd of resolvedCommands) {
+        const evalResult = evaluateProjectPolicy({
+          targetKind: "command",
+          target: cmd,
+          effectivePreset,
+          restrictedMode,
+          rules,
+        });
+        if (evalResult.decision === "deny" || (evalResult.decision === "ask" && userApproved !== true)) {
+          checks.push(`Blocked command "${cmd}": ${evalResult.reason}`);
+          return {
+            passed: false,
+            summary: checks.join(" "),
+            verificationRunId: null,
+            diffFileCount,
+            checks,
+          };
+        }
+      }
+    }
     const started = Date.now();
     const results: ProjectVerificationStepResult[] = [];
     for (const cmd of resolvedCommands) {
@@ -89,15 +152,10 @@ export async function verifyTaskIndependently(params: {
     checks.push("No automated verification commands detected or supplied.");
   }
 
-  // 3. Acceptance criteria presence check
   if (task.acceptanceCriteria.length > 0) {
     checks.push(`Acceptance criteria tracked: ${task.acceptanceCriteria.length} item(s).`);
   }
 
-  // 4. Hard guardrail:
-  //    - If commands ran and failed -> ALWAYS fail (even user shouldn't silently skip without noticing)
-  //    - If NO automated command ran -> FAIL unless user explicitly signed off (`userApproved === true`)
-  //    - Boss Bot's own work (`performedByBoss`) requires passing commands OR explicit user approval.
   let passed = false;
   if (commandsPassed === false) {
     passed = false;

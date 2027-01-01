@@ -4,16 +4,21 @@ import type {
   ProjectGuardrailPreset,
   ProjectSummary,
 } from "@spark/contracts/ipc-projects";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { LocalPermissionsPicker } from "./LocalPermissionsPicker";
 
 export interface CreateProjectDialogProps {
   open: boolean;
+  serverId?: string;
+  remoteHost?: boolean;
   onClose: () => void;
   onCreated: (project: ProjectSummary) => void;
   onSkip?: () => void;
 }
 
+function comparablePath(target: string): string {
+  return navigator.userAgent.toLowerCase().includes("windows") ? target.toLowerCase() : target;
+}
 function folderWithSlash(name: string): string {
   return name.endsWith("/") ? name : `${name}/`;
 }
@@ -47,7 +52,7 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
   });
 
   function reset() {
-    setStep("folders");
+    setStep(props.remoteHost ? "configure" : "folders");
     setFolders([]);
     setPrimaryPath(null);
     setProjectName("");
@@ -62,6 +67,19 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
     reset();
     props.onClose();
   }
+
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) return;
+      if (props.remoteHost) setStep("configure");
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") handleClose();
+      };
+      window.addEventListener("keydown", handleKeyDown);
+      return () => window.removeEventListener("keydown", handleKeyDown);
+    },
+  );
 
   function handleSkip() {
     reset();
@@ -78,12 +96,13 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
       if (result.cancelled || result.inspections.length === 0) return;
 
       const current = folders();
-      const existingKeys = new Set(current.map((item) => item.path.toLowerCase()));
+      const existingKeys = new Set(current.map((item) => comparablePath(item.path)));
       const merged = [...current];
       for (const item of result.inspections) {
-        if (!existingKeys.has(item.path.toLowerCase())) {
+        const key = comparablePath(item.path);
+        if (!existingKeys.has(key)) {
           merged.push(item);
-          existingKeys.add(item.path.toLowerCase());
+          existingKeys.add(key);
         }
       }
       setFolders(merged);
@@ -99,12 +118,13 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
   }
 
   function handleRemoveFolder(path: string) {
+    const previousFirstName = folders()[0]?.name;
     const next = folders().filter((item) => item.path !== path);
     setFolders(next);
     if (primaryPath() === path) {
       const fallback = next[0] ?? null;
       setPrimaryPath(fallback?.path ?? null);
-      if (fallback && (!projectName().trim() || projectName() === folders()[0]?.name)) {
+      if (fallback && (!projectName().trim() || projectName() === previousFirstName)) {
         setProjectName(fallback.name);
       }
     }
@@ -126,13 +146,16 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
     setError(null);
     setCreating(true);
     try {
-      const created = await window.openbot.projects.create({
-        name,
-        folders: folders().map((item) => item.path),
-        primaryFolderPath: primaryPath() ?? folders()[0]?.path ?? null,
-        defaultMode: hasGitRepo() ? defaultMode() : "local",
-        guardrailPreset: guardrailPreset(),
-      });
+      const created = await window.openbot.projects.create(
+        {
+          name,
+          folders: props.remoteHost ? [] : folders().map((item) => item.path),
+          primaryFolderPath: props.remoteHost ? null : (primaryPath() ?? folders()[0]?.path ?? null),
+          defaultMode: !props.remoteHost && hasGitRepo() ? defaultMode() : "local",
+          guardrailPreset: guardrailPreset(),
+        },
+        props.serverId,
+      );
       reset();
       props.onCreated(created);
     } catch (err) {
@@ -151,9 +174,6 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
         onClick={(event) => {
           if (event.target === event.currentTarget) handleClose();
         }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") handleClose();
-        }}
       >
         <div
           class="w-full max-w-[460px] rounded-2xl border border-white/10 bg-[#17191e] p-5 text-[#f3f4f6] shadow-2xl"
@@ -170,7 +190,14 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
               onClick={handleClose}
               class="flex h-7 w-7 items-center justify-center rounded-md text-[#9ca3af] transition-colors hover:bg-white/10 hover:text-white"
             >
-              <svg viewBox="0 0 16 16" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.6">
+              <svg
+                viewBox="0 0 16 16"
+                class="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
                 <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round" />
               </svg>
             </button>
@@ -202,6 +229,7 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
                         fill="none"
                         stroke="currentColor"
                         stroke-width="1.5"
+                        aria-hidden="true"
                       >
                         <path
                           d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.7 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5V5.5Z"
@@ -228,7 +256,14 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
                       onClick={() => handleRemoveFolder(folder.path)}
                       class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#9ca3af] transition-colors hover:bg-white/10 hover:text-white"
                     >
-                      <svg viewBox="0 0 16 16" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.6">
+                      <svg
+                        viewBox="0 0 16 16"
+                        class="h-3.5 w-3.5"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        aria-hidden="true"
+                      >
                         <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round" />
                       </svg>
                     </button>
@@ -363,13 +398,15 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
             </Show>
 
             <div class="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setStep("folders")}
-                class="rounded-full bg-[#2a2d35] px-4 py-1.5 text-[13px] font-medium text-[#e5e7eb] transition-colors hover:bg-[#353944]"
-              >
-                Back
-              </button>
+              <Show when={!props.remoteHost} fallback={<div />}>
+                <button
+                  type="button"
+                  onClick={() => setStep("folders")}
+                  class="rounded-full bg-[#2a2d35] px-4 py-1.5 text-[13px] font-medium text-[#e5e7eb] transition-colors hover:bg-[#353944]"
+                >
+                  Back
+                </button>
+              </Show>
               <button
                 type="button"
                 disabled={!projectName().trim() || creating()}

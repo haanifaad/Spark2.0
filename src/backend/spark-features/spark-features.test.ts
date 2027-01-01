@@ -107,6 +107,15 @@ describe("Wave 3 SPARK Features (Guardrails, Router, Knowledge FTS5, Recipes, Sw
     expect(hits.length).toBeGreaterThanOrEqual(1);
     expect(hits[0]?.documentTitle).toBe("OAuth PKCE Flow");
 
+    const unattachedCol = knowledge.createCollection({ name: "Private Finance", description: "Secret" });
+    knowledge.addDocument({
+      collectionId: unattachedCol.id,
+      title: "Payroll Secret",
+      content: "Confidential PKCE loopback finance ledger entry.",
+    });
+    const crossTenant = knowledge.search({ agentId: "agent-rag", collectionId: unattachedCol.id, query: "Confidential", limit: 5 });
+    expect(crossTenant).toEqual([]);
+
     knowledge.removeDocument(doc.id);
     expect(knowledge.listDocuments(col.id)).toEqual([]);
   });

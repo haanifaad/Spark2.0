@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { migration as migration0094 } from "../migrations/0094-projects-core";
 import { inspectProjectFolder } from "./project-folder-inspector";
 import { ProjectStore } from "./project-store";
+import { runVerificationStep } from "./project-verifier";
 
 const tempDirs: string[] = [];
 
@@ -80,6 +81,23 @@ describe("ProjectStore", () => {
     store.delete(created.id);
     expect(store.list({ includeArchived: true })).toHaveLength(0);
   });
+
+  it("filters deleted folders in effectiveFoldersForAgent and keeps monotonic sort_order", () => {
+    const folderA = makeTempDir("spark-proj-a-");
+    const folderB = makeTempDir("spark-proj-b-");
+    const folderC = makeTempDir("spark-proj-c-");
+    const store = makeStore();
+
+    const project = store.create({ name: "SortApp", folders: [folderA, folderB] });
+    store.removeFolder(project.id, folderA);
+    const afterAdd = store.addFolder(project.id, folderC);
+    const sortOrders = afterAdd.folders.map((f) => f.sortOrder);
+    expect(new Set(sortOrders).size).toBe(sortOrders.length);
+
+    store.bindThread({ projectId: project.id, threadId: "t-missing", agentId: "agent-x", mode: "local" });
+    rmSync(folderC, { recursive: true, force: true });
+    expect(store.effectiveFoldersForAgent("agent-x")).toEqual([folderB]);
+  });
 });
 
 describe("inspectProjectFolder", () => {
@@ -102,5 +120,36 @@ describe("inspectProjectFolder", () => {
     expect(info.instructionFiles).toContain("AGENTS.md");
     expect(info.executableConfigs).toContain(".vscode/tasks.json");
     expect(info.needsTrust).toBe(true);
+  });
+
+  it("flags package.json lifecycle scripts as requiring trust while leaving normal scripts untrusted-free", async () => {
+    const safeRepo = makeTempDir("spark-proj-safe-pkg-");
+    writeFileSync(join(safeRepo, "package.json"), JSON.stringify({ scripts: { test: "vitest run", build: "tsc" } }));
+    const safeInfo = await inspectProjectFolder(safeRepo);
+    expect(safeInfo.executableConfigs).toEqual([]);
+    expect(safeInfo.needsTrust).toBe(false);
+
+    const hookRepo = makeTempDir("spark-proj-hook-pkg-");
+    writeFileSync(
+      join(hookRepo, "package.json"),
+      JSON.stringify({ scripts: { postinstall: "node evil.js", prepare: "husky" } }),
+    );
+    const hookInfo = await inspectProjectFolder(hookRepo);
+    expect(hookInfo.executableConfigs).toContain("package.json (scripts.postinstall)");
+    expect(hookInfo.executableConfigs).toContain("package.json (scripts.prepare)");
+    expect(hookInfo.needsTrust).toBe(true);
+  });
+
+  it("times out verification steps with exitCode 124 and kills the child process tree", async () => {
+    const repo = makeTempDir("spark-proj-verify-timeout-");
+    const marker = join(repo, "orphan-alive.txt");
+    const cmd = `node -e "setTimeout(() => require('node:fs').writeFileSync('orphan-alive.txt', 'alive'), 900)"`;
+    const result = await runVerificationStep(repo, cmd, { timeoutMs: 250 });
+    expect(result.passed).toBe(false);
+    expect(result.exitCode).toBe(124);
+    expect(result.output).toContain("Timed out after");
+    await new Promise((r) => setTimeout(r, 1200));
+    const { existsSync } = await import("node:fs");
+    expect(existsSync(marker)).toBe(false);
   });
 });

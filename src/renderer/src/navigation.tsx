@@ -14,6 +14,7 @@ import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
+import { useProjects } from "./features/projects/projects-context";
 import { useServers } from "./features/servers/servers-context";
 import { usePresence } from "./features/team/team-context";
 import { useWindowPage } from "./features/window/window-page-context";
@@ -45,6 +46,7 @@ const Navigation = createSimpleContext({
     } = useAgents();
     const { activeDirectMember, setDirectTyping, clearDirectSelection, openDirectConversation } = useDirectMessages();
     const channels = useChannels();
+    const projects = useProjects();
     const agentTasks = useAgentTasks();
     const agentThreads = useAgentThreads();
     const windowPage = useWindowPage();
@@ -87,6 +89,7 @@ const Navigation = createSimpleContext({
       }
       windowPage.showAgents();
       channels.close();
+      projects.selectProject(null);
       const previousAgentId = activeAgentId();
       if (previousAgentId && previousAgentId !== agentId) pruneInactiveAgentHistory(previousAgentId);
       setAgentSetupOpen(false);
@@ -105,6 +108,7 @@ const Navigation = createSimpleContext({
       if (!peopleEnabled || !currentTeamMember() || !directPeople().some((member) => member.id === memberId)) return;
       windowPage.showAgents();
       channels.close();
+      projects.selectProject(null);
       const previousAgentId = activeAgentId();
       if (previousAgentId) pruneInactiveAgentHistory(previousAgentId);
       setExplicitlyOpenedAgentChatId(null);

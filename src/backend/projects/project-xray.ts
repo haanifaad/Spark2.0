@@ -1,7 +1,18 @@
 import { readdir, readFile, stat } from "node:fs/promises";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import type { ProjectGraphEdge, ProjectGraphNode, ProjectXRayReport } from "@spark/contracts/ipc-projects";
 import { isSecretSensitivePath } from "./project-policy-engine";
+
+function isExcludedByProject(fullPath: string, exclusions: readonly string[]): boolean {
+  if (exclusions.length === 0) return false;
+  const resolved = resolve(fullPath);
+  const norm = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  return exclusions.some((ex) => {
+    const exResolved = resolve(ex);
+    const exNorm = process.platform === "win32" ? exResolved.toLowerCase() : exResolved;
+    return norm === exNorm || norm.startsWith(`${exNorm}\\`) || norm.startsWith(`${exNorm}/`);
+  });
+}
 
 const SKIP_DIRS = new Set([
   "node_modules",
@@ -36,7 +47,11 @@ const ENTRY_POINT_NAMES = new Set([
   "main.go",
 ]);
 
-export async function runProjectXRay(projectId: string, folders: readonly string[]): Promise<ProjectXRayReport> {
+export async function runProjectXRay(
+  projectId: string,
+  folders: readonly string[],
+  exclusions: readonly string[] = [],
+): Promise<ProjectXRayReport> {
   const nodes: ProjectGraphNode[] = [];
   const edges: ProjectGraphEdge[] = [];
   const entryPoints: string[] = [];
@@ -47,11 +62,12 @@ export async function runProjectXRay(projectId: string, folders: readonly string
   let directoryCount = 0;
   let blockedSecretFiles = 0;
 
-  for (const root of folders) {
+  for (const [folderIndex, root] of folders.entries()) {
     const rootStats = await stat(root).catch(() => null);
     if (!rootStats?.isDirectory()) continue;
 
-    const rootNodeId = `repo:${basename(root)}`;
+    const rootKey = `${folderIndex}:${basename(root)}`;
+    const rootNodeId = `repo:${rootKey}`;
     nodes.push({
       nodeId: rootNodeId,
       kind: "repo",
@@ -84,6 +100,7 @@ export async function runProjectXRay(projectId: string, folders: readonly string
       for (const entry of entries) {
         if (fileCount >= MAX_FILES_SCANNED) break;
         const fullPath = join(current.dir, entry.name);
+        if (isExcludedByProject(fullPath, exclusions)) continue;
         const relPath = relative(root, fullPath).replaceAll("\\", "/");
 
         if (isSecretSensitivePath(relPath) || isSecretSensitivePath(entry.name)) {
@@ -94,7 +111,7 @@ export async function runProjectXRay(projectId: string, folders: readonly string
         if (entry.isDirectory()) {
           if (SKIP_DIRS.has(entry.name)) continue;
           directoryCount += 1;
-          const dirNodeId = `dir:${basename(root)}/${relPath}`;
+          const dirNodeId = `dir:${rootKey}/${relPath}`;
           if (current.depth <= 2) {
             nodes.push({
               nodeId: dirNodeId,
@@ -123,19 +140,19 @@ export async function runProjectXRay(projectId: string, folders: readonly string
 
         if (isEntry) {
           entryPoints.push(relPath);
-          const id = `entry:${basename(root)}/${relPath}`;
+          const id = `entry:${rootKey}/${relPath}`;
           nodes.push({ nodeId: id, kind: "entry", label: relPath, path: fullPath, metadataJson: "{}" });
           edges.push({ sourceId: rootNodeId, targetId: id, edgeKind: "entry" });
         }
         if (isApi && apiRoutes.length < 40) {
           apiRoutes.push(relPath);
-          const id = `api:${basename(root)}/${relPath}`;
+          const id = `api:${rootKey}/${relPath}`;
           nodes.push({ nodeId: id, kind: "api", label: relPath, path: fullPath, metadataJson: "{}" });
           edges.push({ sourceId: rootNodeId, targetId: id, edgeKind: "exposes" });
         }
         if (isSchema && schemaFiles.length < 40) {
           schemaFiles.push(relPath);
-          const id = `db:${basename(root)}/${relPath}`;
+          const id = `db:${rootKey}/${relPath}`;
           nodes.push({ nodeId: id, kind: "db_schema", label: relPath, path: fullPath, metadataJson: "{}" });
           edges.push({ sourceId: rootNodeId, targetId: id, edgeKind: "defines_schema" });
         }

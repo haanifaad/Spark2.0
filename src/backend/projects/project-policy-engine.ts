@@ -9,10 +9,14 @@ import type {
 } from "@spark/contracts/ipc-projects";
 
 const SECRET_FILE_PATTERNS: readonly RegExp[] = [
-  /(^|[\\/])\.env($|\.)/i,
+  /(^|[\\/])\.env($|\.|rc$)/i,
   /(^|[\\/])id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/i,
   /\.(pem|key|p12|pfx|keystore)$/i,
   /(^|[\\/])\.npmrc$/i,
+  /(^|[\\/])\.git-credentials$/i,
+  /(^|[\\/])\.netrc$/i,
+  /(^|[\\/])\.kube[\\/]config$/i,
+  /(^|[\\/])terraform\.tfstate(\.backup)?$/i,
   /(^|[\\/])credentials\.json$/i,
   /(^|[\\/])\.aws[\\/]credentials$/i,
   /(^|[\\/])secrets([\\/]|$)/i,
@@ -49,7 +53,10 @@ export function classifyCommandRisk(command: string): { risk: ProjectCommandRisk
     return { risk: "install", reason: "Installs external packages or modifies system dependencies." };
   }
   if (
-    /\b(mv|cp|rm|del|mkdir|rmdir|touch|set-content|add-content|out-file|git\s+checkout|git\s+commit|git\s+merge|git\s+rebase|sed\s+-i|tee)\b/i.test(
+    /\b(mv|cp|rm|del|mkdir|rmdir|touch|set-content|add-content|out-file|remove-item|set-item|new-item|copy-item|move-item|clear-content|invoke-expression|iex|git\s+checkout|git\s+commit|git\s+merge|git\s+rebase|sed\s+-i|tee)\b/i.test(
+      normalized,
+    ) ||
+    /\b(node|bun|deno)\s+(-e|--eval|-p|--print)\b|\bpython3?\s+-c\b|\b(perl|ruby)\s+-e\b|\b(powershell|pwsh)(\.exe)?\s+.*(-enc|-encodedcommand|-command|\s-c\b)|\bcmd(\.exe)?\s+\/c\b|\b(sh|bash|zsh)\s+-c\b/i.test(
       normalized,
     ) ||
     /(^|\s)>>?(\s|$)/.test(normalized)
@@ -59,18 +66,39 @@ export function classifyCommandRisk(command: string): { risk: ProjectCommandRisk
   return { risk: "read-only", reason: "Appears to inspect or read state without destructive side effects." };
 }
 
-function matchesPattern(pattern: string, target: string): boolean {
-  const escaped = pattern
-    .replaceAll("\\", "/")
-    .replace(/[.+^${}()|[\]]/g, "\\$&")
-    .replace(/\*/g, ".*")
-    .replace(/\?/g, ".");
-  const normalizedTarget = target.replaceAll("\\", "/");
-  try {
-    return new RegExp(escaped, "i").test(normalizedTarget);
-  } catch {
-    return normalizedTarget.toLowerCase().includes(pattern.toLowerCase());
+function matchGlobLinear(pattern: string, text: string): boolean {
+  let p = 0;
+  let t = 0;
+  let starIdx = -1;
+  let matchIdx = 0;
+  while (t < text.length) {
+    const ch = pattern[p];
+    if (ch === "*") {
+      starIdx = p;
+      p += 1;
+      matchIdx = t;
+    } else if (ch === "?" || ch === text[t]) {
+      p += 1;
+      t += 1;
+    } else if (starIdx !== -1) {
+      p = starIdx + 1;
+      matchIdx += 1;
+      t = matchIdx;
+    } else {
+      return false;
+    }
   }
+  while (pattern[p] === "*") p += 1;
+  return p === pattern.length;
+}
+
+function matchesPattern(pattern: string, target: string): boolean {
+  const normalizedPattern = pattern.replaceAll("\\", "/").toLowerCase();
+  const normalizedTarget = target.replaceAll("\\", "/").toLowerCase();
+  if (!normalizedPattern.includes("*") && !normalizedPattern.includes("?")) {
+    return normalizedTarget.includes(normalizedPattern);
+  }
+  return matchGlobLinear(`*${normalizedPattern}*`, normalizedTarget);
 }
 
 const EFFECT_RANK: Record<ProjectRuleEffect, number> = {

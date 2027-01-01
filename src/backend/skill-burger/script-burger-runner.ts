@@ -24,11 +24,13 @@ interface BurgerRunState {
   pendingKey: string | null;
 }
 
-const UNSAFE_BURGER_PATTERN = /\b(?:process|globalThis|require|__proto__|constructor)\b|\bimport\s*\(/;
+const UNSAFE_BURGER_PATTERN =
+  /\b(?:process|globalThis|require|__proto__|constructor|Reflect|getBuiltinModule|mainModule|binding|eval|Function)\b|\bimport\s*\(/;
 const BURGER_WALL_TIMEOUT_MS = 10_000;
 
 const BURGER_CHILD_RUNNER = `
 import { createInterface } from "node:readline";
+import { Script, compileFunction, createContext } from "node:vm";
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const lines = [];
 let resolveLine = null;
@@ -41,26 +43,72 @@ function nextLine() {
   return new Promise((resolve) => { resolveLine = resolve; });
 }
 const init = JSON.parse(await nextLine());
-async function rpc(msg) {
-  process.stdout.write(JSON.stringify(msg) + "\\n");
-  const resp = JSON.parse(await nextLine());
-  if (!resp.ok) throw new Error(resp.error || "Step failed");
-  return resp.value;
+const rejectDynamicImport = () => {
+  throw new Error("Dynamic import is disabled.");
+};
+async function hostRpc(msgJson, cb) {
+  try {
+    process.stdout.write(String(msgJson) + "\\n");
+    const resp = JSON.parse(await nextLine());
+    if (!resp.ok) {
+      cb(String(resp.error || "Step failed"), null);
+      return;
+    }
+    cb(null, resp.value === undefined ? null : JSON.stringify(resp.value));
+  } catch (err) {
+    cb(err?.message || String(err), null);
+  }
 }
-const step = {
-  app: (id, payload) => rpc({ op: "step", kind: "app", id, payload }),
-  shell: (id, payload) => rpc({ op: "step", kind: "shell", id, payload }),
-  browser: (id, payload) => rpc({ op: "step", kind: "browser", id, payload }),
-  file: (id, payload) => rpc({ op: "step", kind: "file", id, payload }),
-};
-const ask = {
-  ai: (id, req) => rpc({ op: "ask", kind: "ai", id, req }),
-  decide: (id, req) => rpc({ op: "ask", kind: "decide", id, req }),
-};
+const BOOTSTRAP_BODY = [
+  '"use strict";',
+  'const parsedArgs = JSON.parse(rawArgsJson);',
+  'function sendRpc(payloadObj) {',
+  '  const msgJson = JSON.stringify(payloadObj);',
+  '  return new Promise((resolve, reject) => {',
+  '    hostRpc(msgJson, (errText, valueJson) => {',
+  '      if (errText !== null) {',
+  '        reject(new Error(errText));',
+  '        return;',
+  '      }',
+  '      resolve(valueJson === null ? undefined : JSON.parse(valueJson));',
+  '    });',
+  '  });',
+  '}',
+  'const step = {',
+  '  app: (id, payload) => sendRpc({ op: "step", kind: "app", id, payload }),',
+  '  shell: (id, payload) => sendRpc({ op: "step", kind: "shell", id, payload }),',
+  '  browser: (id, payload) => sendRpc({ op: "step", kind: "browser", id, payload }),',
+  '  file: (id, payload) => sendRpc({ op: "step", kind: "file", id, payload }),',
+  '};',
+  'const ask = {',
+  '  ai: (id, req) => sendRpc({ op: "ask", kind: "ai", id, req }),',
+  '  decide: (id, req) => sendRpc({ op: "ask", kind: "decide", id, req }),',
+  '};',
+  'return { args: parsedArgs, step, ask };',
+].join("\\n");
 try {
-  const fn = new Function("args", "step", "ask", "return (async function() {\\n" + init.code + "\\n})();");
-  const output = await fn(init.args, step, ask);
-  process.stdout.write(JSON.stringify({ op: "done", output }) + "\\n");
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  new AsyncFunction("args", "step", "ask", init.code);
+  const context = createContext(Object.create(null), {
+    codeGeneration: { strings: false, wasm: false },
+  });
+  const bootstrap = compileFunction(BOOTSTRAP_BODY, ["hostRpc", "rawArgsJson"], {
+    parsingContext: context,
+    importModuleDynamically: rejectDynamicImport,
+  });
+  const serializeDone = compileFunction(
+    'return JSON.stringify({ op: "done", output: out });',
+    ["out"],
+    { parsingContext: context, importModuleDynamically: rejectDynamicImport },
+  );
+  const script = new Script(
+    '(async function(args, step, ask) {\\n"use strict";\\n' + init.code + '\\n})',
+    { importModuleDynamically: rejectDynamicImport },
+  );
+  const userFn = script.runInContext(context);
+  const env = bootstrap(hostRpc, JSON.stringify(init.args ?? {}));
+  const output = await userFn(env.args, env.step, env.ask);
+  process.stdout.write(serializeDone(output) + "\\n");
 } catch (err) {
   process.stdout.write(JSON.stringify({ op: "error", message: err?.message || String(err) }) + "\\n");
 }

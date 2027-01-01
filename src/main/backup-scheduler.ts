@@ -111,7 +111,7 @@ export interface BackupSchedulerOptions {
   getDb: () => DatabaseSync;
   getAuth: () => BackupAuth | Promise<BackupAuth>;
   destination: BackupDestinationAdapter;
-  getDestination?: () => BackupDestinationAdapter;
+  getDestination?: () => BackupDestinationAdapter | Promise<BackupDestinationAdapter>;
   appVersion: string;
   extraDirs?: readonly BackupExtraDirSpec[];
   remotePrefix?: string;
@@ -179,7 +179,7 @@ export class BackupScheduler {
     const prefix = (this.options.remotePrefix ?? "backups").replace(/^\/+|\/+$/gu, "");
     const remoteKey = prefix ? `${prefix}/spark-${stamp}.sparkbackup` : `spark-${stamp}.sparkbackup`;
     const localTempArchive = join(tempDir, "archive.sparkbackup");
-    const activeDestination = this.options.getDestination?.() ?? this.options.destination;
+    const activeDestination = (await this.options.getDestination?.()) ?? this.options.destination;
 
     try {
       const auth = authOverride ?? (await this.options.getAuth());

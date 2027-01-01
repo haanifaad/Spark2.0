@@ -63,6 +63,7 @@ function PermissionIcon(props: { kind: PermissionOption["icon"] }) {
               fill="none"
               stroke="currentColor"
               stroke-width="1.5"
+              aria-hidden="true"
             >
               <path
                 d="M10 2.5 4 5v4.8c0 3.7 2.6 6.8 6 7.7 3.4-.9 6-4 6-7.7V5l-6-2.5Z"
@@ -79,6 +80,7 @@ function PermissionIcon(props: { kind: PermissionOption["icon"] }) {
             fill="none"
             stroke="currentColor"
             stroke-width="1.5"
+            aria-hidden="true"
           >
             <path
               d="M10 2.5 4 5v4.8c0 3.7 2.6 6.8 6 7.7 3.4-.9 6-4 6-7.7V5l-6-2.5Z"
@@ -94,6 +96,7 @@ function PermissionIcon(props: { kind: PermissionOption["icon"] }) {
         fill="none"
         stroke="currentColor"
         stroke-width="1.5"
+        aria-hidden="true"
       >
         <rect x="4.5" y="9" width="11" height="8" rx="1.8" />
         <path d="M7 9V6.5a3 3 0 0 1 6 0V9" stroke-linecap="round" />
@@ -166,6 +169,7 @@ export function LocalPermissionsPicker(props: LocalPermissionsPickerProps) {
                           fill="none"
                           stroke="currentColor"
                           stroke-width="1.4"
+                          aria-hidden="true"
                         >
                           <circle cx="8" cy="8" r="6" />
                           <path d="M8 7.2v3.6" stroke-linecap="round" />
@@ -183,6 +187,7 @@ export function LocalPermissionsPicker(props: LocalPermissionsPickerProps) {
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.8"
+                    aria-hidden="true"
                   >
                     <path d="M3.2 8.4 6.5 11.7 12.8 4.8" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>

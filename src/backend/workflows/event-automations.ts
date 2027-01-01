@@ -54,13 +54,45 @@ const SCRIPT_TIMEOUT_MS = 2_000;
 
 const EVENT_WORKER_SCRIPT = `
 import { readFileSync } from "node:fs";
+import { compileFunction, createContext } from "node:vm";
+
 const input = JSON.parse(readFileSync(0, "utf8"));
-const fn = new Function("event", "state", "now", "\\"use strict\\";\\n" + input.code);
-const result = fn(input.event, input.state, input.now);
-process.stdout.write(JSON.stringify({ ok: true, value: result ?? null }));
+const context = createContext(Object.create(null), {
+  codeGeneration: { strings: false, wasm: false },
+  microtaskMode: "afterEvaluate",
+});
+const rejectDynamicImport = () => {
+  throw new Error("Dynamic import is disabled.");
+};
+const parseInput = compileFunction("return JSON.parse(raw);", ["raw"], {
+  parsingContext: context,
+  importModuleDynamically: rejectDynamicImport,
+});
+const serializeResult = compileFunction(
+  "return JSON.stringify({ ok: true, value: res ?? null });",
+  ["res"],
+  {
+    parsingContext: context,
+    importModuleDynamically: rejectDynamicImport,
+  },
+);
+const fn = compileFunction('\\"use strict\\";\\n' + input.code, ["event", "state", "now"], {
+  parsingContext: context,
+  importModuleDynamically: rejectDynamicImport,
+});
+const parsed = parseInput(
+  JSON.stringify({
+    event: input.event ?? null,
+    state: input.state ?? null,
+    now: input.now ?? 0,
+  }),
+);
+const result = fn(parsed.event, parsed.state, parsed.now);
+process.stdout.write(serializeResult(result));
 `;
 
-const UNSAFE_SCRIPT_PATTERN = /\b(?:process|globalThis|require|__proto__|constructor)\b|\bimport\s*\(/;
+const UNSAFE_SCRIPT_PATTERN =
+  /\b(?:process|globalThis|require|__proto__|constructor|Reflect|getBuiltinModule|mainModule|binding|eval|Function)\b|\bimport\s*\(/;
 
 export function hashDefinitionCode(code: string): string {
   return createHash("sha256").update(code).digest("hex").slice(0, 16);

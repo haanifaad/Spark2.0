@@ -15,6 +15,7 @@ import { teamMemberName } from "@spark/ui/features/team/TeamPersonAvatar";
 import { WrappedPromoCard } from "@spark/ui/features/wrapped/WrappedEntry";
 import { useText } from "@spark/ui/text";
 import { createMemo, createSignal, onSettled, Show } from "solid-js";
+import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";
 import { useLayout } from "../../layout";
@@ -82,14 +83,24 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const publishAgentHandler = () => (publishAllowed() ? publishAgent.open : undefined);
   const [chatWindows, setChatWindows] = createSignal<ChatWindowTarget[]>([]);
   const projectsCtx = useProjects();
+  const { clearDirectSelection, setDirectTyping } = useDirectMessages();
+  const clearProjectBlockers = () => {
+    windowPage.showAgents();
+    setAgentSetupOpen(false);
+    setDirectTyping(false);
+    clearDirectSelection();
+    channels.close();
+  };
   const handleProjectCreated = (project: ProjectSummary) => {
+    clearProjectBlockers();
     projectsCtx.upsertProject(project);
     projectsCtx.selectProject(project.id);
     projectsCtx.setCreateProjectOpen(false);
-    channels.close();
   };
   const handleArchiveProject = (projectId: string) => {
-    void projectsCtx.archiveProject(projectId).catch(() => undefined);
+    void projectsCtx.archiveProject(projectId).catch((err) => {
+      actionToast.error(err instanceof Error ? err.message : "Failed to archive project.");
+    });
   };
   onSettled(() => {
     const unsubscribe = appPort().onChatWindows(setChatWindows);
@@ -113,6 +124,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
     agentSetupDraft,
     duplicatingAgentIds,
     openAgentSetup,
+    setAgentSetupOpen,
     userHiddenAgents,
     userHiddenAgentIds,
     userPausedAgentIds,
@@ -416,6 +428,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         onSelectPerson={(memberId) => void selectDirectMember(memberId)}
         onPreloadDirectConversation={props.peopleEnabled ? () => void DirectConversation.preload() : undefined}
         onCreateAgent={() => {
+          projectsCtx.selectProject(null);
           channels.close();
           openAgentSetup();
         }}
@@ -451,16 +464,56 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         onCollapse={() => layout.setSidebarClosed(true)}
         onOpenSearch={openSearchFromSidebar}
         topContent={
-          <Show when={!platform.landingPreview}>
+          <Show when={!platform.landingPreview && projectsCtx.projectsSupported()}>
             <ProjectsSidebarSection
               projects={projectsCtx.projects()}
               activeProjectId={projectsCtx.activeProjectId()}
               onCreateProject={() => projectsCtx.setCreateProjectOpen(true)}
               onSelectProject={(project) => {
-                channels.close();
+                clearProjectBlockers();
                 projectsCtx.closeBossBot();
                 projectsCtx.selectProject(project.id);
               }}
+              onExitProject={() => projectsCtx.selectProject(null)}
+              onCreateBotInProject={
+                projectsCtx.isLocalServer()
+                  ? () => {
+                      projectsCtx.selectProject(null);
+                      channels.close();
+                      openAgentSetup();
+                    }
+                  : undefined
+              }
+              onCreateChannelInProject={
+                projectsCtx.isLocalServer()
+                  ? () => {
+                      projectsCtx.selectProject(null);
+                      channels.create();
+                    }
+                  : undefined
+              }
+              onAddFolderToProject={
+                projectsCtx.isLocalServer()
+                  ? (project) => {
+                      void window.openbot.projects
+                        .pickFolders()
+                        .then(async (picked) => {
+                          if (picked.cancelled || picked.inspections.length === 0) return;
+                          let latest = project;
+                          for (const item of picked.inspections) {
+                            latest = await window.openbot.projects.addFolder({
+                              projectId: project.id,
+                              path: item.path,
+                            });
+                          }
+                          projectsCtx.upsertProject(latest);
+                        })
+                        .catch((err) => {
+                          actionToast.error(err instanceof Error ? err.message : "Failed to add folder to project.");
+                        });
+                    }
+                  : undefined
+              }
               onRemoveProject={handleArchiveProject}
             />
             <Show when={projectsCtx.activeProject()}>
@@ -471,7 +524,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
                   pendingApprovals={projectsCtx.bossBotPendingApprovals()}
                   selected={projectsCtx.bossBotOpen()}
                   onSelect={() => {
-                    channels.close();
+                    clearProjectBlockers();
                     projectsCtx.openBossBot(project().id);
                   }}
                 />
@@ -527,6 +580,8 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
       {publishAgent.dialog()}
       <CreateProjectDialog
         open={projectsCtx.createProjectOpen()}
+        serverId={activeServerId()}
+        remoteHost={projectsCtx.isRemoteHost()}
         onClose={() => projectsCtx.setCreateProjectOpen(false)}
         onCreated={handleProjectCreated}
         onSkip={() => {

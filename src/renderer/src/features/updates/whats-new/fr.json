@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.1.1",
+    "date": "2026-12-31",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Discutez avec Boss Bot dans votre projet. Créez des bots et des canaux ou déléguez des tâches depuis la conversation.",
+          "Gérez les projets des hôtes SPARK connectés avec des accès par rôle."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Le stockage sécurisé asynchrone améliore la fiabilité des sauvegardes et des intégrations."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-30",
     "notices": [],

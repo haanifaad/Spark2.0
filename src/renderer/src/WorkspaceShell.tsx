@@ -11,6 +11,7 @@ import { createServerPaywall } from "@spark/ui/features/servers/ServerPaywall";
 import { serverPlanBlocks, serverPlanScreenShown } from "@spark/ui/features/servers/ServerPlanEnd";
 import { useText } from "@spark/ui/text";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { actionToast } from "./action-toast";
 import { appPort } from "./app-port";
 import { useAccountUsagePolling } from "./features/account/account-usage-polling";
 import { AgentDockHost, useAgentDockPlacement } from "./features/agent-dock/AgentDockHost";
@@ -62,6 +63,7 @@ import { useWindowPage } from "./features/window/window-page-context";
 import { useWorkspaceShortcuts } from "./features/window/workspace-shortcuts";
 import { createGlobalShortcutToasts } from "./global-shortcut-toast";
 import { useLayout } from "./layout";
+import { useNavigation } from "./navigation";
 import { usePlatform } from "./platform";
 import { startupLoadingScene } from "./startup-animation-preference";
 import { WorkspaceFrame } from "./WorkspaceFrame";
@@ -86,6 +88,7 @@ export function WorkspaceShell(props: {
   const followUps = createDesktopFollowUps();
   const usage = useUsage();
   const projectsCtx = useProjects();
+  const { selectAgent } = useNavigation();
   useAccountUsagePolling();
   useCustomAgentUsagePolling();
   const layout = useLayout();
@@ -555,9 +558,17 @@ export function WorkspaceShell(props: {
                 fallback={
                   <ProjectWorkspaceView
                     project={project()}
+                    serverId={activeServer()?.id}
+                    isRemoteHost={projectsCtx.isRemoteHost()}
+                    dockInset={windowAgentDock()}
                     onProjectUpdated={projectsCtx.upsertProject}
                     onClose={() => projectsCtx.selectProject(null)}
                     onOpenBossBot={() => projectsCtx.openBossBot(project().id)}
+                    onArchiveProject={() => {
+                      void projectsCtx.archiveProject(project().id).catch((err) => {
+                        actionToast.error(err instanceof Error ? err.message : "Failed to archive project.");
+                      });
+                    }}
                     onStartAgentChat={() => {
                       projectsCtx.selectProject(null);
                       channels.close();
@@ -568,7 +579,28 @@ export function WorkspaceShell(props: {
               >
                 <BossBotDashboard
                   project={project()}
+                  serverId={activeServer()?.id}
+                  isRemoteHost={projectsCtx.isRemoteHost()}
+                  dockInset={windowAgentDock()}
                   onBackToProject={() => projectsCtx.closeBossBot()}
+                  onProjectUpdated={projectsCtx.upsertProject}
+                  onOpenAgentChat={(agentId) => {
+                    projectsCtx.selectProject(null);
+                    selectAgent(agentId);
+                  }}
+                  onOpenChannel={(channelId) => {
+                    projectsCtx.selectProject(null);
+                    void channels.open(channelId);
+                  }}
+                  onOpenCreateAgent={() => {
+                    projectsCtx.selectProject(null);
+                    channels.close();
+                    openAgentSetup();
+                  }}
+                  onOpenCreateChannel={() => {
+                    projectsCtx.selectProject(null);
+                    channels.create();
+                  }}
                   onStatusChange={(status, pending) => projectsCtx.setBossBotState(status, pending)}
                 />
               </Show>

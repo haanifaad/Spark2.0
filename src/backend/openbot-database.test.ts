@@ -126,7 +126,9 @@ describe("OpenBotDatabase", () => {
     expect(database.connection.prepare("PRAGMA journal_mode").get()).toMatchObject({
       journal_mode: "wal",
     });
-    expect((await stat(database.path)).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      expect((await stat(database.path)).mode & 0o777).toBe(0o600);
+    }
     expect(database.connection.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([
       { version: 8 },
       { version: 9 },
@@ -207,6 +209,17 @@ describe("OpenBotDatabase", () => {
       { version: 84 },
       { version: 85 },
       { version: 86 },
+      { version: 87 },
+      { version: 88 },
+      { version: 89 },
+      { version: 90 },
+      { version: 91 },
+      { version: 92 },
+      { version: 93 },
+      { version: 94 },
+      { version: 95 },
+      { version: 96 },
+      { version: 97 },
     ]);
     database.close();
   });
@@ -1568,6 +1581,17 @@ describe("OpenBotDatabase", () => {
       { version: 84 },
       { version: 85 },
       { version: 86 },
+      { version: 87 },
+      { version: 88 },
+      { version: 89 },
+      { version: 90 },
+      { version: 91 },
+      { version: 92 },
+      { version: 93 },
+      { version: 94 },
+      { version: 95 },
+      { version: 96 },
+      { version: 97 },
     ]);
     expect(migrated.connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     migrated.close();
@@ -2027,6 +2051,17 @@ describe("OpenBotDatabase", () => {
       { version: 84 },
       { version: 85 },
       { version: 86 },
+      { version: 87 },
+      { version: 88 },
+      { version: 89 },
+      { version: 90 },
+      { version: 91 },
+      { version: 92 },
+      { version: 93 },
+      { version: 94 },
+      { version: 95 },
+      { version: 96 },
+      { version: 97 },
     ]);
     migrated.close();
   });
@@ -2171,6 +2206,17 @@ describe("OpenBotDatabase", () => {
       { version: 84 },
       { version: 85 },
       { version: 86 },
+      { version: 87 },
+      { version: 88 },
+      { version: 89 },
+      { version: 90 },
+      { version: 91 },
+      { version: 92 },
+      { version: 93 },
+      { version: 94 },
+      { version: 95 },
+      { version: 96 },
+      { version: 97 },
     ]);
     retried.close();
   });

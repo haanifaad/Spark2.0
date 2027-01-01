@@ -21,6 +21,7 @@ import { noteAgentRequest } from "../../agent-requests";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
+import { useProjects } from "../projects/projects-context";
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import { serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
@@ -47,6 +48,7 @@ export function ChannelsProvider(props: ParentProps) {
   const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
   const { agentList, setAgentSetupOpen } = useAgents();
   const { clearDirectSelection, setDirectTyping } = useDirectMessages();
+  const projects = useProjects();
   const windowPage = useWindowPage();
   const { centralAuth } = useAuth();
   const selectionServerId = untrack(activeServerId);
@@ -111,6 +113,7 @@ export function ChannelsProvider(props: ParentProps) {
       setAgentSetupOpen(false);
       setDirectTyping(false);
       clearDirectSelection();
+      projects.selectProject(null);
       windowPage.showAgents();
     },
     canMarkRead: () => document.hasFocus() && !windowPage.conversationCovered(),

@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.1.1",
+    "date": "2026-12-31",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Chat with Boss Bot in your project. Create bots and channels or delegate tasks from the conversation.",
+          "Manage projects from connected SPARK hosts with role-based access."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Improved backup and integration reliability with asynchronous secure storage."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-30",
     "notices": [],

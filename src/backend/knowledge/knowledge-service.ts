@@ -207,12 +207,17 @@ export class KnowledgeService {
   search(input: SearchKnowledgeInput): KnowledgeSearchHit[] {
     const limit = Math.max(1, Math.min(30, input.limit ?? 8));
     const ftsQuery = sanitizeFtsQuery(input.query);
-    const scopeFilter = input.collectionId
-      ? "ch.collection_id = ?"
-      : input.agentId
-        ? "ch.collection_id IN (SELECT collection_id FROM agent_knowledge_links WHERE agent_id = ?)"
-        : "1 = 1";
-    const scopeParam = input.collectionId ?? input.agentId ?? null;
+    const scopeClauses: string[] = [];
+    const scopeParams: Array<string | number> = [];
+    if (input.collectionId) {
+      scopeClauses.push("ch.collection_id = ?");
+      scopeParams.push(input.collectionId);
+    }
+    if (input.agentId) {
+      scopeClauses.push("ch.collection_id IN (SELECT collection_id FROM agent_knowledge_links WHERE agent_id = ?)");
+      scopeParams.push(input.agentId);
+    }
+    const scopeFilter = scopeClauses.length > 0 ? scopeClauses.join(" AND ") : "1 = 1";
 
     if (ftsQuery) {
       try {
@@ -227,11 +232,7 @@ export class KnowledgeService {
           WHERE knowledge_chunks_fts MATCH ? AND ${scopeFilter}
           ORDER BY rank_score ASC
           LIMIT ?`;
-        const rows = databaseRows(
-          scopeParam !== null
-            ? this.db.prepare(sql).all(ftsQuery, scopeParam, limit)
-            : this.db.prepare(sql).all(ftsQuery, limit),
-        );
+        const rows = databaseRows(this.db.prepare(sql).all(ftsQuery, ...scopeParams, limit));
         if (rows.length > 0) {
           return rows.map((row) => ({
             chunkId: requiredNumberColumn(row, "chunk_id"),
@@ -256,11 +257,7 @@ export class KnowledgeService {
       JOIN knowledge_collections c ON c.id = ch.collection_id
       WHERE (ch.content LIKE ? OR ch.title LIKE ?) AND ${scopeFilter}
       LIMIT ?`;
-    const fallbackRows = databaseRows(
-      scopeParam !== null
-        ? this.db.prepare(fallbackSql).all(pattern, pattern, scopeParam, limit)
-        : this.db.prepare(fallbackSql).all(pattern, pattern, limit),
-    );
+    const fallbackRows = databaseRows(this.db.prepare(fallbackSql).all(pattern, pattern, ...scopeParams, limit));
     return fallbackRows.map((row) => ({
       chunkId: requiredNumberColumn(row, "chunk_id"),
       collectionId: requiredStringColumn(row, "collection_id"),

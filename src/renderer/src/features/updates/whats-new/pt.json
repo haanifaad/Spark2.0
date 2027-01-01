@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.1.1",
+    "date": "2026-12-31",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Converse com o Boss Bot no projeto. Crie bots e canais ou delegue tarefas pela conversa.",
+          "Gerencie projetos em hosts SPARK conectados com acesso baseado em funções."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "O armazenamento seguro assíncrono melhora a confiabilidade de backups e integrações."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-30",
     "notices": [],

@@ -144,4 +144,94 @@ describe("ProjectIntelligenceStore & Project X-Ray", () => {
     expect(intel.listDecisions(cloned.id)).toHaveLength(1);
     expect(intel.listTasks(cloned.id)).toHaveLength(1);
   });
+
+  it("isolates review comments across projects, preserves X-Ray metadata, and respects exclusions", async () => {
+    const repoA = makeTempDir("spark-xray-a-");
+    const repoB = makeTempDir("spark-xray-b-");
+    mkdirSync(join(repoA, "ignored"), { recursive: true });
+    writeFileSync(join(repoA, "package.json"), JSON.stringify({ scripts: { lint: "biome check" } }));
+    writeFileSync(join(repoA, "index.ts"), "export {};");
+    writeFileSync(join(repoA, "ignored", "skip.ts"), "export {};");
+    writeFileSync(join(repoA, ".env"), "SECRET=1");
+    writeFileSync(join(repoB, "index.ts"), "export {};");
+
+    const { projects, intel } = makeStores();
+    const projA = projects.create({ name: "ProjA", folders: [repoA] });
+    const projB = projects.create({ name: "ProjB", folders: [repoB] });
+
+    const commentA = intel.addReviewComment({
+      projectId: projA.id,
+      filePath: "index.ts",
+      body: "Secret review note",
+    });
+    expect(() =>
+      intel.updateReviewComment({ projectId: projB.id, commentId: commentA.id, status: "resolved" }),
+    ).toThrow(/not found/i);
+    expect(intel.listReviewComments(projA.id)[0]?.status).toBe("open");
+
+    const report = await runProjectXRay(projA.id, [repoA, repoB], [join(repoA, "ignored")]);
+    expect(report.blockedSecretFiles).toBe(1);
+    expect(report.fileCount).toBe(3);
+    expect(report.detectedScripts.lint).toBe("biome check");
+    intel.saveXRayReport(report);
+
+    const loaded = intel.getLatestXRaySummary(projA.id);
+    expect(loaded?.blockedSecretFiles).toBe(1);
+    expect(loaded?.fileCount).toBe(3);
+    expect(loaded?.detectedScripts.lint).toBe("biome check");
+    expect(loaded?.nodes.filter((n) => n.kind === "repo")).toHaveLength(2);
+  });
+
+  it("handles pathological wildcard rules in linear time without regex DoS", () => {
+    const start = Date.now();
+    const result = evaluateProjectPolicy({
+      targetKind: "command",
+      target: `${"a".repeat(80)}!`,
+      effectivePreset: "workspace-safe",
+      restrictedMode: false,
+      rules: [
+        {
+          id: "redos",
+          projectId: "p1",
+          effect: "deny",
+          targetKind: "command",
+          pattern: `${"a*".repeat(25)}b`,
+          createdAt: "",
+        },
+      ],
+    });
+    expect(Date.now() - start).toBeLessThan(200);
+    expect(result.matchedRuleId).toBeNull();
+  });
+
+  it("blocks inline interpreter bypasses and extended credential file patterns in policy engine", () => {
+    for (const cmd of [
+      'node -e "console.log(1)"',
+      'python -c "import os"',
+      "powershell -EncodedCommand ZQBjAGgAbwA=",
+      "cmd /c dir",
+      "bash -c 'ls'",
+      "Remove-Item foo.txt",
+    ]) {
+      const res = evaluateProjectPolicy({
+        targetKind: "command",
+        target: cmd,
+        effectivePreset: "read-only",
+        restrictedMode: false,
+        rules: [],
+      });
+      expect(res.decision, cmd).toBe("deny");
+    }
+    for (const secretPath of [".envrc", ".git-credentials", ".netrc", ".kube/config", "terraform.tfstate"]) {
+      const res = evaluateProjectPolicy({
+        targetKind: "path",
+        target: secretPath,
+        effectivePreset: "full-power",
+        restrictedMode: false,
+        rules: [],
+      });
+      expect(res.secretBlocked, secretPath).toBe(true);
+      expect(res.decision, secretPath).toBe("deny");
+    }
+  });
 });

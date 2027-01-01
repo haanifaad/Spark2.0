@@ -5,6 +5,16 @@ All notable changes to **SPARK** (developed by Haani under Zohin-X on the OpenBo
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-31
+
+### Added
+- Added persistent Boss Bot conversations for creating bots and channels and delegating tasks.
+- Added role-gated remote Projects and Boss Bot access through connected SPARK hosts.
+
+### Fixed
+- Hardened backup and integration secret handling with asynchronous secure storage.
+- Improved project navigation, folder handling and error reporting.
+
 ## [2.1.0] - 2026-12-30
 
 ### Added

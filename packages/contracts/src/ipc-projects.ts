@@ -177,13 +177,14 @@ export function isProjectSummary(value: unknown): value is ProjectSummary {
     isOneOf(PROJECT_LIFECYCLE_STAGES, value.lifecycleStage) &&
     (value.browserProfileId === null || isString(value.browserProfileId)) &&
     (value.knowledgeCollectionId === null || isString(value.knowledgeCollectionId)) &&
-    (value.budgetMonthlyUsd === null || isNumber(value.budgetMonthlyUsd)) &&
+    (value.budgetMonthlyUsd === null || (isNumber(value.budgetMonthlyUsd) && Number.isFinite(value.budgetMonthlyUsd))) &&
     Array.isArray(value.folders) &&
     value.folders.length <= PROJECT_FOLDER_LIMIT &&
     value.folders.every(isProjectFolderEntry) &&
     Array.isArray(value.exclusions) &&
     value.exclusions.every(isString) &&
     isNumber(value.threadCount) &&
+    Number.isFinite(value.threadCount) &&
     (value.archivedAt === null || isString(value.archivedAt)) &&
     isString(value.createdAt) &&
     isString(value.updatedAt)
@@ -842,7 +843,44 @@ export function decodeProjectContextState(v: unknown): ProjectContextState {
   return v as unknown as ProjectContextState;
 }
 export function decodeSparkProjectBlueprint(v: unknown): SparkProjectBlueprint {
-  if (!isDynamicRecord(v) || v.format !== "spark-project-blueprint-v1") {
+  if (
+    !isDynamicRecord(v) ||
+    v.format !== "spark-project-blueprint-v1" ||
+    !isBoundedString(v.name, 120) ||
+    v.name.trim().length === 0 ||
+    !isString(v.description) ||
+    !isOneOf(PROJECT_MODES, v.defaultMode) ||
+    !isOneOf(PROJECT_GUARDRAIL_PRESETS, v.guardrailPreset) ||
+    !Array.isArray(v.rules) ||
+    !v.rules.every(
+      (rule) =>
+        isDynamicRecord(rule) &&
+        isOneOf(PROJECT_RULE_EFFECTS, rule.effect) &&
+        isOneOf(PROJECT_RULE_TARGETS, rule.targetKind) &&
+        isBoundedString(rule.pattern, 300) &&
+        rule.pattern.trim().length > 0,
+    ) ||
+    !Array.isArray(v.decisions) ||
+    !v.decisions.every(
+      (dec) =>
+        isDynamicRecord(dec) &&
+        isBoundedString(dec.title, 200) &&
+        dec.title.trim().length > 0 &&
+        isBoundedString(dec.decision, 2000) &&
+        dec.decision.trim().length > 0 &&
+        isString(dec.rationale) &&
+        isStringArray(dec.tags),
+    ) ||
+    !Array.isArray(v.tasks) ||
+    !v.tasks.every(
+      (task) =>
+        isDynamicRecord(task) &&
+        isBoundedString(task.title, 200) &&
+        task.title.trim().length > 0 &&
+        isString(task.description) &&
+        isOneOf(PROJECT_TASK_PRIORITIES, task.priority),
+    )
+  ) {
     throw new Error("Invalid project blueprint.");
   }
   return v as unknown as SparkProjectBlueprint;
@@ -885,6 +923,7 @@ export function parseGrantTemporaryTurboInput(value: unknown): GrantTemporaryTur
     !isDynamicRecord(value) ||
     !isIdentifier(value.projectId) ||
     !isNumber(value.durationMinutes) ||
+    !Number.isFinite(value.durationMinutes) ||
     value.durationMinutes <= 0 ||
     value.durationMinutes > 480
   ) {
@@ -997,10 +1036,14 @@ export function parseCreateProjectWorktreeInput(value: unknown): CreateProjectWo
   ) {
     throw new Error("Worktree name is required.");
   }
+  const rawBase = isString(value.baseBranch) ? value.baseBranch.trim() : "";
+  if (rawBase && (rawBase.startsWith("-") || !/^[A-Za-z0-9._/@-]+$/.test(rawBase))) {
+    throw new Error("Invalid base branch name.");
+  }
   return {
     projectId: value.projectId,
     name: value.name.trim(),
-    baseBranch: isString(value.baseBranch) ? value.baseBranch.trim() || null : null,
+    baseBranch: rawBase || null,
   };
 }
 
@@ -1038,9 +1081,13 @@ export function parseRunProjectVerificationInput(value: unknown): RunProjectVeri
   ) {
     throw new Error("Select 1 to 12 verification commands.");
   }
+  const commands = value.commands.map((c) => c.trim()).filter(Boolean);
+  if (commands.length === 0) {
+    throw new Error("Select 1 to 12 verification commands.");
+  }
   return {
     projectId: value.projectId,
-    commands: value.commands.map((c) => c.trim()).filter(Boolean),
+    commands,
     cwd: isString(value.cwd) ? value.cwd : null,
   };
 }

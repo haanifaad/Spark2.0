@@ -1042,6 +1042,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       projects: this.projects,
       intel: this.projectIntelligence,
     });
+    this.bossBot.backfillAllProjects();
     setProjectFolderSource((agentId) => this.projects.effectiveFoldersForAgent(agentId));
     this.eventAutomations = new EventAutomationEngine(store.database.connection);
     this.teamIncidents = new TeamIncidentCoordinator(store.database.connection);

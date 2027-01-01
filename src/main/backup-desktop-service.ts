@@ -101,9 +101,9 @@ export class BackupDesktopService {
     this.scheduler.stop();
   }
 
-  isEncryptionReady(): boolean {
+  async isAsyncEncryptionReady(): Promise<boolean> {
     try {
-      return safeStorage.isEncryptionAvailable();
+      return await safeStorage.isAsyncEncryptionAvailable();
     } catch {
       return false;
     }
@@ -145,12 +145,16 @@ export class BackupDesktopService {
     await writeFile(this.destConfigPath, `${JSON.stringify(this.destConfig, null, 2)}\n`, "utf8");
   }
 
-  private readSecretsSync(): StoredDestinationSecrets {
-    if (!this.isEncryptionReady() || !existsSync(this.secretsPath)) return {};
+  private async readSecretsAsync(): Promise<StoredDestinationSecrets> {
+    if (!(await this.isAsyncEncryptionReady()) || !existsSync(this.secretsPath)) return {};
     try {
-      const encrypted = readFileSync(this.secretsPath);
-      const raw = safeStorage.decryptString(encrypted);
-      const parsed = JSON.parse(raw) as StoredDestinationSecrets;
+      const encrypted = await readFile(this.secretsPath);
+      const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(encrypted);
+      if (shouldReEncrypt) {
+        const reEncrypted = await safeStorage.encryptStringAsync(result);
+        await writeFile(this.secretsPath, reEncrypted, { mode: 0o600 }).catch(() => undefined);
+      }
+      const parsed = JSON.parse(result) as StoredDestinationSecrets;
       return parsed && typeof parsed === "object" ? parsed : {};
     } catch {
       return {};
@@ -158,16 +162,16 @@ export class BackupDesktopService {
   }
 
   private async saveSecrets(next: StoredDestinationSecrets): Promise<void> {
-    if (!this.isEncryptionReady()) {
+    if (!(await this.isAsyncEncryptionReady())) {
       throw new Error("OS secure storage is unavailable; cannot save destination credentials.");
     }
-    const encrypted = safeStorage.encryptString(JSON.stringify(next));
+    const encrypted = await safeStorage.encryptStringAsync(JSON.stringify(next));
     await mkdir(join(this.secretsPath, ".."), { recursive: true });
     await writeFile(this.secretsPath, encrypted, { mode: 0o600 });
   }
 
-  private activeDestination(): BackupDestinationAdapter {
-    const secrets = this.readSecretsSync();
+  private async activeDestination(): Promise<BackupDestinationAdapter> {
+    const secrets = await this.readSecretsAsync();
     if (this.destConfig.destinationKind === "s3" && this.destConfig.s3) {
       const cfg = this.destConfig.s3;
       if (!cfg.endpoint || !cfg.bucket || !secrets.s3AccessKeyId || !secrets.s3SecretAccessKey) {
@@ -208,15 +212,19 @@ export class BackupDesktopService {
 
   private async ensureKeyLoaded(): Promise<void> {
     if (this.cachedKey) return;
-    if (!this.isEncryptionReady()) {
+    if (!(await this.isAsyncEncryptionReady())) {
       throw new Error("OS secure storage is unavailable; cannot create encrypted backups.");
     }
     try {
       const encrypted = await readFile(this.keyPath);
-      const decoded = safeStorage.decryptString(encrypted);
+      const { result: decoded, shouldReEncrypt } = await safeStorage.decryptStringAsync(encrypted);
       const key = Buffer.from(decoded, "base64");
       if (key.length !== 32) {
         throw new Error("Stored backup encryption key has invalid length.");
+      }
+      if (shouldReEncrypt) {
+        const reEncrypted = await safeStorage.encryptStringAsync(decoded);
+        await writeFile(this.keyPath, reEncrypted, { mode: 0o600 }).catch(() => undefined);
       }
       this.cachedKey = new Uint8Array(key);
       return;
@@ -227,24 +235,24 @@ export class BackupDesktopService {
       }
     }
     const generated = randomBytes(32);
-    const encrypted = safeStorage.encryptString(generated.toString("base64"));
+    const encrypted = await safeStorage.encryptStringAsync(generated.toString("base64"));
     await mkdir(join(this.destinationDir, ".."), { recursive: true });
     await writeFile(this.keyPath, encrypted, { mode: 0o600 });
     this.cachedKey = new Uint8Array(generated);
   }
 
-  private publicS3(): BackupS3PublicConfig | null {
+  private async publicS3(): Promise<BackupS3PublicConfig | null> {
     if (!this.destConfig.s3) return null;
-    const secrets = this.readSecretsSync();
+    const secrets = await this.readSecretsAsync();
     return {
       ...this.destConfig.s3,
       hasCredentials: Boolean(secrets.s3AccessKeyId && secrets.s3SecretAccessKey),
     };
   }
 
-  private publicWebDav(): BackupWebDavPublicConfig | null {
+  private async publicWebDav(): Promise<BackupWebDavPublicConfig | null> {
     if (!this.destConfig.webdav) return null;
-    const secrets = this.readSecretsSync();
+    const secrets = await this.readSecretsAsync();
     return {
       ...this.destConfig.webdav,
       hasPassword: Boolean(secrets.webdavPassword),
@@ -255,7 +263,7 @@ export class BackupDesktopService {
     const state = await this.scheduler.getState();
     let objects: Array<{ key: string; size: number; lastModified: string | null }> = [];
     try {
-      const dest = this.activeDestination();
+      const dest = await this.activeDestination();
       const listed = (await dest.list(REMOTE_PREFIX)).filter((item) => item.key.endsWith(".sparkbackup"));
       listed.sort((a, b) => (b.lastModified ?? "").localeCompare(a.lastModified ?? "") || b.key.localeCompare(a.key));
       objects = listed.map((item) => ({
@@ -275,9 +283,9 @@ export class BackupDesktopService {
       lastRemoteKey: state.lastRemoteKey,
       destinationDir: this.destinationDir,
       destinationKind: this.destConfig.destinationKind,
-      s3: this.publicS3(),
-      webdav: this.publicWebDav(),
-      encryptionReady: this.isEncryptionReady(),
+      s3: await this.publicS3(),
+      webdav: await this.publicWebDav(),
+      encryptionReady: await this.isAsyncEncryptionReady(),
       archives: objects,
     };
   }
@@ -292,7 +300,7 @@ export class BackupDesktopService {
         forcePathStyle: Boolean(patch.s3.forcePathStyle),
       };
       if (patch.s3.accessKeyId || patch.s3.secretAccessKey) {
-        const secrets = this.readSecretsSync();
+        const secrets = await this.readSecretsAsync();
         await this.saveSecrets({
           ...secrets,
           ...(patch.s3.accessKeyId ? { s3AccessKeyId: patch.s3.accessKeyId } : {}),
@@ -308,7 +316,7 @@ export class BackupDesktopService {
         prefix: patch.webdav.prefix ?? "",
       };
       if (patch.webdav.password) {
-        const secrets = this.readSecretsSync();
+        const secrets = await this.readSecretsAsync();
         await this.saveSecrets({
           ...secrets,
           webdavPassword: patch.webdav.password,
@@ -329,7 +337,7 @@ export class BackupDesktopService {
 
   async testDestination(): Promise<BackupTestResult> {
     try {
-      const dest = this.activeDestination();
+      const dest = await this.activeDestination();
       await dest.list(REMOTE_PREFIX);
       return { ok: true };
     } catch (error) {
@@ -358,7 +366,7 @@ export class BackupDesktopService {
       return input.filePath;
     }
     if (input.remoteKey) {
-      const dest = this.activeDestination();
+      const dest = await this.activeDestination();
       const localPath = join(tempDir, "downloaded.sparkbackup");
       await dest.download(input.remoteKey, localPath);
       return localPath;
