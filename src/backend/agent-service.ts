@@ -444,7 +444,9 @@ import { GuardrailStore } from "./guardrails/guardrail-store";
 import { TeamIncidentCoordinator } from "./incidents/team-incidents";
 import { KnowledgeService } from "./knowledge/knowledge-service";
 import { BossBotService } from "./projects/boss-bot-service";
+import { ProjectFilesystemService } from "./projects/project-filesystem-service";
 import { ProjectIntelligenceStore } from "./projects/project-intelligence-store";
+import { ProjectPlatformStore } from "./projects/project-platform-store";
 import { ProjectStore } from "./projects/project-store";
 import { setProjectFolderSource } from "./agent/workspace-sandbox";
 import { buildRecipeBundle, importRecipeBundle, previewRecipeBundle } from "./recipes/recipe-bundle";
@@ -876,6 +878,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly knowledge: KnowledgeService;
   readonly projects: ProjectStore;
   readonly projectIntelligence: ProjectIntelligenceStore;
+  readonly projectPlatform: ProjectPlatformStore;
+  readonly projectFs: ProjectFilesystemService;
   readonly bossBot: BossBotService;
   readonly eventAutomations: EventAutomationEngine;
   readonly teamIncidents: TeamIncidentCoordinator;
@@ -1037,12 +1041,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.knowledge = new KnowledgeService(store.database.connection);
     this.projects = new ProjectStore(store.database.connection);
     this.projectIntelligence = new ProjectIntelligenceStore(store.database.connection, this.projects);
+    this.projectPlatform = new ProjectPlatformStore(store.database.connection, this.projectIntelligence);
+    this.projectFs = new ProjectFilesystemService(this.projects, this.projectIntelligence);
+    this.projectPlatform.reconcileInterruptedExecutions();
     this.bossBot = new BossBotService({
       db: store.database.connection,
       projects: this.projects,
       intel: this.projectIntelligence,
+      platform: this.projectPlatform,
+      fs: this.projectFs,
     });
     this.bossBot.backfillAllProjects();
+    this.bossBot.reconcileInterruptedState();
+    this.bossBot.syncUnlinkedTasks();
     setProjectFolderSource((agentId) => this.projects.effectiveFoldersForAgent(agentId));
     this.eventAutomations = new EventAutomationEngine(store.database.connection);
     this.teamIncidents = new TeamIncidentCoordinator(store.database.connection);

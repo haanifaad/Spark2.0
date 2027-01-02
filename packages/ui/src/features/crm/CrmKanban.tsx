@@ -1,4 +1,4 @@
-import { Badge, Button } from "@spark/ui";
+import { Badge, Button, NativeSelect } from "@spark/ui";
 import { useText } from "@spark/ui/text";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { payState } from "./crm-model";
@@ -6,8 +6,8 @@ import type { CrmViewModel } from "./crm-state";
 
 const STAGE_SELECT_STYLE = {
   height: "26px",
-  "font-size": "11px",
-  "border-radius": "6px",
+  "font-size": "var(--spark-text-xs)",
+  "border-radius": "var(--spark-radius-sm)",
   border: "1px solid var(--border)",
   background: "var(--popover, var(--background))",
   color: "var(--foreground, inherit)",
@@ -61,7 +61,7 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
     <div style={{ padding: "16px", overflow: "auto", height: "100%", "min-width": 0 }}>
       <Show when={boardError()}>
         {(err) => (
-          <div role="alert" style={{ "margin-bottom": "10px", "font-size": "12px", color: "var(--destructive, #f87171)" }}>
+          <div role="alert" style={{ "margin-bottom": "10px", "font-size": "var(--spark-text-xs)", color: "var(--destructive, #f87171)" }}>
             {err()}
           </div>
         )}
@@ -81,7 +81,7 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
               <div
                 style={{
                   border: "1px solid var(--border, rgba(255,255,255,0.1))",
-                  "border-radius": "10px",
+                  "border-radius": "var(--spark-radius-md)",
                   background: "var(--surface-1, rgba(255,255,255,0.02))",
                   padding: "10px",
                   display: "grid",
@@ -89,7 +89,7 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
                 }}
               >
                 <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center" }}>
-                  <span style={{ "font-weight": 600, "font-size": "13px" }}>
+                  <span style={{ "font-weight": 600, "font-size": "var(--spark-text-sm)" }}>
                     {props.crm.statusText(status.id) || status.label}
                   </span>
                   <Badge variant="outline">{items().length}</Badge>
@@ -102,7 +102,7 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
                       <div
                         style={{
                           padding: "10px",
-                          "border-radius": "8px",
+                          "border-radius": "var(--spark-radius-md)",
                           border: "1px solid var(--border, rgba(255,255,255,0.08))",
                           background: "var(--surface-2, rgba(255,255,255,0.04))",
                           display: "grid",
@@ -110,16 +110,16 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
                         }}
                       >
                         <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "6px" }}>
-                          <span style={{ "font-weight": 600, "font-size": "13px" }}>{customer.name}</span>
+                          <span style={{ "font-weight": 600, "font-size": "var(--spark-text-sm)" }}>{customer.name}</span>
                           <Show when={lateList().length > 0}>
                             <Badge variant="default">{lateList().length} late</Badge>
                           </Show>
                         </div>
                         <Show when={customer.contactEmail}>
-                          {(email) => <span style={{ "font-size": "11px", opacity: 0.7 }}>{email()}</span>}
+                          {(email) => <span style={{ "font-size": "var(--spark-text-xs)", opacity: 0.7 }}>{email()}</span>}
                         </Show>
                         <div style={{ display: "flex", gap: "4px", "flex-wrap": "wrap", "align-items": "center" }}>
-                          <select
+                          <NativeSelect
                             aria-label={`Stage for ${customer.name}`}
                             value={customer.statusId ?? ""}
                             onChange={(e) => {
@@ -131,7 +131,7 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
                             <For each={statuses()}>
                               {(option) => <option value={option.id}>{option.label}</option>}
                             </For>
-                          </select>
+                          </NativeSelect>
                           <Show when={lateList()[0]}>
                             {(latePayment) => (
                               <Button
@@ -158,21 +158,21 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
           <div
             style={{
               border: "1px solid var(--border, rgba(255,255,255,0.1))",
-              "border-radius": "10px",
+              "border-radius": "var(--spark-radius-md)",
               padding: "10px",
               display: "grid",
               gap: "8px",
             }}
           >
             <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center" }}>
-              <span style={{ "font-weight": 600, "font-size": "13px" }}>Unassigned</span>
+              <span style={{ "font-weight": 600, "font-size": "var(--spark-text-sm)" }}>Unassigned</span>
               <Badge variant="outline">{ungroupedCustomers().length}</Badge>
             </div>
             <For each={ungroupedCustomers()}>
               {(customer) => (
-                <div style={{ padding: "8px", "border-radius": "6px", border: "1px solid var(--border, rgba(255,255,255,0.08))" }}>
-                  <div style={{ "font-weight": 600, "font-size": "13px" }}>{customer.name}</div>
-                  <select
+                <div style={{ padding: "8px", "border-radius": "var(--spark-radius-sm)", border: "1px solid var(--border, rgba(255,255,255,0.08))" }}>
+                  <div style={{ "font-weight": 600, "font-size": "var(--spark-text-sm)" }}>{customer.name}</div>
+                  <NativeSelect
                     aria-label={`Assign stage for ${customer.name}`}
                     value=""
                     onChange={(e) => {
@@ -182,7 +182,7 @@ export function CrmKanban(props: { crm: CrmViewModel }) {
                   >
                     <option value="">Assign stage…</option>
                     <For each={statuses()}>{(s) => <option value={s.id}>{s.label}</option>}</For>
-                  </select>
+                  </NativeSelect>
                 </div>
               )}
             </For>

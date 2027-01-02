@@ -979,7 +979,7 @@
   border-radius: var(--spark-radius-md);
   pointer-events: auto;
   -webkit-app-region: no-drag;
-  transition: color 120ms ease, background-color 120ms ease;
+  transition: color var(--spark-duration-fast) ease, background-color var(--spark-duration-fast) ease;
 }
 
 .providers-section-tab:hover {
@@ -998,8 +998,8 @@
   right: var(--spark-space-2);
   bottom: -3px;
   height: 2px;
-  border-radius: 999px;
-  background: #38bdf8;
+  border-radius: var(--spark-radius-pill);
+  background: var(--spark-accent);
 }
 
 .providers-section-tab svg {

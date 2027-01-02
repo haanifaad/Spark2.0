@@ -466,7 +466,7 @@ export function SettingsBackupSection(props: { selectMount: HTMLElement | undefi
                         "align-items": "center",
                         "justify-content": "space-between",
                         gap: "8px",
-                        "font-size": "12px",
+                        "font-size": "var(--spark-text-xs)",
                       }}
                     >
                       <span>

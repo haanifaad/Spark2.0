@@ -24,6 +24,7 @@ export interface BossBotRuntimeBridge {
   listRealChannels: () => BossBotRealChannelSummary[];
   createRealChannel: (input: CreateRealProjectChannelInput) => Promise<BossBotRealChannelSummary>;
   delegateToRealAgent: (input: DelegateToRealAgentInput) => Promise<DelegateToRealAgentResult>;
+  stopRealAgent?: (agentId: string, reason?: string) => Promise<{ stopped: boolean; message: string }>;
 }
 
 export interface DirectoryScanSummary {

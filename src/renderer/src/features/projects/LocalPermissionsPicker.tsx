@@ -1,5 +1,6 @@
 import type { ProjectGuardrailPreset, ProjectTurboGrant } from "@spark/contracts/ipc-projects";
 import { For, Show } from "solid-js";
+import "./projects.css";
 
 export interface LocalPermissionsPickerProps {
   value: ProjectGuardrailPreset;
@@ -59,7 +60,8 @@ function PermissionIcon(props: { kind: PermissionOption["icon"] }) {
           fallback={
             <svg
               viewBox="0 0 20 20"
-              class="h-[18px] w-[18px] shrink-0 text-[#e5e7eb]"
+              class="h-[18px] w-[18px] shrink-0"
+              style={{ color: "var(--spark-text-primary)" }}
               fill="none"
               stroke="currentColor"
               stroke-width="1.5"
@@ -76,7 +78,8 @@ function PermissionIcon(props: { kind: PermissionOption["icon"] }) {
         >
           <svg
             viewBox="0 0 20 20"
-            class="h-[18px] w-[18px] shrink-0 text-[#cbd5e1]"
+            class="h-[18px] w-[18px] shrink-0"
+            style={{ color: "var(--spark-text-secondary)" }}
             fill="none"
             stroke="currentColor"
             stroke-width="1.5"
@@ -92,7 +95,8 @@ function PermissionIcon(props: { kind: PermissionOption["icon"] }) {
     >
       <svg
         viewBox="0 0 20 20"
-        class="h-[18px] w-[18px] shrink-0 text-[#e5e7eb]"
+        class="h-[18px] w-[18px] shrink-0"
+        style={{ color: "var(--spark-text-primary)" }}
         fill="none"
         stroke="currentColor"
         stroke-width="1.5"
@@ -112,22 +116,21 @@ export function LocalPermissionsPicker(props: LocalPermissionsPickerProps) {
     props.value === optionValue || (optionValue === "workspace-safe" && props.value === "read-only");
 
   return (
-    <div
-      class="w-full overflow-hidden rounded-xl border border-white/10 bg-[#17191e] p-1.5"
-      role="radiogroup"
-      aria-label="Local Permissions"
-    >
+    <div class="proj-perm-box" role="radiogroup" aria-label="Local Permissions">
       <div class="flex items-center justify-between px-2.5 pb-1.5 pt-1">
-        <span class="text-[12px] font-medium text-[#9ca3af]">Local Permissions</span>
+        <span class="text-[12.5px] font-medium" style={{ color: "var(--spark-text-muted)" }}>
+          Local Permissions
+        </span>
         <Show when={props.turboGrant?.active ? props.turboGrant : undefined}>
           {(grant) => (
-            <div class="flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-200">
+            <div class="proj-badge proj-badge-warn flex items-center gap-1.5">
               <span>Turbo {formatRemaining(grant().remainingSeconds)} left</span>
               <Show when={props.onRevokeTurbo}>
                 <button
                   type="button"
                   onClick={() => props.onRevokeTurbo?.()}
-                  class="rounded px-1 hover:bg-amber-500/25"
+                  class="proj-btn proj-btn-warn proj-btn-sm"
+                  style={{ padding: "1px 6px", "font-size": "11px" }}
                 >
                   Revert
                 </button>
@@ -136,7 +139,7 @@ export function LocalPermissionsPicker(props: LocalPermissionsPickerProps) {
           )}
         </Show>
       </div>
-      <div class="flex flex-col gap-0.5">
+      <div class="flex flex-col gap-1">
         <For each={LOCAL_PERMISSION_OPTIONS}>
           {(option) => {
             const selected = () => isSelected(option.value);
@@ -146,21 +149,21 @@ export function LocalPermissionsPicker(props: LocalPermissionsPickerProps) {
                 type="button"
                 role="radio"
                 aria-checked={selected() ? "true" : "false"}
+                data-selected={selected() ? "true" : "false"}
                 onClick={() => props.onChange(option.value)}
-                class={[
-                  "flex w-full items-center gap-3 rounded-lg px-2.5 text-left transition-colors",
-                  props.compact ? "py-2" : "py-2.5",
-                  selected() ? "bg-[#262930]" : "hover:bg-white/6",
-                ].join(" ")}
+                class="proj-perm-opt"
+                style={{ padding: props.compact ? "8px 10px" : "11px 12px" }}
               >
                 <PermissionIcon kind={option.icon} />
                 <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2">
-                    <span class="text-[13.5px] font-semibold text-white">{option.label}</span>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-[13.5px] font-semibold" style={{ color: "var(--spark-text-primary)" }}>
+                      {option.label}
+                    </span>
                     <Show when={showFromSettings()}>
                       <span
                         title="Inherited from your global SPARK settings"
-                        class="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-[#d1d5db]"
+                        class="proj-badge inline-flex items-center gap-1"
                       >
                         <span>From settings</span>
                         <svg
@@ -178,15 +181,18 @@ export function LocalPermissionsPicker(props: LocalPermissionsPickerProps) {
                       </span>
                     </Show>
                   </div>
-                  <div class="mt-0.5 text-[12px] leading-snug text-[#9ca3af]">{option.description}</div>
+                  <div class="mt-0.5 text-[12.5px] leading-snug" style={{ color: "var(--spark-text-muted)" }}>
+                    {option.description}
+                  </div>
                 </div>
                 <Show when={selected()}>
                   <svg
                     viewBox="0 0 16 16"
-                    class="h-4 w-4 shrink-0 text-[#e5e7eb]"
+                    class="h-4 w-4 shrink-0"
+                    style={{ color: "var(--spark-text-primary)" }}
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="1.8"
+                    stroke-width="1.9"
                     aria-hidden="true"
                   >
                     <path d="M3.2 8.4 6.5 11.7 12.8 4.8" stroke-linecap="round" stroke-linejoin="round" />
@@ -198,15 +204,20 @@ export function LocalPermissionsPicker(props: LocalPermissionsPickerProps) {
         </For>
       </div>
       <Show when={props.onGrantTemporaryTurbo}>
-        <div class="mt-1.5 flex items-center justify-between border-t border-white/8 px-2.5 pb-1 pt-2">
-          <span class="text-[11px] text-[#9ca3af]">Temporary Turbo (auto-reverts)</span>
-          <div class="flex items-center gap-1">
+        <div
+          class="mt-2 flex items-center justify-between gap-2 px-2.5 pb-1 pt-2"
+          style={{ "border-top": "1px solid var(--spark-border)" }}
+        >
+          <span class="text-[12px]" style={{ color: "var(--spark-text-muted)" }}>
+            Temporary Turbo (auto-reverts)
+          </span>
+          <div class="flex items-center gap-1.5">
             <For each={[15, 30, 60]}>
               {(mins) => (
                 <button
                   type="button"
                   onClick={() => props.onGrantTemporaryTurbo?.(mins)}
-                  class="rounded-md bg-white/8 px-2 py-0.5 text-[11px] font-medium text-[#d1d5db] transition-colors hover:bg-amber-500/20 hover:text-amber-200"
+                  class="proj-btn proj-btn-sm"
                 >
                   {mins === 60 ? "1h" : `${mins}m`}
                 </button>

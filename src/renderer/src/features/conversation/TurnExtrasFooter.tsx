@@ -204,7 +204,7 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
           gap: "6px",
           "margin-top": "4px",
           "margin-left": "40px",
-          "font-size": "11px",
+          "font-size": "var(--spark-text-xs)",
         }}
       >
         <div style={{ display: "flex", gap: "6px", "align-items": "center", "flex-wrap": "wrap" }}>
@@ -214,7 +214,7 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
               size="xs"
               variant="ghost"
               onClick={() => void toggleRecalls()}
-              style={{ height: "22px", "font-size": "11px", opacity: "0.75" }}
+              style={{ height: "22px", "font-size": "var(--spark-text-xs)", opacity: "0.75" }}
             >
               {recalls() ? `Memories used (${recalls()!.length})` : "Memories used"}
             </Button>
@@ -225,7 +225,7 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
               size="xs"
               variant="ghost"
               onClick={() => void toggleDiff()}
-              style={{ height: "22px", "font-size": "11px", opacity: "0.75" }}
+              style={{ height: "22px", "font-size": "var(--spark-text-xs)", opacity: "0.75" }}
             >
               {diffDetail()?.summary
                 ? `Files changed (${diffDetail()!.summary.filesChanged} · +${diffDetail()!.summary.additions} −${diffDetail()!.summary.deletions})`
@@ -238,7 +238,7 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
               size="xs"
               variant="ghost"
               onClick={() => void toggleAudits()}
-              style={{ height: "22px", "font-size": "11px", opacity: "0.75" }}
+              style={{ height: "22px", "font-size": "var(--spark-text-xs)", opacity: "0.75" }}
             >
               {audits() ? `Actions audited (${audits()!.length})` : "Actions audited"}
             </Button>
@@ -249,7 +249,7 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
           <div
             style={{
               padding: "8px 10px",
-              "border-radius": "8px",
+              "border-radius": "var(--spark-radius-md)",
               border: "1px solid var(--border)",
               background: "var(--surface-2, rgba(255,255,255,0.03))",
               display: "grid",
@@ -285,7 +285,7 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
           <div
             style={{
               padding: "8px 10px",
-              "border-radius": "8px",
+              "border-radius": "var(--spark-radius-md)",
               border: "1px solid var(--border)",
               background: "var(--surface-2, rgba(255,255,255,0.03))",
               display: "grid",
@@ -307,10 +307,10 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
                         <span
                           style={{
                             "font-family": "monospace",
-                            "font-size": "10px",
+                            "font-size": "var(--spark-text-xs)",
                             padding: "1px 5px",
-                            "border-radius": "4px",
-                            background: "rgba(255,255,255,0.08)",
+                            "border-radius": "var(--spark-radius-xs)",
+                            background: "var(--spark-bg-control-hover)",
                             "flex-shrink": 0,
                           }}
                         >
@@ -330,7 +330,7 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
           <div
             style={{
               padding: "10px 12px",
-              "border-radius": "8px",
+              "border-radius": "var(--spark-radius-md)",
               border: "1px solid var(--border)",
               background: "var(--surface-2, rgba(255,255,255,0.03))",
               display: "grid",
@@ -341,7 +341,7 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
             }}
           >
             <Show when={!diffLoading()} fallback={<span>Loading workspace diff…</span>}>
-              <Show when={!diffError()} fallback={<span style={{ color: "#fca5a5" }}>{diffError()}</span>}>
+              <Show when={!diffError()} fallback={<span style={{ color: "var(--spark-danger-text)" }}>{diffError()}</span>}>
                 <Show
                   when={diffDetail() && diffDetail()!.files.length > 0 ? diffDetail()! : null}
                   fallback={<span>No workspace file changes recorded in this turn.</span>}
@@ -367,15 +367,15 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
                       </div>
 
                       <Show when={revertStatus()}>
-                        {(status) => <div style={{ color: "#86efac" }}>{status()}</div>}
+                        {(status) => <div style={{ color: "var(--spark-success-text)" }}>{status()}</div>}
                       </Show>
 
                       <Show when={conflictPaths() && conflictTarget()}>
                         <div
                           style={{
                             padding: "8px 10px",
-                            "border-radius": "6px",
-                            background: "rgba(245,158,11,0.14)",
+                            "border-radius": "var(--spark-radius-sm)",
+                            background: "var(--spark-warning-soft)",
                             display: "flex",
                             "flex-direction": "column",
                             gap: "6px",
@@ -408,7 +408,7 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
                           <div
                             style={{
                               border: "1px solid rgba(255,255,255,0.08)",
-                              "border-radius": "6px",
+                              "border-radius": "var(--spark-radius-sm)",
                               padding: "6px 8px",
                               display: "grid",
                               gap: "4px",
@@ -440,10 +440,10 @@ export function TurnExtrasFooter(props: TurnExtrasFooterProps) {
                                   style={{
                                     margin: 0,
                                     padding: "6px 8px",
-                                    "border-radius": "4px",
-                                    background: "rgba(0,0,0,0.28)",
+                                    "border-radius": "var(--spark-radius-xs)",
+                                    background: "var(--spark-bg-canvas)",
                                     "font-family": "monospace",
-                                    "font-size": "11px",
+                                    "font-size": "var(--spark-text-xs)",
                                     overflow: "auto",
                                     "max-height": "220px",
                                     "white-space": "pre",

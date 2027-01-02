@@ -30,6 +30,7 @@ export const DEPRECATED_GEMINI_MODELS = new Set([
 
 export const DEFAULT_GEMINI_FALLBACK_CASCADE: readonly string[] = [
   'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
   'gemini-3.1-flash-lite-preview',
   'gemini-flash-lite-latest',
   'gemini-3.6-flash',

@@ -1,9 +1,12 @@
-import type { ScreenDiveMode } from "@spark/contracts/ipc";
+import type { ScreenDiveMode, ScreenDiveStartupStage } from "@spark/contracts/ipc";
 import {
+  Activity,
   ArrowDown,
   ArrowLeftToLine,
   ArrowRightToLine,
   Button,
+  NativeSelect,
+  Textarea,
   ExternalLink,
   Eye,
   GripVertical,
@@ -12,7 +15,10 @@ import {
   Mic,
   MicOff,
   Minimize2,
+  Monitor,
   OctagonX,
+  Pause,
+  Play,
   RefreshCw,
   RotateCcw,
   Send,
@@ -29,23 +35,40 @@ import {
 } from "../window/floating-surfaces";
 import screenDiveLogo from "./screen-dive-logo.png";
 import {
+  captureScreenDivePreview,
   clearScreenDiveHistory,
   closeScreenDive,
+  ensureScreenDiveStarted,
   openScreenDiveStudio,
+  pauseScreenDiveAssistant,
+  refreshScreenDiveDiagnostics,
+  refreshScreenDiveMonitors,
   refreshScreenDiveState,
   resetScreenDiveEmergencyStop,
+  restartScreenDive,
+  resumeScreenDiveAssistant,
   screenDiveBusy,
+  screenDiveDiagnostics,
   screenDiveLocalError,
   screenDiveMessages,
+  screenDiveMonitors,
   screenDiveOpen,
+  screenDivePreview,
+  screenDivePreviewError,
+  screenDivePreviewLoading,
+  screenDiveProviderTest,
+  screenDiveRestarting,
   screenDiveState,
+  screenDiveTestingProvider,
   screenDiveVoiceNotice,
+  selectScreenDiveMonitor,
   sendScreenDivePrompt,
   setScreenDiveHud,
   setScreenDiveMode,
   setScreenDiveOverlay,
   setScreenDiveVoice,
   stopScreenDiveAssistant,
+  testScreenDiveProvider,
   toggleScreenDive,
   triggerScreenDiveEmergencyStop,
 } from "./screen-dive-state";
@@ -109,6 +132,9 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
   const [includeScreenshot, setIncludeScreenshot] = createSignal(true);
   const [confirmClear, setConfirmClear] = createSignal(false);
   const [pendingMode, setPendingMode] = createSignal<ScreenDiveMode | null>(null);
+  const [showPreview, setShowPreview] = createSignal(false);
+  const [autoPreview, setAutoPreview] = createSignal(false);
+  const [showDiagnostics, setShowDiagnostics] = createSignal(false);
   let feedRef: HTMLDivElement | undefined;
   let textareaRef: HTMLTextAreaElement | undefined;
   let launcherRef: HTMLButtonElement | undefined;
@@ -302,12 +328,71 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
     };
   };
 
+  // Load monitors and capture first live preview when preview drawer opens; bounded auto-refresh cadence.
+  createEffect(
+    () => ({
+      open: screenDiveOpen(),
+      preview: showPreview(),
+      auto: autoPreview(),
+      running: Boolean(screenDiveState()?.running),
+    }),
+    ({ open, preview, auto, running }) => {
+      if (!open || !preview) return;
+      if (running) {
+        void refreshScreenDiveMonitors();
+        void captureScreenDivePreview();
+      }
+      if (!auto || !running) return;
+      const timer = window.setInterval(() => {
+        if (document.visibilityState === "visible" && !screenDivePreviewLoading()) {
+          void captureScreenDivePreview();
+        }
+      }, 2500);
+      onCleanup(() => window.clearInterval(timer));
+    },
+  );
+
+  // Refresh diagnostics when diagnostics drawer is opened.
+  createEffect(
+    () => ({ open: screenDiveOpen(), diag: showDiagnostics() }),
+    ({ open, diag }) => {
+      if (open && diag) {
+        void refreshScreenDiveDiagnostics();
+      }
+    },
+  );
+
+  const stageLabel = (stage: ScreenDiveStartupStage | undefined): string => {
+    switch (stage) {
+      case "resolving_runtime":
+        return "Resolving runtime…";
+      case "validating_configuration":
+        return "Validating config…";
+      case "spawning_child":
+        return "Spawning runtime…";
+      case "initializing_engine":
+        return "Initializing engine…";
+      case "connecting_bridge":
+        return "Connecting bridge…";
+      case "validating_provider":
+        return "Validating provider…";
+      case "stopping":
+        return "Stopping…";
+      case "failed":
+        return "Failed";
+      case "ready":
+        return "Ready";
+      default:
+        return "Standby";
+    }
+  };
+
   const statusTone = () => {
     const state = screenDiveState();
     if (!state) return "idle";
-    if (state.emergencyStopped) return "danger";
-    if (state.running) return "online";
-    if (state.starting) return "starting";
+    if (state.emergencyStopped || state.startupStage === "failed") return "danger";
+    if (state.running) return state.assistantPaused ? "warn" : "online";
+    if (state.starting || screenDiveRestarting() || state.startupStage === "stopping") return "starting";
     if (state.standaloneConflict) return "warn";
     return "idle";
   };
@@ -317,14 +402,40 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
     if (!state) return "Connecting…";
     if (!state.installed) return "Not found";
     if (state.emergencyStopped) return "EMERGENCY STOP";
-    if (state.starting) return "Starting…";
+    if (screenDiveRestarting()) return "Restarting…";
+    if (state.startupStage === "stopping") return "Stopping…";
+    if (state.starting) return stageLabel(state.startupStage);
     if (state.running) {
+      if (state.assistantPaused) return "Paused";
       if (state.assistantRunning) return "Acting…";
       if (state.voiceActive) return state.voiceSpeaking ? "Hearing you…" : "Listening";
       return "Ready";
     }
     if (state.standaloneConflict) return "Standalone open";
+    if (state.startupStage === "failed") return "Failed";
     return "Standby";
+  };
+
+  const providerBadge = () => {
+    const test = screenDiveProviderTest();
+    if (screenDiveTestingProvider()) return { tone: "idle", label: "Testing…" };
+    if (test) {
+      if (test.ok) {
+        const ms = test.latencyMs !== undefined ? ` · ${test.latencyMs}ms` : "";
+        return {
+          tone: "ok",
+          label: `${test.visionStatus === "verified" ? "Vision verified" : "Vision configured"}${ms}`,
+        };
+      }
+      return {
+        tone: test.errorCode === "VISION_UNAVAILABLE" ? "warn" : "error",
+        label: test.errorCode === "VISION_UNAVAILABLE" ? "Text-only" : test.errorCode ?? "Provider error",
+      };
+    }
+    const ai = screenDiveState()?.settings.ai;
+    if (!ai) return { tone: "idle", label: "Unknown" };
+    if (!ai.supportsVision) return { tone: "warn", label: "Text-only" };
+    return { tone: "idle", label: "Untested" };
   };
 
   const activeError = () => screenDiveLocalError() ?? screenDiveState()?.error ?? null;
@@ -380,7 +491,7 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
   return (
     <>
       <Show when={props.showLauncher}>
-        <button
+        <Button variant="ghost"
           ref={launcherRef}
           type="button"
           class={`screen-dive-floating-trigger${screenDiveOpen() ? " is-active" : ""}`}
@@ -390,7 +501,7 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
           onClick={() => toggleScreenDive()}
         >
           <img src={screenDiveLogo} alt="" width={22} height={22} aria-hidden="true" />
-        </button>
+        </Button>
       </Show>
       <Show when={screenDiveOpen()}>
         <Show
@@ -401,7 +512,7 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
               style={panelStyle()}
               aria-label="Screen Dive minimized"
             >
-              <button
+              <Button variant="ghost"
                 type="button"
                 class="screen-dive-collapsed-expand"
                 onClick={() => updateLayout({ collapsed: false })}
@@ -410,15 +521,15 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                 <img src={screenDiveLogo} alt="" width={20} height={20} class="screen-dive-logo-sm" aria-hidden="true" />
                 <span class={`screen-dive-status-dot is-${statusTone()}`} aria-hidden="true" />
                 <span class="screen-dive-collapsed-label">Screen Dive · {statusLabel()}</span>
-              </button>
-              <button
+              </Button>
+              <Button variant="ghost"
                 type="button"
                 class="screen-dive-collapsed-close"
                 aria-label="Close Screen Dive"
                 onClick={() => closeScreenDive()}
               >
                 <X aria-hidden="true" />
-              </button>
+              </Button>
             </aside>
           }
         >
@@ -493,6 +604,18 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                   size="icon-sm"
                   type="button"
                   class="screen-dive-icon-btn"
+                  title="Restart Screen Dive runtime"
+                  aria-label="Restart Screen Dive runtime"
+                  disabled={screenDiveRestarting() || !screenDiveState()?.installed}
+                  onClick={() => void restartScreenDive()}
+                >
+                  <RefreshCw aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  type="button"
+                  class="screen-dive-icon-btn"
                   title="Open full Screen Dive Studio"
                   aria-label="Open full Screen Dive Studio"
                   onClick={() => void openScreenDiveStudio()}
@@ -516,7 +639,7 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
               <div class="screen-dive-modes" role="group" aria-label="Screen Dive mode">
                 <For each={MODE_OPTIONS}>
                   {(option) => (
-                    <button
+                    <Button variant="ghost"
                       type="button"
                       class={`screen-dive-mode-btn is-${option.id}${screenDiveState()?.mode === option.id ? " is-active" : ""}`}
                       title={option.hint}
@@ -524,13 +647,41 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                       onClick={() => requestModeChange(option.id)}
                     >
                       {option.label}
-                    </button>
+                    </Button>
                   )}
                 </For>
               </div>
 
               <div class="screen-dive-quick-actions">
-                <button
+                <Show when={screenDiveState()?.assistantRunning}>
+                  <Show
+                    when={screenDiveState()?.assistantPaused}
+                    fallback={
+                      <Button variant="ghost"
+                        type="button"
+                        class="screen-dive-pill-btn is-amber"
+                        title="Pause assistant at next safe step"
+                        disabled={screenDiveBusy()}
+                        onClick={() => void pauseScreenDiveAssistant()}
+                      >
+                        <Pause aria-hidden="true" />
+                        <span>Pause</span>
+                      </Button>
+                    }
+                  >
+                    <Button variant="ghost"
+                      type="button"
+                      class="screen-dive-pill-btn is-mint"
+                      title="Resume paused assistant task"
+                      disabled={screenDiveBusy()}
+                      onClick={() => void resumeScreenDiveAssistant()}
+                    >
+                      <Play aria-hidden="true" />
+                      <span>Resume</span>
+                    </Button>
+                  </Show>
+                </Show>
+                <Button variant="ghost"
                   type="button"
                   class={`screen-dive-pill-btn${screenDiveState()?.overlayVisible ? " is-active" : ""}`}
                   title="Toggle desktop overlay"
@@ -539,8 +690,8 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                 >
                   <Eye aria-hidden="true" />
                   <span>Overlay</span>
-                </button>
-                <button
+                </Button>
+                <Button variant="ghost"
                   type="button"
                   class={`screen-dive-pill-btn${screenDiveState()?.hudVisible ? " is-active" : ""}`}
                   title="Toggle floating HUD pill"
@@ -549,11 +700,11 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                 >
                   <Layers aria-hidden="true" />
                   <span>HUD</span>
-                </button>
+                </Button>
                 <Show
                   when={screenDiveState()?.emergencyStopped}
                   fallback={
-                    <button
+                    <Button variant="ghost"
                       type="button"
                       class="screen-dive-pill-btn is-danger"
                       title="Emergency Stop (Ctrl+Alt+Shift+Esc)"
@@ -561,10 +712,10 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                     >
                       <OctagonX aria-hidden="true" />
                       <span>Stop</span>
-                    </button>
+                    </Button>
                   }
                 >
-                  <button
+                  <Button variant="ghost"
                     type="button"
                     class="screen-dive-pill-btn is-mint"
                     title="Reset Emergency Stop and resume Screen Dive"
@@ -572,14 +723,197 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                   >
                     <RotateCcw aria-hidden="true" />
                     <span>Reset</span>
-                  </button>
+                  </Button>
                 </Show>
               </div>
             </div>
 
+            <div class="screen-dive-drawer-bar">
+              <Button variant="ghost"
+                type="button"
+                class={`screen-dive-drawer-toggle${showPreview() ? " is-active" : ""}`}
+                aria-expanded={showPreview() ? "true" : "false"}
+                onClick={() => setShowPreview((v) => !v)}
+              >
+                <Monitor aria-hidden="true" />
+                <span>Preview</span>
+              </Button>
+              <Button variant="ghost"
+                type="button"
+                class={`screen-dive-drawer-toggle${showDiagnostics() ? " is-active" : ""}`}
+                aria-expanded={showDiagnostics() ? "true" : "false"}
+                onClick={() => setShowDiagnostics((v) => !v)}
+              >
+                <Activity aria-hidden="true" />
+                <span>Diagnostics</span>
+              </Button>
+              <Button variant="ghost"
+                type="button"
+                class="screen-dive-drawer-toggle"
+                disabled={screenDiveTestingProvider()}
+                title="Validate provider reachability, model availability, and vision capability (sends no screenshot)"
+                onClick={() => void testScreenDiveProvider()}
+              >
+                <RefreshCw aria-hidden="true" />
+                <span>{screenDiveTestingProvider() ? "Testing…" : "Test Connection"}</span>
+              </Button>
+              <span class={`screen-dive-health-pill is-${providerBadge().tone}`} title={screenDiveProviderTest()?.error ?? ""}>
+                {providerBadge().label}
+              </span>
+            </div>
+
+            <Show when={showPreview()}>
+              <div class="screen-dive-preview-card">
+                <div class="screen-dive-preview-controls">
+                  <NativeSelect
+                    class="screen-dive-monitor-select"
+                    aria-label="Target monitor"
+                    disabled={!screenDiveState()?.running || screenDiveState()?.assistantRunning}
+                    value={String(screenDiveState()?.activeMonitorIndex ?? 0)}
+                    onChange={(e) => {
+                      const nextIdx = Number.parseInt(e.currentTarget.value, 10);
+                      if (Number.isInteger(nextIdx)) void selectScreenDiveMonitor(nextIdx);
+                    }}
+                  >
+                    <Show
+                      when={screenDiveMonitors().length > 0}
+                      fallback={<option value={String(screenDiveState()?.activeMonitorIndex ?? 0)}>Monitor #{screenDiveState()?.activeMonitorIndex ?? 0}</option>}
+                    >
+                      <For each={screenDiveMonitors()}>
+                        {(mon) => (
+                          <option value={String(mon.index)}>
+                            #{mon.index} · {mon.deviceName} · {mon.bounds.width}×{mon.bounds.height}
+                            {mon.primary ? " (Primary)" : ""} · {Math.round(mon.dpiScale * 100)}%
+                          </option>
+                        )}
+                      </For>
+                    </Show>
+                  </NativeSelect>
+                  <Button variant="ghost"
+                    type="button"
+                    class="screen-dive-drawer-toggle"
+                    disabled={screenDivePreviewLoading() || !screenDiveState()?.running}
+                    onClick={() => {
+                      void refreshScreenDiveMonitors();
+                      void captureScreenDivePreview();
+                    }}
+                  >
+                    <RefreshCw aria-hidden="true" />
+                    <span>{screenDivePreviewLoading() ? "Capturing…" : "Refresh"}</span>
+                  </Button>
+                  <Button variant="ghost"
+                    type="button"
+                    class={`screen-dive-drawer-toggle${autoPreview() ? " is-active" : ""}`}
+                    aria-pressed={autoPreview() ? "true" : "false"}
+                    disabled={!screenDiveState()?.running}
+                    onClick={() => setAutoPreview((v) => !v)}
+                  >
+                    <span>Auto</span>
+                  </Button>
+                </div>
+                <div class="screen-dive-preview-frame">
+                  <Show
+                    when={screenDivePreview()?.dataUrl}
+                    fallback={
+                      <div class="screen-dive-preview-placeholder">
+                        <Show
+                          when={screenDiveState()?.running}
+                          fallback={
+                            <>
+                              <div>Runtime is not running. Start Screen Dive to view live screen capture.</div>
+                              <Button variant="ghost"
+                                type="button"
+                                class="screen-dive-inline-cta"
+                                style={{ "margin-top": "6px" }}
+                                onClick={() => void ensureScreenDiveStarted()}
+                              >
+                                <Play aria-hidden="true" />
+                                <span>Start Screen Dive</span>
+                              </Button>
+                            </>
+                          }
+                        >
+                          {screenDivePreviewError() ?? (screenDivePreviewLoading() ? "Capturing live screen…" : "Click Refresh to capture your selected monitor.")}
+                        </Show>
+                      </div>
+                    }
+                  >
+                    {(src) => (
+                      <>
+                        <img
+                          src={src()}
+                          alt={`Live preview of monitor ${screenDivePreview()?.monitorIndex ?? 0}`}
+                          class={`screen-dive-preview-img${screenDivePreview()?.stale ? " is-stale" : ""}`}
+                        />
+                        <Show when={screenDivePreview()?.stale}>
+                          <span class="screen-dive-preview-stale-badge">Stale frame</span>
+                        </Show>
+                      </>
+                    )}
+                  </Show>
+                </div>
+                <div class="screen-dive-preview-meta">
+                  <span>
+                    {screenDivePreview()
+                      ? `${screenDivePreview()!.width}×${screenDivePreview()!.height} · ${Math.round(screenDivePreview()!.byteSize / 1024)} KB`
+                      : "No frame captured"}
+                  </span>
+                  <span>
+                    {screenDivePreviewError()
+                      ? screenDivePreviewError()
+                      : screenDivePreview()
+                        ? new Date(screenDivePreview()!.timestamp).toLocaleTimeString()
+                        : ""}
+                  </span>
+                </div>
+              </div>
+            </Show>
+
+            <Show when={showDiagnostics()}>
+              <div class="screen-dive-diagnostics-card">
+                <div class="screen-dive-diag-grid">
+                  <span>Stage</span>
+                  <strong>{screenDiveDiagnostics()?.startupStage ?? screenDiveState()?.startupStage ?? "idle"}</strong>
+                  <span>Runtime</span>
+                  <strong>{screenDiveDiagnostics()?.runtimeState ?? (screenDiveState()?.running ? "ready" : "stopped")}</strong>
+                  <span>Native engine</span>
+                  <strong>{screenDiveDiagnostics()?.engineStatus ?? screenDiveState()?.engineStatus ?? "stopped"}</strong>
+                  <span>Bridge</span>
+                  <strong>{screenDiveDiagnostics()?.bridgeConnected ? "Connected" : "Disconnected"}</strong>
+                  <span>Protocol</span>
+                  <strong>{screenDiveDiagnostics()?.protocolVersion ?? "—"}</strong>
+                  <span>Instance ID</span>
+                  <strong>{screenDiveDiagnostics()?.instanceId ? `${screenDiveDiagnostics()!.instanceId!.slice(0, 12)}…` : "—"}</strong>
+                  <span>Provider</span>
+                  <strong>
+                    {screenDiveDiagnostics()?.provider ?? screenDiveState()?.settings.ai.provider} ·{" "}
+                    {screenDiveDiagnostics()?.model ?? screenDiveState()?.settings.ai.model}
+                  </strong>
+                  <span>Monitor</span>
+                  <strong>
+                    #{screenDiveDiagnostics()?.selectedMonitorIndex ?? screenDiveState()?.activeMonitorIndex ?? 0} ({screenDiveDiagnostics()?.monitorCount ?? screenDiveState()?.monitorCount ?? 0} total)
+                  </strong>
+                  <span>Last error</span>
+                  <strong>{screenDiveDiagnostics()?.lastError?.code ?? "None"}</strong>
+                  <Show when={screenDiveDiagnostics()?.startupDurationMs != null}>
+                    <span>Startup time</span>
+                    <strong>{screenDiveDiagnostics()?.startupDurationMs} ms</strong>
+                  </Show>
+                </div>
+                <Show when={screenDiveProviderTest()?.error}>
+                  {(pErr) => <div class="sd-note-error">{pErr()}</div>}
+                </Show>
+                <Show when={(screenDiveDiagnostics()?.recentLogs.length ?? 0) > 0}>
+                  <div class="screen-dive-diag-logs">
+                    {screenDiveDiagnostics()!.recentLogs.slice(-10).join("\n")}
+                  </div>
+                </Show>
+              </div>
+            </Show>
+
             <Show when={pendingMode()}>
               {(nextMode) => (
-                <div class="screen-dive-banner screen-dive-guard-banner is-warn" role="alertdialog" aria-label="Confirm mode escalation">
+                <div class="screen-dive-banner screen-dive-guard-banner is-warn" role="alert" aria-label="Confirm mode escalation">
                   <span>
                     <strong>Arm {nextMode() === "control" ? "Control" : "Automate"} mode?</strong>{" "}
                     {nextMode() === "control"
@@ -587,14 +921,14 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                       : "Screen Dive will be allowed to execute multi-step desktop workflows."}
                   </span>
                   <div class="screen-dive-guard-actions">
-                    <button
+                    <Button variant="ghost"
                       type="button"
                       class="screen-dive-inline-cta"
                       onClick={() => setPendingMode(null)}
                     >
                       <span>Cancel</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="ghost"
                       type="button"
                       class="screen-dive-inline-cta is-confirm"
                       onClick={() => {
@@ -604,26 +938,26 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                       }}
                     >
                       <span>Arm {nextMode() === "control" ? "Control" : "Automate"}</span>
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
             </Show>
 
             <Show when={confirmClear()}>
-              <div class="screen-dive-banner screen-dive-guard-banner is-error" role="alertdialog" aria-label="Confirm clear history">
+              <div class="screen-dive-banner screen-dive-guard-banner is-error" role="alert" aria-label="Confirm clear history">
                 <span>
                   <strong>Clear history?</strong> This removes the current Screen Dive conversation.
                 </span>
                 <div class="screen-dive-guard-actions">
-                  <button
+                  <Button variant="ghost"
                     type="button"
                     class="screen-dive-inline-cta"
                     onClick={() => setConfirmClear(false)}
                   >
                     <span>Cancel</span>
-                  </button>
-                  <button
+                  </Button>
+                  <Button variant="ghost"
                     type="button"
                     class="screen-dive-inline-cta is-confirm"
                     onClick={() => {
@@ -632,7 +966,7 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                     }}
                   >
                     <span>Clear</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
             </Show>
@@ -642,14 +976,14 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                 <div>
                   <strong>Emergency Stop active:</strong> actions, automation, and live voice control are paused. Reset resumes your selected mode.
                 </div>
-                <button
+                <Button variant="ghost"
                   type="button"
                   class="screen-dive-inline-cta"
                   onClick={() => void resetScreenDiveEmergencyStop()}
                 >
                   <RotateCcw aria-hidden="true" />
                   <span>Reset Stop</span>
-                </button>
+                </Button>
               </div>
             </Show>
 
@@ -666,18 +1000,27 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
               </div>
             </Show>
 
+            <Show when={screenDiveState()?.settings.ai && !screenDiveState()?.settings.ai.supportsVision}>
+              <div class="screen-dive-banner is-warn" role="status">
+                <span>
+                  <strong>Text-only model active ({screenDiveState()?.settings.ai.provider}: {screenDiveState()?.settings.ai.model}):</strong>{" "}
+                  Screenshots are disabled. Switch to a vision-capable model in Settings → Screen Dive for visual screen understanding.
+                </span>
+              </div>
+            </Show>
+
             <Show when={activeError()}>
               {(err) => (
                 <div class="screen-dive-banner is-error screen-dive-stop-banner" role="alert">
                   <span>{err()}</span>
-                  <button
+                  <Button variant="ghost"
                     type="button"
                     class="screen-dive-inline-cta"
                     onClick={() => void refreshScreenDiveState()}
                   >
                     <RefreshCw aria-hidden="true" />
                     <span>Retry</span>
-                  </button>
+                  </Button>
                 </div>
               )}
             </Show>
@@ -705,14 +1048,14 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                             <p class="screen-dive-empty-desc">
                               Speak or type a desktop instruction. Agents and bots cannot access or invoke Screen Dive.
                             </p>
-                            <button
+                            <Button variant="ghost"
                               type="button"
                               class="screen-dive-studio-cta"
                               onClick={() => void openScreenDiveStudio()}
                             >
                               <ExternalLink aria-hidden="true" />
                               <span>Open Full Screen Dive Studio</span>
-                            </button>
+                            </Button>
                           </>
                         }
                       >
@@ -720,14 +1063,14 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                           <>
                             <p class="screen-dive-empty-title">{rec().title}</p>
                             <p class="screen-dive-empty-desc">{rec().desc}</p>
-                            <button
+                            <Button variant="ghost"
                               type="button"
                               class="screen-dive-studio-cta"
                               onClick={rec().onCta}
                             >
                               <RefreshCw aria-hidden="true" />
                               <span>{rec().ctaLabel}</span>
-                            </button>
+                            </Button>
                           </>
                         )}
                       </Show>
@@ -771,16 +1114,16 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                 </Show>
               </div>
               <Show when={showJumpLatest()}>
-                <button type="button" class="screen-dive-jump-latest" onClick={jumpToLatest}>
+                <Button variant="ghost" type="button" class="screen-dive-jump-latest" onClick={jumpToLatest}>
                   <ArrowDown aria-hidden="true" />
                   <span>Jump to latest</span>
-                </button>
+                </Button>
               </Show>
             </div>
 
             <div class="screen-dive-composer-wrap">
               <div class="screen-dive-composer-status">
-                <button
+                <Button variant="ghost"
                   type="button"
                   class={`screen-dive-attach-chip${includeScreenshot() ? " is-active" : ""}`}
                   aria-pressed={includeScreenshot() ? "true" : "false"}
@@ -789,7 +1132,7 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                 >
                   <Image aria-hidden="true" />
                   <span>{includeScreenshot() ? "Screenshot attached" : "Text only"}</span>
-                </button>
+                </Button>
                 <Show when={!screenDiveState()?.emergencyStopped && activeMode() !== "observe"}>
                   <span class={`screen-dive-armed-chip is-mode-${activeMode()}`}>
                     {activeMode() === "control" ? "Control armed" : "Automate armed"}
@@ -811,7 +1154,7 @@ export function ScreenDivePanel(props: { showLauncher?: boolean | undefined } = 
                     <MicOff aria-hidden="true" />
                   </Show>
                 </Button>
-                <textarea
+                <Textarea
                   ref={textareaRef}
                   rows={1}
                   class="screen-dive-input screen-dive-textarea"

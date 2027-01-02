@@ -8,7 +8,7 @@ import {
   type InboxTriageAction,
   type SmartInboxFilter,
 } from "@spark/contracts/team-protocol/smart-inbox-v1";
-import { Badge, Button, Input } from "@spark/ui";
+import { Badge, Button, Input, NativeSelect } from "@spark/ui";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 
 export interface SmartInboxPort {
@@ -190,8 +190,8 @@ export function SmartInboxPage(props: { serverId: string; port?: SmartInboxPort 
     <div style={{ display: "flex", "flex-direction": "column", height: "100%", padding: "20px", gap: "16px", overflow: "auto" }}>
       <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", "flex-wrap": "wrap", gap: "12px" }}>
         <div>
-          <h1 style={{ margin: 0, "font-size": "20px", "font-weight": 600 }}>Smart Inbox</h1>
-          <p style={{ margin: "4px 0 0", opacity: 0.7, "font-size": "13px" }}>
+          <h1 style={{ margin: 0, "font-size": "var(--spark-text-2xl)", "font-weight": 600 }}>Smart Inbox</h1>
+          <p style={{ margin: "4px 0 0", opacity: 0.7, "font-size": "var(--spark-text-sm)" }}>
             Unified triage across follow-ups, proactive offers, routine deliveries, and blocked runs ·{" "}
             {snapshot()?.unreadCount ?? 0} unread · {snapshot()?.urgentCount ?? 0} urgent · Shortcuts: J/K move, E dismiss, H snooze
           </p>
@@ -225,7 +225,7 @@ export function SmartInboxPage(props: { serverId: string; port?: SmartInboxPort 
           placeholder="Filter inbox…"
           style={{ "max-width": "240px", "margin-left": "auto" }}
         />
-        <select
+        <NativeSelect
           aria-label="Filter inbox by source"
           value={sourceFilter()}
           onChange={(e) => {
@@ -243,12 +243,12 @@ export function SmartInboxPage(props: { serverId: string; port?: SmartInboxPort 
           }}
           style={{
             height: "32px",
-            "border-radius": "8px",
+            "border-radius": "var(--spark-radius-md)",
             border: "1px solid var(--border)",
             background: "var(--popover, var(--background))",
             color: "var(--foreground, inherit)",
             padding: "0 8px",
-            "font-size": "12px",
+            "font-size": "var(--spark-text-xs)",
           }}
         >
           <option value="all">All sources</option>
@@ -257,12 +257,12 @@ export function SmartInboxPage(props: { serverId: string; port?: SmartInboxPort 
           <option value="routine-result">Routine results</option>
           <option value="workflow-run">Workflow runs</option>
           <option value="agent-task">Agent tasks</option>
-        </select>
+        </NativeSelect>
       </div>
 
       <Show when={error()}>
         {(msg) => (
-          <div style={{ padding: "10px 12px", "border-radius": "8px", background: "rgba(239,68,68,0.14)", color: "#fca5a5" }}>
+          <div style={{ padding: "10px 12px", "border-radius": "var(--spark-radius-md)", background: "var(--spark-danger-soft)", color: "var(--spark-danger-text)" }}>
             {msg()}
           </div>
         )}
@@ -275,7 +275,7 @@ export function SmartInboxPage(props: { serverId: string; port?: SmartInboxPort 
             <div
               style={{
                 padding: "32px",
-                "border-radius": "12px",
+                "border-radius": "var(--spark-radius-lg)",
                 border: "1px dashed var(--border, rgba(255,255,255,0.14))",
                 "text-align": "center",
                 opacity: 0.75,
@@ -295,7 +295,7 @@ export function SmartInboxPage(props: { serverId: string; port?: SmartInboxPort 
                     onClick={() => setSelectedId(item.id)}
                     style={{
                       padding: "12px 14px",
-                      "border-radius": "10px",
+                      "border-radius": "var(--spark-radius-md)",
                       border: isSelected()
                         ? "1px solid var(--accent, #60a5fa)"
                         : "1px solid var(--border, rgba(255,255,255,0.1))",
@@ -312,21 +312,21 @@ export function SmartInboxPage(props: { serverId: string; port?: SmartInboxPort 
                       <div style={{ display: "flex", "align-items": "center", gap: "8px", "min-width": 0 }}>
                         <Badge variant={bucketVariant(item.priority)}>{item.priority}</Badge>
                         <Badge variant="outline">{item.sourceType}</Badge>
-                        <span style={{ "font-weight": item.readAt ? 500 : 700, "font-size": "14px" }}>{item.title}</span>
+                        <span style={{ "font-weight": item.readAt ? 500 : 700, "font-size": "var(--spark-text-md)" }}>{item.title}</span>
                       </div>
-                      <span style={{ "font-size": "11px", opacity: 0.6 }}>{new Date(item.createdAt).toLocaleString()}</span>
+                      <span style={{ "font-size": "var(--spark-text-xs)", opacity: 0.6 }}>{new Date(item.createdAt).toLocaleString()}</span>
                     </div>
                     <Show when={item.summary}>
-                      <div style={{ "font-size": "13px", opacity: 0.85 }}>{item.summary}</div>
+                      <div style={{ "font-size": "var(--spark-text-sm)", opacity: 0.85 }}>{item.summary}</div>
                     </Show>
                     <Show when={item.draft}>
                       {(draft) => (
                         <div
                           style={{
-                            "font-size": "12px",
+                            "font-size": "var(--spark-text-xs)",
                             padding: "8px 10px",
-                            "border-radius": "6px",
-                            background: "rgba(255,255,255,0.04)",
+                            "border-radius": "var(--spark-radius-sm)",
+                            background: "var(--spark-bg-surface)",
                             "font-style": "italic",
                           }}
                         >

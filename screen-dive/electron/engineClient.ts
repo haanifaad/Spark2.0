@@ -12,6 +12,23 @@ interface PendingReq {
   timer: NodeJS.Timeout;
 }
 
+const MAX_STDERR_LINES = 40;
+
+export function redactEngineLog(line: string): string {
+  return line
+    .replace(/(AIza[0-9A-Za-z_-]{20,})/g, '[REDACTED_KEY]')
+    .replace(/(sk-[0-9A-Za-z_-]{16,})/g, '[REDACTED_KEY]')
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, '$1[REDACTED]')
+    .replace(/([?&]key=)[^&\s]+/gi, '$1[REDACTED]')
+    .slice(0, 500);
+}
+
+export interface EngineClientOptions {
+  exePath?: string;
+  startTimeoutMs?: number;
+  stopTimeoutMs?: number;
+}
+
 /**
  * Private stdio JSON-lines IPC client for screendive-native.exe.
  * Exposes ZERO TCP/HTTP/WebSocket ports so no external agent (e.g. SPARK) can connect to it.
@@ -21,20 +38,64 @@ export class EngineClient extends EventEmitter {
   private pending = new Map<number, PendingReq>();
   private nextId = 1;
   private readyPromise: Promise<void> | null = null;
+  private cancelInFlightStart: ((reason: string) => void) | null = null;
+  private stopPromise: Promise<void> | null = null;
   private exePath: string;
+  private startTimeoutMs: number;
+  private stopTimeoutMs: number;
+  private stderrLines: string[] = [];
   private lastStatus: EngineStatus = { running: false, status: 'stopped' };
 
-  constructor(appRoot: string) {
+  constructor(appRoot: string, options?: EngineClientOptions) {
     super();
-    this.exePath = path.join(appRoot, 'engine', 'screendive-native.exe');
+    this.exePath = options?.exePath ?? path.join(appRoot, 'engine', 'screendive-native.exe');
+    this.startTimeoutMs = options?.startTimeoutMs ?? 10000;
+    this.stopTimeoutMs = options?.stopTimeoutMs ?? 1500;
   }
 
   public getStatus(): EngineStatus {
-    return { ...this.lastStatus, running: this.proc !== null && !this.proc.killed };
+    return {
+      ...this.lastStatus,
+      running: this.proc !== null && !this.proc.killed && this.proc.exitCode === null && this.proc.signalCode === null,
+    };
+  }
+
+  public getRecentStderr(): string[] {
+    return [...this.stderrLines];
+  }
+
+  private recordStderr(chunk: Buffer | string): void {
+    const lines = chunk
+      .toString('utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .map((line) => redactEngineLog(line));
+    if (lines.length === 0) return;
+    this.stderrLines.push(...lines);
+    if (this.stderrLines.length > MAX_STDERR_LINES) {
+      this.stderrLines.splice(0, this.stderrLines.length - MAX_STDERR_LINES);
+    }
+  }
+
+  private formatStderrTail(): string {
+    const tail = this.stderrLines.slice(-4).join(' | ');
+    return tail ? ` Details: ${tail}` : '';
+  }
+
+  private rejectAllPending(reason: string): void {
+    for (const [, p] of this.pending) {
+      clearTimeout(p.timer);
+      p.reject(new Error(reason));
+    }
+    this.pending.clear();
   }
 
   public async start(): Promise<void> {
-    if (this.proc && !this.proc.killed) {
+    if (this.stopPromise) {
+      await this.stopPromise;
+    }
+    if (this.proc && !this.proc.killed && this.proc.exitCode === null && this.proc.signalCode === null) {
       if (this.readyPromise) return this.readyPromise;
       return;
     }
@@ -50,9 +111,12 @@ export class EngineClient extends EventEmitter {
         return;
       }
       this.lastStatus = { running: false, status: 'missing_binary' };
-      throw new Error(`Native engine missing at ${this.exePath}. Run npm run build:engine.`);
+      const err = new Error(`Native engine missing at ${this.exePath}. Run npm run build:engine.`) as Error & { code?: string };
+      err.code = 'NATIVE_ENGINE_ERROR';
+      throw err;
     }
 
+    this.stderrLines = [];
     this.readyPromise = new Promise<void>((resolve, reject) => {
       const proc = spawn(this.exePath, [], {
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -62,23 +126,42 @@ export class EngineClient extends EventEmitter {
 
       const rl = readline.createInterface({ input: proc.stdout });
       let readyFired = false;
-      const timeout = setTimeout(() => {
-        if (!readyFired && this.proc === proc) {
+      let settled = false;
+      const settleStartFailure = (message: string, status: string) => {
+        if (settled || readyFired) return;
+        settled = true;
+        clearTimeout(timeout);
+        this.cancelInFlightStart = null;
+        try {
+          rl.close();
+        } catch {
+          // ignore
+        }
+        if (this.proc === proc) {
           this.proc = null;
           this.readyPromise = null;
-          try {
-            rl.close();
-          } catch {
-            // ignore
-          }
+        }
+        this.rejectAllPending(message);
+        this.lastStatus = { running: false, status };
+        const err = new Error(message) as Error & { code?: string };
+        err.code = 'NATIVE_ENGINE_ERROR';
+        reject(err);
+      };
+      this.cancelInFlightStart = (reason: string) => settleStartFailure(reason, 'stopped');
+
+      const timeout = setTimeout(() => {
+        if (!settled && !readyFired && this.proc === proc) {
           try {
             proc.kill();
           } catch {
             // ignore
           }
-          reject(new Error('Native engine did not report ready within 10s'));
+          settleStartFailure(
+            `Native engine did not report ready within ${this.startTimeoutMs}ms.${this.formatStderrTail()}`,
+            'startup_timeout',
+          );
         }
-      }, 10000);
+      }, this.startTimeoutMs);
 
       rl.on('line', (line) => {
         const trimmed = line.trim();
@@ -98,8 +181,10 @@ export class EngineClient extends EventEmitter {
             ocrAvailable: Boolean(msg.ocrAvailable),
             ocrLanguage: String(msg.ocrLanguage ?? 'unknown'),
           };
-          if (!readyFired) {
+          if (!readyFired && !settled) {
             readyFired = true;
+            settled = true;
+            this.cancelInFlightStart = null;
             clearTimeout(timeout);
             resolve();
           }
@@ -140,11 +225,13 @@ export class EngineClient extends EventEmitter {
         }
       });
 
-      proc.stderr.on('data', (chunk) => {
-        this.emit('stderr', chunk.toString('utf8'));
+      proc.stderr.on('data', (chunk: Buffer | string) => {
+        const text = chunk.toString('utf8');
+        this.recordStderr(text);
+        this.emit('stderr', redactEngineLog(text));
       });
 
-      proc.on('exit', (code) => {
+      proc.on('exit', (code, signal) => {
         try {
           rl.close();
         } catch {
@@ -154,38 +241,35 @@ export class EngineClient extends EventEmitter {
           this.proc = null;
           this.readyPromise = null;
         }
-        this.lastStatus = { running: false, status: `exited_${code ?? 'null'}` };
-        for (const [, p] of this.pending) {
-          clearTimeout(p.timer);
-          p.reject(new Error('Native engine exited'));
-        }
-        this.pending.clear();
-        if (!readyFired) {
-          clearTimeout(timeout);
-          reject(new Error(`Native engine exited prematurely (code ${code})`));
+        this.lastStatus = { running: false, status: `exited_${code ?? signal ?? 'null'}` };
+        this.rejectAllPending('Native engine exited');
+        if (!settled && !readyFired) {
+          settleStartFailure(
+            `Native engine exited prematurely (code ${code ?? 'null'}${signal ? `, signal ${signal}` : ''}).${this.formatStderrTail()}`,
+            `exited_${code ?? signal ?? 'null'}`,
+          );
+        } else {
+          this.cancelInFlightStart = null;
         }
         this.emit('exit', code);
       });
 
       proc.on('error', (err) => {
-        try {
-          rl.close();
-        } catch {
-          // ignore
-        }
-        if (this.proc === proc) {
-          this.proc = null;
-          this.readyPromise = null;
-        }
-        for (const [, p] of this.pending) {
-          clearTimeout(p.timer);
-          p.reject(new Error('Native engine failed'));
-        }
-        this.pending.clear();
-        this.lastStatus = { running: false, status: 'error' };
-        if (!readyFired) {
-          clearTimeout(timeout);
-          reject(err);
+        if (!settled && !readyFired) {
+          settleStartFailure(`Native engine failed to spawn: ${err.message}${this.formatStderrTail()}`, 'error');
+        } else {
+          try {
+            rl.close();
+          } catch {
+            // ignore
+          }
+          if (this.proc === proc) {
+            this.proc = null;
+            this.readyPromise = null;
+          }
+          this.rejectAllPending('Native engine failed');
+          this.lastStatus = { running: false, status: 'error' };
+          this.cancelInFlightStart = null;
         }
       });
     });
@@ -231,23 +315,75 @@ export class EngineClient extends EventEmitter {
   }
 
   public async stop(): Promise<void> {
-    if (!this.proc) return;
-    try {
-      this.proc.stdin.write(JSON.stringify({ id: 0, cmd: 'shutdown', params: {} }) + '\n');
-    } catch {
-      // ignore
-    }
+    if (this.stopPromise) return this.stopPromise;
     const p = this.proc;
-    this.proc = null;
-    this.readyPromise = null;
-    const t = setTimeout(() => {
+    if (!p) {
+      this.readyPromise = null;
+      this.rejectAllPending('Native engine stopped');
+      return;
+    }
+
+    this.stopPromise = (async () => {
       try {
-        if (!p.killed) p.kill();
-      } catch {
-        // ignore
+        if (p.exitCode !== null || p.signalCode !== null) {
+          return;
+        }
+        const exitPromise = new Promise<void>((resolve) => {
+          p.once('exit', () => resolve());
+        });
+        try {
+          if (p.stdin.writable) {
+            p.stdin.write(JSON.stringify({ id: 0, cmd: 'shutdown', params: {} }) + '\n');
+          }
+        } catch {
+          // ignore write error during shutdown
+        }
+        const gracefulTimer = new Promise<'timeout'>((resolve) => {
+          const t = setTimeout(() => resolve('timeout'), this.stopTimeoutMs);
+          t.unref();
+        });
+        const firstOutcome = await Promise.race([exitPromise.then(() => 'exited' as const), gracefulTimer]);
+        if (firstOutcome === 'timeout' && p.exitCode === null && p.signalCode === null) {
+          try {
+            p.kill('SIGTERM');
+          } catch {
+            // ignore
+          }
+          const forceTimer = new Promise<'timeout'>((resolve) => {
+            const t = setTimeout(() => resolve('timeout'), 1000);
+            t.unref();
+          });
+          const secondOutcome = await Promise.race([exitPromise.then(() => 'exited' as const), forceTimer]);
+          if (secondOutcome === 'timeout' && p.exitCode === null && p.signalCode === null) {
+            try {
+              p.kill('SIGKILL');
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } finally {
+        const cancelStart = this.cancelInFlightStart;
+        this.cancelInFlightStart = null;
+        try {
+          p.stdout?.removeAllListeners();
+          p.stderr?.removeAllListeners();
+          p.removeAllListeners();
+        } catch {
+          // ignore
+        }
+        if (this.proc === p) {
+          this.proc = null;
+          this.readyPromise = null;
+        }
+        cancelStart?.('Native engine stopped during startup.');
+        this.rejectAllPending('Native engine stopped');
+        this.lastStatus = { running: false, status: 'stopped' };
+        this.stopPromise = null;
       }
-    }, 300);
-    t.unref();
+    })();
+
+    return this.stopPromise;
   }
 
   private async callCrossPlatformFallback(cmd: string, params: Record<string, unknown>): Promise<unknown> {

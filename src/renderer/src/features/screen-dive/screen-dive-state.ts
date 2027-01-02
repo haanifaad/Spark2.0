@@ -1,6 +1,10 @@
 import type {
+  ScreenDiveDiagnostics,
   ScreenDiveMessage,
   ScreenDiveMode,
+  ScreenDiveMonitorInfo,
+  ScreenDivePreviewFrame,
+  ScreenDiveProviderTestResult,
   ScreenDiveSettingsPatch,
   ScreenDiveState,
   ScreenDiveVoiceEvent,
@@ -14,10 +18,20 @@ const [screenDiveMessages, setScreenDiveMessages] = createSignal<ScreenDiveMessa
 const [screenDiveBusy, setScreenDiveBusy] = createSignal(false);
 const [screenDiveLocalError, setScreenDiveLocalError] = createSignal<string | null>(null);
 const [screenDiveVoiceNotice, setScreenDiveVoiceNotice] = createSignal<string | null>(null);
+const [screenDivePreview, setScreenDivePreview] = createSignal<ScreenDivePreviewFrame | null>(null);
+const [screenDivePreviewLoading, setScreenDivePreviewLoading] = createSignal(false);
+const [screenDivePreviewError, setScreenDivePreviewError] = createSignal<string | null>(null);
+const [screenDiveMonitors, setScreenDiveMonitors] = createSignal<ScreenDiveMonitorInfo[]>([]);
+const [screenDiveProviderTest, setScreenDiveProviderTest] = createSignal<ScreenDiveProviderTestResult | null>(null);
+const [screenDiveTestingProvider, setScreenDiveTestingProvider] = createSignal(false);
+const [screenDiveDiagnostics, setScreenDiveDiagnostics] = createSignal<ScreenDiveDiagnostics | null>(null);
+const [screenDiveRestarting, setScreenDiveRestarting] = createSignal(false);
 
 let initialized = false;
 let unsubscribe: (() => void) | null = null;
 let refreshGeneration = 0;
+let previewGeneration = 0;
+let lastInstanceId: string | null = null;
 
 function upsertMessage(next: ScreenDiveMessage): void {
   setScreenDiveMessages((prev) => {
@@ -41,6 +55,18 @@ function handleVoiceEvent(event: ScreenDiveVoiceEvent): void {
   }
 }
 
+function applyState(next: ScreenDiveState): void {
+  const nextInstance = next.instanceId ?? null;
+  if (lastInstanceId !== null && nextInstance !== lastInstanceId) {
+    // Child instance changed (restart or respawn) — clear stale preview and provider test results.
+    setScreenDivePreview(null);
+    setScreenDivePreviewError(null);
+    setScreenDiveProviderTest(null);
+  }
+  lastInstanceId = nextInstance;
+  setScreenDiveState(next);
+}
+
 export function ensureScreenDiveSynced(): void {
   if (initialized) return;
   const api = screenDivePort()?.screenDive;
@@ -51,7 +77,7 @@ export function ensureScreenDiveSynced(): void {
   initialized = true;
   unsubscribe = api.onEvent((ev) => {
     if (ev.type === "state") {
-      setScreenDiveState(ev.state);
+      applyState(ev.state);
     } else if (ev.type === "message") {
       upsertMessage(ev.message);
     } else if (ev.type === "voice") {
@@ -71,9 +97,14 @@ export async function refreshScreenDiveState(): Promise<ScreenDiveState | null> 
       setScreenDiveLocalError("Screen Dive bridge is unavailable in this build. Rebuild and restart SPARK.");
       return null;
     }
-    const [state, history] = await Promise.all([api.getState(), api.getHistory()]);
+    const [state, history, diagnostics] = await Promise.all([
+      api.getState(),
+      api.getHistory(),
+      api.getDiagnostics().catch(() => null),
+    ]);
     if (gen !== refreshGeneration) return null;
-    setScreenDiveState(state);
+    applyState(state);
+    if (diagnostics) setScreenDiveDiagnostics(diagnostics);
     if (state.installed && !state.error) {
       setScreenDiveLocalError(null);
     }
@@ -89,6 +120,97 @@ export async function refreshScreenDiveState(): Promise<ScreenDiveState | null> 
   }
 }
 
+export async function refreshScreenDiveDiagnostics(): Promise<ScreenDiveDiagnostics | null> {
+  try {
+    const api = screenDivePort()?.screenDive;
+    if (!api) return null;
+    const diag = await api.getDiagnostics();
+    setScreenDiveDiagnostics(diag);
+    return diag;
+  } catch {
+    return null;
+  }
+}
+
+export async function refreshScreenDiveMonitors(): Promise<ScreenDiveMonitorInfo[]> {
+  try {
+    const api = screenDivePort()?.screenDive;
+    if (!api) return [];
+    const list = await api.getMonitors();
+    setScreenDiveMonitors(list);
+    return list;
+  } catch (err) {
+    setScreenDiveLocalError(err instanceof Error ? err.message : "Could not enumerate monitors.");
+    return [];
+  }
+}
+
+export async function selectScreenDiveMonitor(monitorIndex: number): Promise<void> {
+  setScreenDiveLocalError(null);
+  try {
+    const api = screenDivePort()?.screenDive;
+    if (!api) return;
+    const next = await api.selectMonitor(monitorIndex);
+    applyState(next);
+    setScreenDivePreview(null);
+    setScreenDivePreviewError(null);
+    void captureScreenDivePreview(monitorIndex);
+  } catch (err) {
+    setScreenDiveLocalError(err instanceof Error ? err.message : "Could not switch monitor.");
+  }
+}
+
+export async function captureScreenDivePreview(monitorIndex?: number): Promise<ScreenDivePreviewFrame | null> {
+  const api = screenDivePort()?.screenDive;
+  if (!api) return null;
+  const gen = ++previewGeneration;
+  setScreenDivePreviewLoading(true);
+  try {
+    const frame = await api.capturePreview({
+      ...(monitorIndex !== undefined ? { monitorIndex } : {}),
+      maxWidth: 720,
+    });
+    if (gen !== previewGeneration) return null;
+    if (frame.ok && frame.dataUrl) {
+      setScreenDivePreview(frame);
+      setScreenDivePreviewError(null);
+    } else {
+      setScreenDivePreviewError(frame.error ?? "Screen capture unavailable.");
+      // Mark last frame stale explicitly so it is never presented as live.
+      setScreenDivePreview((prev) => (prev && prev.dataUrl ? { ...prev, stale: true } : null));
+    }
+    return frame;
+  } catch (err) {
+    if (gen === previewGeneration) {
+      setScreenDivePreviewError(err instanceof Error ? err.message : "Preview capture failed.");
+      setScreenDivePreview((prev) => (prev && prev.dataUrl ? { ...prev, stale: true } : null));
+    }
+    return null;
+  } finally {
+    if (gen === previewGeneration) {
+      setScreenDivePreviewLoading(false);
+    }
+  }
+}
+
+export async function testScreenDiveProvider(): Promise<ScreenDiveProviderTestResult | null> {
+  const api = screenDivePort()?.screenDive;
+  if (!api || screenDiveTestingProvider()) return null;
+  setScreenDiveTestingProvider(true);
+  setScreenDiveLocalError(null);
+  try {
+    const result = await api.testProvider();
+    setScreenDiveProviderTest(result);
+    void refreshScreenDiveDiagnostics();
+    return result;
+  } catch (err) {
+    setScreenDiveLocalError(err instanceof Error ? err.message : "Provider connection test failed.");
+    return null;
+  } finally {
+    setScreenDiveTestingProvider(false);
+  }
+}
+
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -98,7 +220,7 @@ async function runAction(action: () => Promise<ScreenDiveState>): Promise<void> 
   setScreenDiveBusy(true);
   try {
     const state = await action();
-    setScreenDiveState(state);
+    applyState(state);
   } catch (err) {
     setScreenDiveLocalError(errorMessage(err));
   } finally {
@@ -121,6 +243,34 @@ export function toggleScreenDive(): void {
     closeScreenDive();
   } else {
     openScreenDive();
+  }
+}
+
+export async function ensureScreenDiveStarted(): Promise<void> {
+  ensureScreenDiveSynced();
+  await runAction(() => screenDivePort().screenDive.ensureStarted());
+  void refreshScreenDiveMonitors();
+  void refreshScreenDiveDiagnostics();
+}
+
+export async function restartScreenDive(): Promise<void> {
+  ensureScreenDiveSynced();
+  if (screenDiveRestarting()) return;
+  setScreenDiveRestarting(true);
+  setScreenDiveLocalError(null);
+  setScreenDivePreview(null);
+  setScreenDivePreviewError(null);
+  setScreenDiveProviderTest(null);
+  try {
+    const state = await screenDivePort().screenDive.restart();
+    applyState(state);
+    void refreshScreenDiveMonitors();
+    void refreshScreenDiveDiagnostics();
+  } catch (err) {
+    setScreenDiveLocalError(errorMessage(err));
+    void refreshScreenDiveDiagnostics();
+  } finally {
+    setScreenDiveRestarting(false);
   }
 }
 
@@ -153,6 +303,14 @@ export async function resetScreenDiveEmergencyStop(): Promise<void> {
   await runAction(() => screenDivePort().screenDive.resetEmergencyStop());
 }
 
+export async function pauseScreenDiveAssistant(): Promise<void> {
+  await runAction(() => screenDivePort().screenDive.pauseAssistant());
+}
+
+export async function resumeScreenDiveAssistant(): Promise<void> {
+  await runAction(() => screenDivePort().screenDive.resumeAssistant());
+}
+
 export async function stopScreenDiveAssistant(): Promise<void> {
   await runAction(() => screenDivePort().screenDive.stopAssistant());
 }
@@ -178,7 +336,7 @@ export async function sendScreenDivePrompt(prompt: string, includeScreenshot = t
     const reply = await api.sendPrompt({ prompt: trimmed, includeScreenshot });
     upsertMessage(reply);
     const next = await api.getState();
-    setScreenDiveState(next);
+    applyState(next);
     return true;
   } catch (err) {
     setScreenDiveMessages((prev) => prev.filter((m) => m.id !== optimisticId));
@@ -205,6 +363,7 @@ export async function updateScreenDiveSettings(patch: ScreenDiveSettingsPatch): 
   setScreenDiveBusy(true);
   try {
     await screenDivePort().screenDive.updateSettings(patch);
+    setScreenDiveProviderTest(null);
     await refreshScreenDiveState();
     return true;
   } catch (err) {
@@ -221,6 +380,7 @@ export async function resetScreenDiveSettings(): Promise<boolean> {
   setScreenDiveBusy(true);
   try {
     await screenDivePort().screenDive.resetSettings();
+    setScreenDiveProviderTest(null);
     await refreshScreenDiveState();
     return true;
   } catch (err) {
@@ -235,13 +395,22 @@ export function disposeScreenDiveSync(): void {
   unsubscribe?.();
   unsubscribe = null;
   initialized = false;
+  lastInstanceId = null;
 }
 
 export {
   screenDiveBusy,
+  screenDiveDiagnostics,
   screenDiveLocalError,
   screenDiveMessages,
+  screenDiveMonitors,
   screenDiveOpen,
+  screenDivePreview,
+  screenDivePreviewError,
+  screenDivePreviewLoading,
+  screenDiveProviderTest,
+  screenDiveRestarting,
   screenDiveState,
+  screenDiveTestingProvider,
   screenDiveVoiceNotice,
 };

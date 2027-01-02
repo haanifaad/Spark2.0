@@ -63,6 +63,7 @@ import { maskBitmapRegions, redactOcrResult } from './privacyRedactor';
 import { runDeclarativePluginAction } from './pluginRunner';
 import { normalizeActionHttpUrl, safeOpenExternal } from './safeUrl';
 import { createElectronSafeStorageCodec } from './secretCodec';
+import { resolveValidatedCoords } from './coords';
 
 type BridgeProviderPatch = Partial<AppSettings['providers']['ollama']> & { clearApiKey?: boolean };
 type BridgeSettingsPatch = Omit<Partial<AppSettings>, 'ai' | 'providers'> & {
@@ -137,15 +138,30 @@ let liveStream: LiveStreamService;
 let settings: AppSettings;
 let mode: InteractionMode = 'observe';
 let activeMonitorIndex = 0;
+let selectedMonitorMissing = false;
 let monitors: MonitorInfo[] = [];
 let activeWindow: WindowInfo | null = null;
 
 let currentSession: SessionRecord | null = null;
 let interactionEvents: InteractionEvent[] = [];
 let logs: LogEntry[] = [];
+function pushAssistantHistory(msg: AssistantMessage): void {
+  assistantHistory.push(msg);
+  // Strip heavy screenshot data URLs from older entries beyond the most recent 10 messages.
+  const stripBefore = assistantHistory.length - 10;
+  for (let i = 0; i < stripBefore; i++) {
+    if (assistantHistory[i]?.screenshotPreview) {
+      delete assistantHistory[i].screenshotPreview;
+    }
+  }
+  if (assistantHistory.length > 200) {
+    assistantHistory.splice(0, assistantHistory.length - 200);
+  }
+}
 let assistantHistory: AssistantMessage[] = [];
 let assistantRunning = false;
 let assistantPaused = false;
+let assistantState: 'idle' | 'running' | 'pausing' | 'paused' | 'resuming' | 'stopped' | 'failed' = 'idle';
 let pendingRedirectNote = '';
 let undoStack: Array<{ label: string; run: () => Promise<void> }> = [];
 let recentRoutineSteps: WorkflowStep[] = [];
@@ -264,6 +280,7 @@ function getSnapshotState(): AppSnapshotState {
     emergencyStopped: security.isEmergencyStopped(),
     assistantRunning,
     assistantPaused,
+    assistantState,
     overlayVisible,
     coachPendingStep,
     hudVisible,
@@ -579,6 +596,7 @@ function createOverlayWindow(): void {
     width: lb.width,
     height: lb.height,
     transparent: true,
+    backgroundColor: '#00000000',
     frame: false,
     alwaysOnTop: true,
     skipTaskbar: true,
@@ -615,6 +633,7 @@ function createHudWindow(): void {
     width: hudW,
     height: hudH,
     transparent: true,
+    backgroundColor: '#00000000',
     frame: false,
     alwaysOnTop: true,
     skipTaskbar: true,
@@ -747,6 +766,7 @@ function cancelActiveTaskKeepListening(source = 'voice_stop'): void {
   workflowEngine.abort();
   assistantRunning = false;
   assistantPaused = false;
+  assistantState = 'stopped';
   pendingRedirectNote = '';
   voiceQueue = [];
   void engine.call('speak_stop').catch(() => {});
@@ -768,6 +788,7 @@ function triggerEmergencyStop(source = 'user'): void {
   liveStatus = { connected: false, framesSent: 0 };
   assistantRunning = false;
   assistantPaused = false;
+  assistantState = 'stopped';
   pendingRedirectNote = '';
   voiceQueue = [];
   void engine.call('speak_stop').catch(() => {});
@@ -791,18 +812,50 @@ async function resetEmergencyStop(): Promise<void> {
   } catch {
     // ignore
   }
+  if (!assistantRunning) {
+    assistantState = 'idle';
+  }
   addLog('info', 'security', 'Emergency stop cleared');
   broadcastState();
 }
 
 async function refreshMonitors(): Promise<MonitorInfo[]> {
   try {
-    monitors = await engine.call<MonitorInfo[]>('get_monitors');
-    if (activeMonitorIndex >= monitors.length) activeMonitorIndex = 0;
+    const next = await engine.call<MonitorInfo[]>('get_monitors');
+    monitors = Array.isArray(next) ? next : [];
+    if (activeMonitorIndex < 0 || activeMonitorIndex >= monitors.length) {
+      if (assistantRunning) {
+        selectedMonitorMissing = true;
+        addLog('warn', 'engine', `Selected monitor #${activeMonitorIndex} is no longer available while an action is running.`);
+      } else {
+        selectedMonitorMissing = monitors.length === 0;
+        if (monitors.length > 0) {
+          addLog('warn', 'engine', `Selected monitor #${activeMonitorIndex} disconnected; available count is ${monitors.length}.`);
+          activeMonitorIndex = 0;
+        }
+      }
+    } else {
+      selectedMonitorMissing = false;
+    }
   } catch (err) {
     addLog('error', 'engine', `Failed to list monitors: ${err instanceof Error ? err.message : String(err)}`);
   }
   return monitors;
+}
+
+function getSelectedMonitorOrThrow(): MonitorInfo {
+  if (selectedMonitorMissing) {
+    const err = new Error(`Selected monitor #${activeMonitorIndex} is no longer available. Select a valid monitor.`) as Error & { code?: string };
+    err.code = 'MONITOR_ERROR';
+    throw err;
+  }
+  const mon = monitors[activeMonitorIndex];
+  if (!mon) {
+    const err = new Error(`Monitor #${activeMonitorIndex} is unavailable (detected ${monitors.length} monitor(s)).`) as Error & { code?: string };
+    err.code = 'MONITOR_ERROR';
+    throw err;
+  }
+  return mon;
 }
 
 async function refreshActiveWindow(): Promise<WindowInfo | null> {
@@ -959,20 +1012,8 @@ async function safeCapture(opts: {
 }
 
 function resolvePairCoords(params: Record<string, unknown>, kx: string, ky: string, knx: string, kny: string): { x: number; y: number } {
-  const mon = monitors[activeMonitorIndex] || monitors[0];
-  const bounds = mon?.bounds || { x: 0, y: 0, width: 1920, height: 1080 };
-  if (params[knx] !== undefined && params[kny] !== undefined) {
-    const nx = Math.max(0, Math.min(1000, Number(params[knx])));
-    const ny = Math.max(0, Math.min(1000, Number(params[kny])));
-    return {
-      x: bounds.x + Math.round((nx / 1000) * bounds.width),
-      y: bounds.y + Math.round((ny / 1000) * bounds.height),
-    };
-  }
-  return {
-    x: Number(params[kx] ?? bounds.x + Math.round(bounds.width / 2)),
-    y: Number(params[ky] ?? bounds.y + Math.round(bounds.height / 2)),
-  };
+  const mon = getSelectedMonitorOrThrow();
+  return resolveValidatedCoords(params, mon, { kx, ky, knx, kny });
 }
 
 function resolveActionCoords(params: Record<string, unknown>): { x: number; y: number } {
@@ -1307,8 +1348,8 @@ async function semanticSnapWindow(position: string, hwnd?: string): Promise<{ ok
     await engine.call('window_action', { hwnd: targetHwnd, action: position });
     return { ok: true };
   }
-  const mon = monitors[activeMonitorIndex] || monitors[0];
-  const wa = mon?.workingArea || { x: 0, y: 0, width: 1920, height: 1020 };
+  const mon = getSelectedMonitorOrThrow();
+  const wa = mon.workingArea || mon.bounds;
   let rect = { x: wa.x, y: wa.y, width: wa.width, height: wa.height };
   if (position === 'left') rect = { x: wa.x, y: wa.y, width: Math.floor(wa.width / 2), height: wa.height };
   else if (position === 'right') rect = { x: wa.x + Math.floor(wa.width / 2), y: wa.y, width: Math.floor(wa.width / 2), height: wa.height };
@@ -1344,43 +1385,51 @@ async function semanticCycleApps(direction: 'next' | 'prev' = 'next'): Promise<{
 
 async function executeProposedAction(action: AiProposedAction): Promise<{ ok: boolean; error?: string }> {
   if (action.type === 'done') return { ok: true };
-  if (action.type === 'annotate') {
-    const pt = resolveActionCoords(action.params);
-    const pinned = Boolean(action.params.pinned);
-    pushOverlayAnnotations(
-      [
-        {
-          id: crypto.randomUUID(),
-          kind: (action.params.kind as OverlayAnnotation['kind']) || 'box',
-          x: pt.x,
-          y: pt.y,
-          width: Number(action.params.width ?? 160),
-          height: Number(action.params.height ?? 56),
-          radius: action.params.radius !== undefined ? Number(action.params.radius) : undefined,
-          rows: action.params.rows !== undefined ? Number(action.params.rows) : undefined,
-          cols: action.params.cols !== undefined ? Number(action.params.cols) : undefined,
-          toX: action.params.toX !== undefined ? Number(action.params.toX) : undefined,
-          toY: action.params.toY !== undefined ? Number(action.params.toY) : undefined,
-          points: Array.isArray(action.params.points) ? (action.params.points as Array<{ x: number; y: number }>) : undefined,
-          label: action.label,
-          text: action.params.text ? String(action.params.text) : undefined,
-          pinned,
-          color: settings.accentColor || '#2ce6f5',
-          expiresAt: Date.now() + (pinned ? 180000 : 14000),
-        },
-      ],
-      false,
-      { pinToWindow: pinned }
-    );
-    return { ok: true };
-  }
   if (action.type === 'ocr') {
-    await engine.call<OcrResult>('ocr_screen', { monitorIndex: activeMonitorIndex });
-    return { ok: true };
+    try {
+      await engine.call<OcrResult>('ocr_screen', { monitorIndex: activeMonitorIndex });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
   }
   if (action.type === 'wait') {
     await new Promise((r) => setTimeout(r, Math.max(100, Math.min(10000, Number(action.params.ms ?? 800)))));
     return { ok: true };
+  }
+  if (action.type === 'annotate') {
+    try {
+      const pt = resolveActionCoords(action.params);
+      const pinned = Boolean(action.params.pinned);
+      pushOverlayAnnotations(
+        [
+          {
+            id: crypto.randomUUID(),
+            kind: (action.params.kind as OverlayAnnotation['kind']) || 'box',
+            x: pt.x,
+            y: pt.y,
+            width: Number(action.params.width ?? 160),
+            height: Number(action.params.height ?? 56),
+            radius: action.params.radius !== undefined ? Number(action.params.radius) : undefined,
+            rows: action.params.rows !== undefined ? Number(action.params.rows) : undefined,
+            cols: action.params.cols !== undefined ? Number(action.params.cols) : undefined,
+            toX: action.params.toX !== undefined ? Number(action.params.toX) : undefined,
+            toY: action.params.toY !== undefined ? Number(action.params.toY) : undefined,
+            points: Array.isArray(action.params.points) ? (action.params.points as Array<{ x: number; y: number }>) : undefined,
+            label: action.label,
+            text: action.params.text ? String(action.params.text) : undefined,
+            pinned,
+            color: settings.accentColor || '#2ce6f5',
+            expiresAt: Date.now() + (pinned ? 180000 : 14000),
+          },
+        ],
+        false,
+        { pinToWindow: pinned }
+      );
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
   }
 
   const fg = await refreshActiveWindow();
@@ -1543,14 +1592,25 @@ async function executeProposedAction(action: AiProposedAction): Promise<{ ok: bo
         await engine.call('launch_app', { path: String(action.params.path ?? '') });
         break;
     }
+    let resolvedCoords: { x: number; y: number } | undefined;
+    if (
+      action.params.x !== undefined && action.params.y !== undefined ||
+      action.params.xNorm !== undefined && action.params.yNorm !== undefined
+    ) {
+      try {
+        resolvedCoords = resolveActionCoords(action.params);
+      } catch {
+        // Never misreport an already-executed action as failed during telemetry logging.
+      }
+    }
     recordEvent(`ai_${action.type}`, action.label, 'assistant', {
-      coords: action.params.x !== undefined || action.params.xNorm !== undefined ? resolveActionCoords(action.params) : undefined,
+      coords: resolvedCoords,
       undoable: action.type === 'type',
     });
     if (action.type !== 'move') {
       const wfParams =
-        action.params.xNorm !== undefined && action.params.yNorm !== undefined
-          ? { ...action.params, ...resolveActionCoords(action.params) }
+        action.params.xNorm !== undefined && action.params.yNorm !== undefined && resolvedCoords
+          ? { ...action.params, ...resolvedCoords }
           : action.params;
       recordRoutineStep(action.type as WorkflowStep['type'], action.label, wfParams);
     }
@@ -1927,12 +1987,14 @@ function registerIpc(): void {
   });
   ipcMain.handle('ai:pause', (_e, p: boolean) => {
     assistantPaused = p;
+    assistantState = assistantRunning ? (p ? 'paused' : 'running') : 'idle';
     broadcastState();
     return assistantPaused;
   });
   ipcMain.handle('ai:stop', () => {
     assistantRunning = false;
     assistantPaused = false;
+    assistantState = 'stopped';
     pendingRedirectNote = '';
     workflowEngine.abort();
     void engine.call('speak_stop').catch(() => {});
@@ -1948,7 +2010,7 @@ function registerIpc(): void {
       timestamp: new Date().toISOString(),
       mode,
     };
-    assistantHistory.push(msg);
+    pushAssistantHistory(msg);
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('evt:assistant', msg);
     parentBridge.emit('assistant', msg);
     return { redirected: true };
@@ -1968,7 +2030,7 @@ function registerIpc(): void {
   };
 
   const emitAssistantMsg = (msg: AssistantMessage) => {
-    assistantHistory.push(msg);
+    pushAssistantHistory(msg);
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('evt:assistant', msg);
     parentBridge.emit('assistant', msg);
   };
@@ -2116,7 +2178,8 @@ function registerIpc(): void {
           emitAssistantMsg(userMsg);
           emitAssistantMsg(fastReply);
         } else {
-          assistantHistory.push(userMsg, fastReply);
+          pushAssistantHistory(userMsg);
+          pushAssistantHistory(fastReply);
           parentBridge.emit('assistant', userMsg);
           parentBridge.emit('assistant', fastReply);
         }
@@ -2148,13 +2211,14 @@ function registerIpc(): void {
       };
       if (opts?.fromVoice) emitAssistantMsg(userMsg);
       else {
-        assistantHistory.push(userMsg);
+        pushAssistantHistory(userMsg);
         parentBridge.emit('assistant', userMsg);
       }
     }
 
     assistantRunning = true;
     assistantPaused = false;
+    assistantState = 'running';
     if (voiceActive) {
       voiceStatus = 'Working...';
       emitVoiceEvent({ type: 'status', text: voiceStatus, engine: voiceEngineMode });
@@ -2166,6 +2230,7 @@ function registerIpc(): void {
     let stepFeedback = '';
     let lastReply: AssistantMessage | null = null;
     let didAutoMinimize = false;
+    let taskFailed = false;
 
     try {
       for (let turn = 1; turn <= maxTurns; turn++) {
@@ -2199,8 +2264,16 @@ function registerIpc(): void {
             .then((u) => u.controls || [])
             .catch(() => [] as ActionableControl[]);
 
+          const wantsScreenshot = opts?.includeScreenshot !== false;
+          if (wantsScreenshot && !settings.ai.supportsVision && !fastVoiceTurn && turn === 1) {
+            const msg = `Vision is disabled for ${settings.ai.provider}:${settings.ai.model}. Operating from OCR & accessibility text only — switch to a vision-capable model for visual screen understanding.`;
+            addLog('warn', 'ai', msg);
+            security.audit('info', 'ai', msg);
+            stepFeedback = stepFeedback ? `${stepFeedback}\n${msg}` : msg;
+          }
+
           const shotPromise =
-            opts?.includeScreenshot !== false && (settings.ai.supportsVision || fastVoiceTurn)
+            wantsScreenshot && (settings.ai.supportsVision || fastVoiceTurn)
               ? safeCapture({ monitorIndex: activeMonitorIndex, maxWidth: capWidth, format: 'jpeg', quality: capQuality })
                   .catch(() => null)
               : Promise.resolve(null);
@@ -2224,8 +2297,12 @@ function registerIpc(): void {
                 } else {
                   shotDataUrl = capRes.dataUrl;
                 }
-              } catch {
-                shotDataUrl = capRes.dataUrl;
+              } catch (redactErr) {
+                // Fail closed: never transmit an unredacted screenshot when privacy redaction fails.
+                shotDataUrl = undefined;
+                const rMsg = `Dropped screenshot because privacy redaction failed: ${redactErr instanceof Error ? redactErr.message : String(redactErr)}`;
+                addLog('warn', 'privacy', rMsg);
+                security.audit('block', 'privacy', rMsg);
               }
             } else {
               shotDataUrl = capRes.dataUrl;
@@ -2295,11 +2372,13 @@ function registerIpc(): void {
           });
         };
 
+        const needsVisionForTurn = opts?.includeScreenshot !== false && settings.ai.supportsVision && Boolean(shotDataUrl);
+
         if (
           !useAudioThisTurn &&
           settings.ai.provider !== 'ollama' &&
           (settings.permissions.localProcessingOnly ||
-            (settings.permissions.hybridLocalOffload && turn === 1 && !redirect && isSimpleLocalTask(effectivePrompt)))
+            (settings.permissions.hybridLocalOffload && !needsVisionForTurn && turn === 1 && !redirect && isSimpleLocalTask(effectivePrompt)))
         ) {
           const off = await tryOllamaOffload(
             settings.permissions.localProcessingOnly ? 'local-processing-only offload' : 'simple UI navigation offload'
@@ -2320,7 +2399,7 @@ function registerIpc(): void {
             const historyForModel = turn === 1 && !isVoiceSingleShot ? assistantHistory.slice(0, -1) : assistantHistory;
             result = await aiService.ask(activeCfg, effectivePrompt || 'Listen to the attached audio clip and act on the user command.', historyForModel, aiContext);
           } catch (cloudErr) {
-            if (!useAudioThisTurn && settings.permissions.hybridLocalOffload && settings.ai.provider !== 'ollama') {
+            if (!useAudioThisTurn && !needsVisionForTurn && settings.permissions.hybridLocalOffload && settings.ai.provider !== 'ollama') {
               const fallbackLocal = await tryOllamaOffload('cloud fallback');
               if (fallbackLocal) {
                 result = fallbackLocal;
@@ -2464,7 +2543,7 @@ function registerIpc(): void {
         }
 
         stepFeedback = turnNotes.join('\n');
-        assistantHistory.push(reply);
+        pushAssistantHistory(reply);
         lastReply = reply;
         recordEvent('ai_response', `Turn ${turn} via ${activeCfg.provider}:${reply.model}`, 'assistant');
 
@@ -2496,6 +2575,7 @@ function registerIpc(): void {
       }
       return lastReply;
     } catch (err) {
+      taskFailed = true;
       const msg = err instanceof Error ? err.message : String(err);
       addLog('error', 'ai', msg);
       if (opts?.fromVoice) emitVoiceEvent({ type: 'error', text: msg, engine: voiceEngineMode });
@@ -2503,6 +2583,14 @@ function registerIpc(): void {
     } finally {
       assistantRunning = false;
       assistantPaused = false;
+      const finalState: string = assistantState;
+      if (taskFailed) {
+        assistantState = 'failed';
+      } else if (security.isEmergencyStopped() || finalState === 'stopped') {
+        assistantState = 'stopped';
+      } else {
+        assistantState = 'idle';
+      }
       coachPendingStep = null;
       coachResume?.();
       coachResume = null;
@@ -2604,12 +2692,14 @@ function registerIpc(): void {
           }
           if (low === 'pause' || low === 'wait' || low === 'hold on') {
             assistantPaused = true;
+            assistantState = 'paused';
             voiceStatus = 'Paused (say "resume" or keep talking)';
             broadcastState();
             return;
           }
           pendingRedirectNote = pendingRedirectNote ? `${pendingRedirectNote}; ${heard}` : heard;
           assistantPaused = false;
+          assistantState = assistantRunning ? 'running' : 'idle';
           emitAssistantMsg({
             id: crypto.randomUUID(),
             role: 'redirect',
@@ -3094,12 +3184,33 @@ function applySettingsPatch(partial: BridgeSettingsPatch): AppSettings {
   const nextPermissions = partial.permissions
     ? { ...settings.permissions, ...partial.permissions, sparkBridgeEnabled: false as const }
     : settings.permissions;
+  if (typeof nextPermissions.captureFps === 'number' && Number.isFinite(nextPermissions.captureFps)) {
+    nextPermissions.captureFps = Math.max(0.5, Math.min(30, nextPermissions.captureFps));
+  } else {
+    nextPermissions.captureFps = settings.permissions.captureFps;
+  }
+  if (typeof nextPermissions.voiceSilenceMs === 'number' && Number.isFinite(nextPermissions.voiceSilenceMs)) {
+    nextPermissions.voiceSilenceMs = Math.max(150, Math.min(5000, Math.round(nextPermissions.voiceSilenceMs)));
+  } else {
+    nextPermissions.voiceSilenceMs = settings.permissions.voiceSilenceMs;
+  }
+  const nextDefaultMonitor =
+    partial.defaultMonitorIndex !== undefined &&
+    typeof partial.defaultMonitorIndex === 'number' &&
+    Number.isInteger(partial.defaultMonitorIndex) &&
+    partial.defaultMonitorIndex >= 0
+      ? partial.defaultMonitorIndex
+      : settings.defaultMonitorIndex;
+  const nextCustomInstructions =
+    typeof partial.customInstructions === 'string' ? partial.customInstructions : settings.customInstructions;
   settings = {
     ...settings,
     ...partial,
     ai: nextAi,
     providers: mergedProviders,
     permissions: nextPermissions,
+    defaultMonitorIndex: nextDefaultMonitor,
+    customInstructions: nextCustomInstructions,
   };
   if (settings.permissions.localProcessingOnly) {
     liveStream.stop();
@@ -3208,6 +3319,7 @@ app.whenReady().then(async () => {
   engine.on('user_takeover', () => {
     if (assistantRunning && !assistantPaused) {
       assistantPaused = true;
+      assistantState = 'paused';
       addLog('info', 'security', 'User physical input detected — AI paused automatically');
       broadcastState();
     }
@@ -3325,12 +3437,196 @@ app.whenReady().then(async () => {
       case 'assistantStop':
         assistantRunning = false;
         assistantPaused = false;
+        assistantState = 'stopped';
         pendingRedirectNote = '';
         workflowEngine.abort();
         void engine.call('speak_stop').catch(() => {});
         void engine.call('set_automation_active', { active: false }).catch(() => {});
         broadcastState();
         return { ok: true };
+      case 'pauseAssistant': {
+        if (!assistantRunning) {
+          const err = new Error('No active assistant task to pause.') as Error & { code?: string };
+          err.code = 'ACTION_EXECUTION_ERROR';
+          throw err;
+        }
+        if (assistantPaused) {
+          return { ok: true, state: getBridgeSnapshotState() };
+        }
+        assistantState = 'pausing';
+        assistantPaused = true;
+        assistantState = 'paused';
+        broadcastState();
+        return { ok: true, state: getBridgeSnapshotState() };
+      }
+      case 'resumeAssistant': {
+        if (!assistantRunning) {
+          const err = new Error('No paused assistant task to resume.') as Error & { code?: string };
+          err.code = 'ACTION_EXECUTION_ERROR';
+          throw err;
+        }
+        if (!assistantPaused) {
+          return { ok: true, state: getBridgeSnapshotState() };
+        }
+        if (security.isEmergencyStopped()) {
+          const err = new Error('Cannot resume while Emergency Stop is active.') as Error & { code?: string };
+          err.code = 'ACTION_EXECUTION_ERROR';
+          throw err;
+        }
+        assistantState = 'resuming';
+        assistantPaused = false;
+        assistantState = 'running';
+        broadcastState();
+        return { ok: true, state: getBridgeSnapshotState() };
+      }
+      case 'getMonitors': {
+        return await refreshMonitors();
+      }
+      case 'selectMonitor': {
+        const rawIdx = params.monitorIndex;
+        if (typeof rawIdx !== 'number' || !Number.isInteger(rawIdx)) {
+          const err = new Error('Monitor index must be an integer.') as Error & { code?: string };
+          err.code = 'MONITOR_ERROR';
+          throw err;
+        }
+        if (assistantRunning) {
+          const err = new Error('Cannot switch monitor while an assistant action is running.') as Error & { code?: string };
+          err.code = 'MONITOR_ERROR';
+          throw err;
+        }
+        const list = await refreshMonitors();
+        if (rawIdx < 0 || rawIdx >= list.length) {
+          const err = new Error(`Monitor #${rawIdx} does not exist (${list.length} monitor(s) available).`) as Error & { code?: string };
+          err.code = 'MONITOR_ERROR';
+          throw err;
+        }
+        activeMonitorIndex = rawIdx;
+        selectedMonitorMissing = false;
+        positionOverlayOnMonitor(activeMonitorIndex);
+        broadcastState();
+        return { ok: true, activeMonitorIndex, monitors: list, state: getBridgeSnapshotState() };
+      }
+      case 'capturePreview': {
+        const list = monitors.length > 0 ? monitors : await refreshMonitors();
+        const rawIdx = params.monitorIndex;
+        if (rawIdx !== undefined && (typeof rawIdx !== 'number' || !Number.isInteger(rawIdx))) {
+          return {
+            ok: false,
+            dataUrl: '',
+            format: 'jpeg',
+            width: 0,
+            height: 0,
+            originalWidth: 0,
+            originalHeight: 0,
+            monitorIndex: activeMonitorIndex,
+            dpiScale: 1,
+            byteSize: 0,
+            timestamp: new Date().toISOString(),
+            error: `Invalid monitorIndex '${String(rawIdx)}'; expected an integer.`,
+            errorCode: 'MONITOR_ERROR',
+          };
+        }
+        const targetIdx = rawIdx !== undefined ? rawIdx : activeMonitorIndex;
+        if (targetIdx < 0 || targetIdx >= list.length) {
+          return {
+            ok: false,
+            dataUrl: '',
+            format: 'jpeg',
+            width: 0,
+            height: 0,
+            originalWidth: 0,
+            originalHeight: 0,
+            monitorIndex: targetIdx,
+            dpiScale: 1,
+            byteSize: 0,
+            timestamp: new Date().toISOString(),
+            error: `Monitor #${targetIdx} is unavailable (${list.length} detected).`,
+            errorCode: 'MONITOR_ERROR',
+          };
+        }
+        const requestedMaxWidth =
+          typeof params.maxWidth === 'number' && Number.isFinite(params.maxWidth)
+            ? Math.max(320, Math.min(1280, Math.round(params.maxWidth)))
+            : 800;
+        let cap: CaptureResult;
+        try {
+          cap = await safeCapture({
+            monitorIndex: targetIdx,
+            maxWidth: requestedMaxWidth,
+            format: 'jpeg',
+            quality: 72,
+            includeCursor: true,
+          });
+        } catch (captureErr) {
+          return {
+            ok: false,
+            dataUrl: '',
+            format: 'jpeg',
+            width: 0,
+            height: 0,
+            originalWidth: 0,
+            originalHeight: 0,
+            monitorIndex: targetIdx,
+            dpiScale: 1,
+            byteSize: 0,
+            timestamp: new Date().toISOString(),
+            error: captureErr instanceof Error ? captureErr.message : String(captureErr),
+            errorCode: 'CAPTURE_ERROR',
+          };
+        }
+        if (cap.redacted) {
+          return {
+            ok: false,
+            dataUrl: '',
+            format: 'jpeg',
+            width: cap.width,
+            height: cap.height,
+            originalWidth: cap.originalWidth,
+            originalHeight: cap.originalHeight,
+            monitorIndex: cap.monitorIndex,
+            dpiScale: cap.dpiScale,
+            byteSize: 0,
+            timestamp: cap.timestamp,
+            redacted: true,
+            redactReason: cap.redactReason,
+            error: cap.redactReason || 'Screen preview redacted by privacy policy.',
+            errorCode: 'CAPTURE_ERROR',
+          };
+        }
+        if (!cap.dataUrl || !/^data:image\/(jpeg|png);base64,/i.test(cap.dataUrl)) {
+          return {
+            ok: false,
+            dataUrl: '',
+            format: cap.format,
+            width: cap.width,
+            height: cap.height,
+            originalWidth: cap.originalWidth,
+            originalHeight: cap.originalHeight,
+            monitorIndex: cap.monitorIndex,
+            dpiScale: cap.dpiScale,
+            byteSize: cap.byteSize,
+            timestamp: cap.timestamp,
+            error: 'Native engine returned an invalid image payload.',
+            errorCode: 'CAPTURE_ERROR',
+          };
+        }
+        return {
+          ok: true,
+          dataUrl: cap.dataUrl,
+          format: cap.format,
+          width: cap.width,
+          height: cap.height,
+          originalWidth: cap.originalWidth,
+          originalHeight: cap.originalHeight,
+          monitorIndex: cap.monitorIndex,
+          dpiScale: cap.dpiScale,
+          byteSize: cap.byteSize,
+          timestamp: cap.timestamp,
+        };
+      }
+      case 'testProvider': {
+        return await aiService.testProvider(settings.ai);
+      }
       case 'assistantClear':
         assistantHistory = [];
         pendingRedirectNote = '';
@@ -3375,7 +3671,12 @@ app.whenReady().then(async () => {
     }
   });
   parentBridge.start();
+  const engineStatus = engine.getStatus();
   parentBridge.emit('ready', {
+    protocolVersion: parentBridge.protocolVersion,
+    instanceId: parentBridge.instanceId,
+    runtimeVersion: app.getVersion(),
+    engineVersion: engineStatus.version || 'unknown',
     state: getBridgeSnapshotState(),
     history: assistantHistory.slice(-100),
   });

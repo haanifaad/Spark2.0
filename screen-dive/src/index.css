@@ -150,6 +150,14 @@
   }
 }
 
+/* Transparent overlay & floating HUD windows must never paint --sd-bg over the desktop */
+html.sd-transparent,
+html.sd-transparent body,
+html.sd-transparent #root {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
 .sd-tabular {
   font-variant-numeric: tabular-nums;
 }

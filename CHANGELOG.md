@@ -5,6 +5,18 @@ All notable changes to **SPARK** (developed by Haani under Zohin-X on the OpenBo
 
 ## [Unreleased]
 
+## [2.1.2] - 2027-01-02
+
+### Added
+- **SPARK 2.1 Legacy — Real LLM Boss Bot Orchestration**: Wired `BossBotService` to SPARK's live `AgentService` provider bridge (`boss-bot-llm.ts`) for dynamic task planning, orchestration chat, and communication analysis with explicit provenance traces (`llm` vs `heuristic-fallback`).
+- **Real Approval Side-Effect Executors**: Implemented safe executors for `delete_project_file` (with Secret Firewall, symlink `realpath`, and project-root boundary checks), `change_project_permissions`, and `merge_worktree` (`git merge --no-ff` with clean conflict abort and file reporting).
+- **Full Remote Projects & Boss Bot Parity**: Expanded `PROJECTS_TEAM_ROUTES` from 13 to 50 role-gated routes and wired `ProjectWorkspaceView` and `ProjectContextBar` across remote hosts with `serverId` routing.
+- **Projects Platform & Agent Hardening**: Added migrations `0098-project-platform.ts`, `0099-project-agents.ts`, and `0100-boss-bot-hardening.ts` plus `ProjectPlatformPanels.tsx`, `project-context-service.ts`, and `project-filesystem-service.ts`.
+
+### Fixed
+- Hardened **Screen Dive** child process diagnostics with secret-redacted stdout/stderr ring buffer logging, exit codes, and `getDiagnostics()`.
+- Guarded **Screen Dive** `tryOllamaOffload` so vision turns are never silently downgraded to text-only Ollama models, defaulted `hybridLocalOffload` to `false`, added an inline warning banner for text-only models, and added `gemini-3.1-flash-lite` to the Gemini fallback cascade.
+
 ## [2.1.1] - 2026-12-31
 
 ### Added

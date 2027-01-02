@@ -17,43 +17,31 @@ import {
   type SwarmTeamPreset,
   type TeamIncidentView,
 } from "@spark/contracts/team-protocol/spark-features-v1";
-import {
-  Badge,
-  Button,
-  Input,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-  SettingsSection,
-  toast,
-} from "@spark/ui";
+import { Badge, Button, Input, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle, NativeSelect, SettingsSection, Textarea, toast } from "@spark/ui";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { useAgents } from "../agents/agents-context";
 
 const NATIVE_SELECT_STYLE = {
   height: "30px",
-  "border-radius": "6px",
+  "border-radius": "var(--spark-radius-sm)",
   border: "1px solid var(--border)",
   background: "var(--popover, var(--background))",
   color: "var(--foreground, inherit)",
   padding: "0 8px",
-  "font-size": "12px",
+  "font-size": "var(--spark-text-xs)",
   "max-width": "100%",
 } as const;
 
 const TEXTAREA_STYLE = {
   width: "100%",
   "min-width": 0,
-  "border-radius": "6px",
+  "border-radius": "var(--spark-radius-sm)",
   border: "1px solid var(--border)",
   background: "var(--background)",
   color: "var(--foreground, inherit)",
   padding: "8px",
   "font-family": "monospace",
-  "font-size": "11px",
+  "font-size": "var(--spark-text-xs)",
   resize: "vertical",
 } as const;
 
@@ -351,14 +339,14 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
             </ItemContent>
             <ItemActions>
               <div style={{ display: "flex", gap: "6px", "align-items": "center", "flex-wrap": "wrap", "justify-content": "flex-end" }}>
-                <select
+                <NativeSelect
                   aria-label="Select agent for guardrail profile"
                   value={selectedAgentId()}
                   onChange={(e) => setSelectedAgentId(e.currentTarget.value)}
                   style={NATIVE_SELECT_STYLE}
                 >
                   <For each={agentList()}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
-                </select>
+                </NativeSelect>
                 <For each={GUARDRAIL_PROFILES}>
                   {(profile) => (
                     <Button
@@ -404,7 +392,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
                   </div>
                   <Show when={testDecision()}>
                     {(decision) => (
-                      <div style={{ "font-size": "12px", opacity: 0.9, "margin-top": "6px" }}>
+                      <div style={{ "font-size": "var(--spark-text-xs)", opacity: 0.9, "margin-top": "6px" }}>
                         Tier: <Badge variant="default">{decision().tier}</Badge> · {decision().rationale}
                       </div>
                     )}
@@ -434,7 +422,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
                     Pick which agent answers unmentioned channel messages via Workers AI, Jev, OpenRouter, or a custom endpoint.
                   </ItemDescription>
                   <div style={{ display: "grid", "grid-template-columns": "repeat(auto-fit, minmax(160px, 1fr))", gap: "8px", "margin-top": "8px" }}>
-                    <select
+                    <NativeSelect
                       aria-label="Decision router provider"
                       value={cfg().provider}
                       onChange={(e) => {
@@ -452,7 +440,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
                       <option value="openrouter">OpenRouter Decisions</option>
                       <option value="custom-systemone">Custom System One</option>
                       <option value="custom-openai">Custom OpenAI Decisions</option>
-                    </select>
+                    </NativeSelect>
                     <Input
                       value={cfg().model ?? ""}
                       onBlur={(e) => void saveDecisionConfig({ model: e.currentTarget.value })}
@@ -481,7 +469,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
                   </div>
                   <Show when={decisionError()}>
                     {(err) => (
-                      <div role="alert" style={{ "font-size": "12px", color: "var(--destructive, #f87171)", "margin-top": "6px" }}>
+                      <div role="alert" style={{ "font-size": "var(--spark-text-xs)", color: "var(--destructive, #f87171)", "margin-top": "6px" }}>
                         {err()}
                       </div>
                     )}
@@ -513,7 +501,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
                 Export or import redacted agent blueprints without credentials or conversation history.
               </ItemDescription>
               <div style={{ "margin-top": "8px", display: "grid", gap: "6px" }}>
-                <textarea
+                <Textarea
                   value={recipeJson()}
                   onInput={(e) => setRecipeJson(e.currentTarget.value)}
                   placeholder="Paste .sparkrecipe JSON here or click Export Selected Agent…"
@@ -533,7 +521,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
                 </div>
                 <Show when={recipePreview()}>
                   {(preview) => (
-                    <div style={{ "font-size": "12px", "overflow-wrap": "anywhere" }}>
+                    <div style={{ "font-size": "var(--spark-text-xs)", "overflow-wrap": "anywhere" }}>
                       {preview().valid
                         ? `Valid recipe "${preview().name}" · ${preview().mcpCount} MCP ref(s)`
                         : preview().warnings.join(", ")}
@@ -542,13 +530,13 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
                 </Show>
                 <Show when={recipeError()}>
                   {(e) => (
-                    <div role="alert" style={{ "font-size": "12px", color: "var(--destructive, #f87171)" }}>
+                    <div role="alert" style={{ "font-size": "var(--spark-text-xs)", color: "var(--destructive, #f87171)" }}>
                       {e()}
                     </div>
                   )}
                 </Show>
                 <Show when={recipeStatus()}>
-                  {(s) => <div style={{ "font-size": "12px", color: "#22c55e" }}>{s()}</div>}
+                  {(s) => <div style={{ "font-size": "var(--spark-text-xs)", color: "var(--spark-success-text)" }}>{s()}</div>}
                 </Show>
               </div>
             </ItemContent>
@@ -562,14 +550,14 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
               </ItemDescription>
               <Show when={diagError()}>
                 {(err) => (
-                  <div role="alert" style={{ "font-size": "12px", color: "var(--destructive, #f87171)", "margin-top": "6px" }}>
+                  <div role="alert" style={{ "font-size": "var(--spark-text-xs)", color: "var(--destructive, #f87171)", "margin-top": "6px" }}>
                     {err()}
                   </div>
                 )}
               </Show>
               <Show when={doctorReport()}>
                 {(report) => (
-                  <div style={{ display: "grid", gap: "4px", "font-size": "12px", "margin-top": "8px", "overflow-wrap": "anywhere" }}>
+                  <div style={{ display: "grid", gap: "4px", "font-size": "var(--spark-text-xs)", "margin-top": "8px", "overflow-wrap": "anywhere" }}>
                     <div>
                       Doctor status:{" "}
                       <Badge variant={report().ok ? "default" : "secondary"}>
@@ -588,7 +576,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
               </Show>
               <Show when={sentinelScan()}>
                 {(scan) => (
-                  <div style={{ display: "grid", gap: "4px", "font-size": "12px", "margin-top": "8px", "overflow-wrap": "anywhere" }}>
+                  <div style={{ display: "grid", gap: "4px", "font-size": "var(--spark-text-xs)", "margin-top": "8px", "overflow-wrap": "anywhere" }}>
                     <div>
                       Sentinel issues: {scan().totalIssues} total ({scan().newOccurrences} new) · Out: {scan().outDir}
                     </div>
@@ -627,7 +615,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
               </ItemDescription>
               <Show when={incidentsError()}>
                 {(err) => (
-                  <div role="alert" style={{ "font-size": "12px", color: "var(--destructive, #f87171)", "margin-top": "6px" }}>
+                  <div role="alert" style={{ "font-size": "var(--spark-text-xs)", color: "var(--destructive, #f87171)", "margin-top": "6px" }}>
                     {err()}
                   </div>
                 )}
@@ -636,7 +624,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
                 <div style={{ display: "grid", gap: "6px", "margin-top": "8px" }}>
                   <For each={incidents().slice(0, 6)}>
                     {(inc) => (
-                      <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "8px", "font-size": "12px", "flex-wrap": "wrap" }}>
+                      <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "8px", "font-size": "var(--spark-text-xs)", "flex-wrap": "wrap" }}>
                         <span style={{ "min-width": 0, "overflow-wrap": "anywhere" }}>
                           <Badge variant="outline">{inc.status}</Badge> {inc.agentId}: {inc.reason}
                         </span>
@@ -671,7 +659,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
                 <div style={{ display: "grid", gap: "4px", "margin-top": "6px" }}>
                   <For each={eventAutomations().slice(0, 6)}>
                     {(auto) => (
-                      <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "8px", "font-size": "12px" }}>
+                      <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "8px", "font-size": "var(--spark-text-xs)" }}>
                         <span style={{ "overflow-wrap": "anywhere" }}>
                           {auto.name} <Badge variant="outline">{auto.enabled ? "on" : "off"}</Badge>
                         </span>
@@ -696,7 +684,7 @@ export function SparkAdvancedSettingsPanel(props: { serverId: string }) {
                 <div style={{ display: "grid", gap: "4px", "margin-top": "6px" }}>
                   <For each={savedRecipes().slice(0, 6)}>
                     {(rec) => (
-                      <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "8px", "font-size": "12px" }}>
+                      <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "8px", "font-size": "var(--spark-text-xs)" }}>
                         <span style={{ "overflow-wrap": "anywhere" }}>{rec.request}</span>
                         <Button type="button" size="xs" variant="ghost" onClick={() => void handleDeleteSavedRecipe(rec.id)}>
                           Delete
@@ -741,7 +729,7 @@ export function SwarmBoardBar(props: { serverId: string; memberCount: number; on
         "flex-shrink": 0,
       }}
     >
-      <div style={{ display: "flex", "align-items": "center", "justify-content": "space-between", "font-size": "12px", gap: "8px", "flex-wrap": "wrap" }}>
+      <div style={{ display: "flex", "align-items": "center", "justify-content": "space-between", "font-size": "var(--spark-text-xs)", gap: "8px", "flex-wrap": "wrap" }}>
         <span>Swarm Coordination · {props.memberCount} agent member(s)</span>
         <Button
           type="button"
@@ -759,7 +747,7 @@ export function SwarmBoardBar(props: { serverId: string; memberCount: number; on
       <Show when={open()}>
         <Show when={loadError()}>
           {(err) => (
-            <div role="alert" style={{ "font-size": "12px", color: "var(--destructive, #f87171)" }}>
+            <div role="alert" style={{ "font-size": "var(--spark-text-xs)", color: "var(--destructive, #f87171)" }}>
               {err()}
             </div>
           )}
@@ -770,7 +758,7 @@ export function SwarmBoardBar(props: { serverId: string; memberCount: number; on
               <div
                 style={{
                   border: "1px solid var(--border)",
-                  "border-radius": "8px",
+                  "border-radius": "var(--spark-radius-md)",
                   padding: "8px",
                   "max-width": "260px",
                   "min-width": 0,
@@ -778,8 +766,8 @@ export function SwarmBoardBar(props: { serverId: string; memberCount: number; on
                   gap: "4px",
                 }}
               >
-                <div style={{ "font-weight": 600, "font-size": "12px" }}>{preset.name}</div>
-                <div style={{ "font-size": "11px", opacity: 0.75 }}>{preset.tagline}</div>
+                <div style={{ "font-weight": 600, "font-size": "var(--spark-text-xs)" }}>{preset.name}</div>
+                <div style={{ "font-size": "var(--spark-text-xs)", opacity: 0.75 }}>{preset.tagline}</div>
                 <div style={{ display: "flex", gap: "4px", "flex-wrap": "wrap" }}>
                   <For each={preset.roles}>{(r) => <Badge variant="outline">{r.name}</Badge>}</For>
                 </div>
@@ -827,7 +815,7 @@ export function EmailTriageToolbar(props: { serverId: string }) {
   }
 
   return (
-    <div style={{ padding: "6px 12px", "border-bottom": "1px solid var(--border)", "font-size": "12px", "flex-shrink": 0, "min-width": 0 }}>
+    <div style={{ padding: "6px 12px", "border-bottom": "1px solid var(--border)", "font-size": "var(--spark-text-xs)", "flex-shrink": 0, "min-width": 0 }}>
       <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "8px", "flex-wrap": "wrap" }}>
         <span>Email AI Triage & CRM Contact Extraction</span>
         <Button type="button" size="xs" variant="ghost" onClick={() => setOpen((v) => !v)}>
@@ -861,7 +849,7 @@ export function EmailTriageToolbar(props: { serverId: string }) {
           </div>
           <Show when={triageError()}>
             {(err) => (
-              <div role="alert" style={{ "font-size": "12px", color: "var(--destructive, #f87171)" }}>
+              <div role="alert" style={{ "font-size": "var(--spark-text-xs)", color: "var(--destructive, #f87171)" }}>
                 {err()}
               </div>
             )}
@@ -871,7 +859,7 @@ export function EmailTriageToolbar(props: { serverId: string }) {
               <div
                 style={{
                   padding: "6px 8px",
-                  "border-radius": "6px",
+                  "border-radius": "var(--spark-radius-sm)",
                   border: "1px solid var(--border)",
                   display: "grid",
                   gap: "4px",

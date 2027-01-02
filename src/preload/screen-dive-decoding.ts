@@ -1,12 +1,20 @@
 import {
+  isScreenDiveDiagnostics,
   isScreenDiveMessage,
+  isScreenDiveMonitorInfo,
+  isScreenDivePreviewFrame,
+  isScreenDiveProviderTestResult,
   isScreenDiveSettings,
   isScreenDiveState,
   isScreenDiveVoiceEvent,
+  type ScreenDiveDiagnostics,
   type ScreenDiveEvent,
   type ScreenDiveMessage,
   type ScreenDiveModelsResult,
+  type ScreenDiveMonitorInfo,
   type ScreenDiveOllamaStatus,
+  type ScreenDivePreviewFrame,
+  type ScreenDiveProviderTestResult,
   type ScreenDiveSettings,
   type ScreenDiveState,
 } from "@spark/contracts/ipc";
@@ -66,6 +74,28 @@ export function decodeScreenDiveModelsResult(value: unknown): ScreenDiveModelsRe
     models: value.models,
     ...(value.error !== undefined ? { error: value.error } : {}),
   };
+}
+
+export function decodeScreenDiveDiagnostics(value: unknown): ScreenDiveDiagnostics {
+  if (!isScreenDiveDiagnostics(value)) throw new Error("Invalid Screen Dive diagnostics.");
+  return value;
+}
+
+export function decodeScreenDiveMonitorList(value: unknown): ScreenDiveMonitorInfo[] {
+  if (!Array.isArray(value) || !value.every(isScreenDiveMonitorInfo)) {
+    throw new Error("Invalid Screen Dive monitors list.");
+  }
+  return value;
+}
+
+export function decodeScreenDivePreviewFrame(value: unknown): ScreenDivePreviewFrame {
+  if (!isScreenDivePreviewFrame(value)) throw new Error("Invalid Screen Dive preview frame.");
+  return value;
+}
+
+export function decodeScreenDiveProviderTestResult(value: unknown): ScreenDiveProviderTestResult {
+  if (!isScreenDiveProviderTestResult(value)) throw new Error("Invalid Screen Dive provider test result.");
+  return value;
 }
 
 export function decodeScreenDiveEvent(value: unknown): ScreenDiveEvent {

@@ -12,7 +12,7 @@ import {
   type HostAnalytics,
 } from "@spark/contracts/ipc";
 import type { AppTextKey } from "@spark/i18n";
-import { Badge, Button, Switch } from "@spark/ui";
+import { Badge, Button, Input, Switch } from "@spark/ui";
 import { usageCompact, usageCost, usageNumber } from "@spark/ui/features/usage/usage-format";
 import { useText } from "@spark/ui/text";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
@@ -339,7 +339,7 @@ export function BudgetGuardrailsSection(props: BudgetGuardrailsSectionProps) {
           <div class="budget-guardrails-fields">
             <label class="budget-guardrails-field">
               <span>{t("usage.budget.field.dailyCost")}</span>
-              <input
+              <Input
                 type="number"
                 min="0.01"
                 step="0.01"
@@ -350,7 +350,7 @@ export function BudgetGuardrailsSection(props: BudgetGuardrailsSectionProps) {
             </label>
             <label class="budget-guardrails-field">
               <span>{t("usage.budget.field.monthlyCost")}</span>
-              <input
+              <Input
                 type="number"
                 min="0.01"
                 step="0.01"
@@ -361,7 +361,7 @@ export function BudgetGuardrailsSection(props: BudgetGuardrailsSectionProps) {
             </label>
             <label class="budget-guardrails-field">
               <span>{t("usage.budget.field.dailyTokens")}</span>
-              <input
+              <Input
                 type="number"
                 min="1"
                 step="1000"
@@ -372,7 +372,7 @@ export function BudgetGuardrailsSection(props: BudgetGuardrailsSectionProps) {
             </label>
             <label class="budget-guardrails-field">
               <span>{t("usage.budget.field.monthlyTokens")}</span>
-              <input
+              <Input
                 type="number"
                 min="1"
                 step="10000"
@@ -383,7 +383,7 @@ export function BudgetGuardrailsSection(props: BudgetGuardrailsSectionProps) {
             </label>
             <label class="budget-guardrails-field">
               <span>{t("usage.budget.field.proactiveReviews")}</span>
-              <input
+              <Input
                 type="number"
                 min="0"
                 step="1"
@@ -394,7 +394,7 @@ export function BudgetGuardrailsSection(props: BudgetGuardrailsSectionProps) {
             </label>
             <label class="budget-guardrails-field">
               <span>{t("usage.budget.field.warningPercent")}</span>
-              <input
+              <Input
                 type="number"
                 min="1"
                 max="99"

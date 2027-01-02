@@ -36,7 +36,7 @@ export const DEFAULT_PERMISSIONS: PermissionSettings = {
   passwordFieldProtection: true,
   privateSessionMode: false,
   localProcessingOnly: false,
-  hybridLocalOffload: true,
+  hybridLocalOffload: false,
   localFallbackModel: 'qwen3:4b',
   clipboardConsentRequired: true,
   requireActionConfirmation: false,

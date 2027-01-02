@@ -25,6 +25,7 @@ import { useTurns } from "../../turns";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { useConversation } from "../conversation/conversation-context";
 import { agentConversationKey } from "../conversation/conversation-keys";
+import { useProjects } from "../projects/projects-context";
 import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { type NewAgentDraft, newAgentInput } from "./agent-create-input";
@@ -68,6 +69,7 @@ const AgentActions = createSimpleContext({
     const { sidebarLayout, setSidebarLayout, applySidebarLayoutAction, removePinnedSidebarItemEverywhere } =
       useSidebar();
     const { selectAgent, openCreatedAgent } = useNavigation();
+    const projects = useProjects();
     const [duplicatingSectionIds, setDuplicatingSectionIds] = createSignal<Set<string>>(new Set());
 
     function requestNewAgent(draft: NewAgentDraft) {
@@ -88,10 +90,23 @@ const AgentActions = createSimpleContext({
       if (creatingAgent()) return;
       const analytics = desktopAnalytics.scope();
       const submitted = { ...draft };
+      const targetProjectId = projects.pendingAgentProjectId();
       setCreatingAgent(true);
       setAgentSetupError(null);
       try {
         const newAgent = addNewAgent(await requestNewAgent(submitted));
+        if (targetProjectId) {
+          try {
+            await projects.assignAgentToProject(targetProjectId, newAgent.id);
+          } catch (assignErr) {
+            actionToast.error(
+              assignErr instanceof Error
+                ? `Created ${newAgent.name}, but failed to attach to project: ${assignErr.message}`
+                : `Created ${newAgent.name}, but failed to attach to project.`,
+            );
+          }
+          projects.setPendingAgentProjectId(null);
+        }
         openCreatedAgent(newAgent.id);
         const properties = analyticsAgentProperties(newAgent.id);
         analytics.track("agent_action", { action: "create", result: "succeeded", ...(properties ?? {}) });

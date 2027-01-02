@@ -570,9 +570,8 @@ export function WorkspaceShell(props: {
                       });
                     }}
                     onStartAgentChat={() => {
-                      projectsCtx.selectProject(null);
                       channels.close();
-                      openAgentSetup();
+                      openAgentSetup({ projectId: project().id });
                     }}
                   />
                 }
@@ -593,9 +592,8 @@ export function WorkspaceShell(props: {
                     void channels.open(channelId);
                   }}
                   onOpenCreateAgent={() => {
-                    projectsCtx.selectProject(null);
                     channels.close();
-                    openAgentSetup();
+                    openAgentSetup({ projectId: project().id });
                   }}
                   onOpenCreateChannel={() => {
                     projectsCtx.selectProject(null);

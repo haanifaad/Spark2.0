@@ -114,6 +114,25 @@ export interface BindProjectThreadInput {
   mode?: ProjectExecutionMode;
 }
 
+export interface ProjectAgentMembership {
+  agentId: string;
+  projectId: string;
+  workingDirectory: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssignProjectAgentInput {
+  projectId: string;
+  agentId: string;
+  workingDirectory?: string | null;
+}
+
+export interface RemoveProjectAgentInput {
+  projectId: string;
+  agentId: string;
+}
+
 export interface PickProjectFoldersResult {
   cancelled: boolean;
   inspections: ProjectFolderInspection[];
@@ -1150,4 +1169,60 @@ export function parseVoiceProjectIntentInput(value: unknown): ParseVoiceProjectI
     throw new Error("Invalid voice command input.");
   }
   return { text: value.text.trim() };
+}
+
+export function isProjectAgentMembership(value: unknown): value is ProjectAgentMembership {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.agentId) &&
+    isIdentifier(value.projectId) &&
+    (value.workingDirectory === null || isBoundedString(value.workingDirectory, INPUT_LIMITS.path)) &&
+    isString(value.createdAt) &&
+    isString(value.updatedAt)
+  );
+}
+
+export function decodeProjectAgentMembership(value: unknown): ProjectAgentMembership {
+  if (!isProjectAgentMembership(value)) {
+    throw new Error("Invalid project agent membership response.");
+  }
+  return value;
+}
+
+export function decodeProjectAgentMembershipList(value: unknown): ProjectAgentMembership[] {
+  if (!Array.isArray(value) || !value.every(isProjectAgentMembership)) {
+    throw new Error("Invalid project agent membership list response.");
+  }
+  return value;
+}
+
+export function parseAssignProjectAgentInput(value: unknown): AssignProjectAgentInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.projectId) || !isIdentifier(value.agentId)) {
+    throw new Error("Project ID and agent ID are required.");
+  }
+  if (
+    value.workingDirectory !== undefined &&
+    value.workingDirectory !== null &&
+    !isBoundedString(value.workingDirectory, INPUT_LIMITS.path)
+  ) {
+    throw new Error("Invalid working directory.");
+  }
+  return {
+    projectId: value.projectId,
+    agentId: value.agentId,
+    workingDirectory:
+      typeof value.workingDirectory === "string" && value.workingDirectory.trim()
+        ? value.workingDirectory.trim()
+        : null,
+  };
+}
+
+export function parseRemoveProjectAgentInput(value: unknown): RemoveProjectAgentInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.projectId) || !isIdentifier(value.agentId)) {
+    throw new Error("Project ID and agent ID are required.");
+  }
+  return {
+    projectId: value.projectId,
+    agentId: value.agentId,
+  };
 }

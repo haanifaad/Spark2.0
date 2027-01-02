@@ -7,6 +7,7 @@ import {
 } from "@spark/contracts/external-integrations";
 import {
   Button,
+  Input,
   ConfirmDialog,
   Item,
   ItemActions,
@@ -157,7 +158,7 @@ export function OpenBotIntegrationSection(props: { selectMount?: HTMLElement | u
             <ItemContent>
               <ItemTitle>{i18n.t("settings.integrations.openbot.serverUrl")}</ItemTitle>
               <ItemDescription>
-                <input
+                <Input
                   type="url"
                   class="settings-text-input"
                   value={serverUrl()}
@@ -197,7 +198,7 @@ export function OpenBotIntegrationSection(props: { selectMount?: HTMLElement | u
               <ItemContent>
                 <ItemTitle>{i18n.t("settings.integrations.openbot.secret")}</ItemTitle>
                 <ItemDescription>
-                  <input
+                  <Input
                     type="password"
                     class="settings-text-input"
                     value={secret()}
@@ -261,7 +262,7 @@ export function OpenBotIntegrationSection(props: { selectMount?: HTMLElement | u
                   <For each={SPARK_EXTERNAL_PERMISSIONS}>
                     {(perm) => (
                       <label class="mr-3 inline-flex items-center gap-1.5 text-xs">
-                        <input
+                        <Input
                           type="checkbox"
                           checked={grantedPermissions().includes(perm)}
                           onChange={() => togglePermission(perm)}
@@ -302,7 +303,7 @@ export function OpenBotIntegrationSection(props: { selectMount?: HTMLElement | u
                     <ItemContent>
                       <ItemTitle>
                         <label class="inline-flex items-center gap-2">
-                          <input
+                          <Input
                             type="checkbox"
                             disabled={!agent.compatible}
                             checked={selectedIds().includes(agent.remoteId)}

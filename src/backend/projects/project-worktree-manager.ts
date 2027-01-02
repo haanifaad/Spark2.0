@@ -91,6 +91,85 @@ export async function getProjectWorktreeDiff(worktreePath: string): Promise<Proj
   return { worktreePath, statusLines, diffText };
 }
 
+export interface ProjectWorktreeMergeResult {
+  merged: boolean;
+  branch: string;
+  commit: string | null;
+  conflictFiles: string[];
+  summary: string;
+}
+
+export async function mergeProjectWorktree(
+  repoPath: string,
+  worktreePath: string,
+): Promise<ProjectWorktreeMergeResult> {
+  const resolvedRepo = resolve(repoPath);
+  const resolvedTarget = resolve(worktreePath);
+  const registered = await isRegisteredProjectWorktree(resolvedRepo, resolvedTarget);
+  if (!registered || normalizeComparablePath(resolvedTarget) === normalizeComparablePath(resolvedRepo)) {
+    throw new Error("Worktree path does not belong to this project or is the main checkout.");
+  }
+
+  const branchRes = await runGit(resolvedTarget, ["rev-parse", "--abbrev-ref", "HEAD"], {
+    allowExitCodes: [0, 128],
+  });
+  const branch = branchRes.code === 0 ? branchRes.stdout.toString("utf8").trim() : "";
+  if (!branch || branch === "HEAD") {
+    throw new Error("Cannot merge a detached HEAD worktree.");
+  }
+
+  // Refuse to overwrite uncommitted user changes in either checkout.
+  // Exclude SPARK's own managed .spark-worktrees/ folder inside the repo root.
+  const mainStatus = await runGit(resolvedRepo, ["status", "--porcelain", "--", ".", ":(exclude).spark-worktrees"], {
+    allowExitCodes: [0, 128],
+  });
+  if (mainStatus.code === 0 && mainStatus.stdout.toString("utf8").trim().length > 0) {
+    throw new Error("Main project checkout has uncommitted changes. Commit or stash them before merging a worktree.");
+  }
+  const wtStatus = await runGit(resolvedTarget, ["status", "--porcelain"], { allowExitCodes: [0, 128] });
+  if (wtStatus.code === 0 && wtStatus.stdout.toString("utf8").trim().length > 0) {
+    throw new Error(`Worktree branch "${branch}" has uncommitted changes. Commit them before merging.`);
+  }
+
+  const mergeRes = await runGit(resolvedRepo, ["merge", "--no-ff", "--no-edit", "--", branch], {
+    allowExitCodes: [0, 1, 128],
+  });
+  if (mergeRes.code !== 0) {
+    const conflictsRes = await runGit(resolvedRepo, ["diff", "--name-only", "--diff-filter=U"], {
+      allowExitCodes: [0, 128],
+    });
+    const conflictFiles =
+      conflictsRes.code === 0
+        ? conflictsRes.stdout
+            .toString("utf8")
+            .split(/\r?\n/u)
+            .map((line) => line.trim())
+            .filter(Boolean)
+        : [];
+    await runGit(resolvedRepo, ["merge", "--abort"], { allowExitCodes: [0, 128] });
+    const detail = conflictFiles.length > 0
+      ? `Conflicts in: ${conflictFiles.join(", ")}.`
+      : (String(mergeRes.stderr).trim() || String(mergeRes.stdout).trim() || "Merge failed.");
+    return {
+      merged: false,
+      branch,
+      commit: null,
+      conflictFiles,
+      summary: `Aborted merge of "${branch}" to preserve existing changes. ${detail}`,
+    };
+  }
+
+  const headRes = await runGit(resolvedRepo, ["rev-parse", "--short", "HEAD"], { allowExitCodes: [0, 128] });
+  const commit = headRes.code === 0 ? headRes.stdout.toString("utf8").trim() : null;
+  return {
+    merged: true,
+    branch,
+    commit,
+    conflictFiles: [],
+    summary: `Merged "${branch}" into main checkout${commit ? ` (${commit})` : ""}.`,
+  };
+}
+
 export async function removeProjectWorktree(repoPath: string, worktreePath: string, force = false): Promise<void> {
   const resolvedTarget = resolve(worktreePath);
   const registered = await isRegisteredProjectWorktree(repoPath, resolvedTarget);

@@ -160,7 +160,7 @@ export function ConversationHeader() {
               alt=""
               width={20}
               height={20}
-              style={{ width: "20px", height: "20px", "border-radius": "5px", display: "block" }}
+              style={{ width: "20px", height: "20px", "border-radius": "var(--spark-radius-xs)", display: "block" }}
               aria-hidden="true"
             />
           ),

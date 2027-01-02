@@ -13,6 +13,7 @@ import { migration as migration0094 } from "../../backend/migrations/0094-projec
 import { migration as migration0095 } from "../../backend/migrations/0095-project-intelligence";
 import { migration as migration0096 } from "../../backend/migrations/0096-boss-bot";
 import { migration as migration0097 } from "../../backend/migrations/0097-boss-bot-chat";
+import { migration as migration0100 } from "../../backend/migrations/0100-boss-bot-hardening";
 import { BossBotService } from "../../backend/projects/boss-bot-service";
 import { ProjectIntelligenceStore } from "../../backend/projects/project-intelligence-store";
 import { ProjectStore } from "../../backend/projects/project-store";
@@ -71,6 +72,7 @@ function makeStack() {
   migration0095.up(db, now);
   migration0096.up(db, now);
   migration0097.up(db, now);
+  migration0100.up(db, now);
   const projects = new ProjectStore(db);
   const projectIntelligence = new ProjectIntelligenceStore(db, projects);
   const bossBot = new BossBotService({ db, projects, intel: projectIntelligence });
@@ -204,7 +206,7 @@ describe("projectIpcHandlers remote Teams parity (BUG-013)", () => {
       }),
     ).rejects.toThrow();
 
-    expect(Object.values(PROJECTS_TEAM_ROUTES).length).toBe(13);
+    expect(Object.values(PROJECTS_TEAM_ROUTES).length).toBe(60);
     local.db.close();
     remote.db.close();
   });

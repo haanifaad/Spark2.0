@@ -4,8 +4,10 @@ import type {
   ProjectGuardrailPreset,
   ProjectSummary,
 } from "@spark/contracts/ipc-projects";
+import { Dialog } from "@spark/ui";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { LocalPermissionsPicker } from "./LocalPermissionsPicker";
+import "./projects.css";
 
 export interface CreateProjectDialogProps {
   open: boolean;
@@ -165,30 +167,30 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
   }
 
   return (
-    <Show when={props.open}>
-      <div
-        class="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="create-project-title"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) handleClose();
-        }}
-      >
-        <div
-          class="w-full max-w-[460px] rounded-2xl border border-white/10 bg-[#17191e] p-5 text-[#f3f4f6] shadow-2xl"
-          style={{ "font-family": "inherit" }}
-        >
+    <Dialog.Root
+      open={props.open}
+      onOpenChange={(open) => {
+        if (!open) handleClose();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay class="fixed inset-0 z-[1000] bg-black/65 backdrop-blur-[2px]" />
+        <Dialog.Content class="proj-modal fixed left-1/2 top-1/2 z-[1001] w-[calc(100%-2rem)] max-w-[460px] -translate-x-1/2 -translate-y-1/2 p-5">
           {/* Header */}
           <div class="mb-4 flex items-center justify-between">
-            <h2 id="create-project-title" class="text-[17px] font-semibold tracking-tight text-white">
+            <Dialog.Title
+              id="create-project-title"
+              class="text-[18px] font-semibold tracking-tight"
+              style={{ color: "var(--spark-text-primary)" }}
+            >
               Create Project
-            </h2>
+            </Dialog.Title>
             <button
               type="button"
               aria-label="Close"
               onClick={handleClose}
-              class="flex h-7 w-7 items-center justify-center rounded-md text-[#9ca3af] transition-colors hover:bg-white/10 hover:text-white"
+              class="proj-btn proj-btn-ghost proj-btn-sm"
+              style={{ width: "30px", height: "30px", padding: 0 }}
             >
               <svg
                 viewBox="0 0 16 16"
@@ -206,26 +208,28 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
           <Show when={step() === "folders"}>
             {/* Location Row */}
             <div class="mb-4 flex items-center gap-3">
-              <span class="text-[13px] text-[#9ca3af]">Location</span>
-              <div class="flex flex-1 items-center rounded-full bg-black px-3.5 py-2 text-[13px] font-medium text-white">
+              <span class="text-[13px]" style={{ color: "var(--spark-text-muted)" }}>
+                Location
+              </span>
+              <div class="proj-inset flex-1 rounded-full px-3.5 py-2 text-[13px] font-medium">
                 This computer
               </div>
             </div>
 
             {/* Select Folder(s) */}
-            <div class="mb-2 text-[13px] text-[#d1d5db]">Select Folder(s)</div>
+            <div class="mb-2 text-[13px] font-medium" style={{ color: "var(--spark-text-secondary)" }}>
+              Select Folder(s)
+            </div>
 
             <div class="mb-5 flex flex-col gap-2">
               <For each={folders()}>
                 {(folder) => (
-                  <div
-                    class="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0d0f13] px-3 py-2"
-                    title={folder.path}
-                  >
+                  <div class="proj-inset flex items-center justify-between gap-2" title={folder.path}>
                     <div class="flex min-w-0 flex-1 items-center gap-2.5">
                       <svg
                         viewBox="0 0 20 20"
-                        class="h-4 w-4 shrink-0 text-[#cbd5e1]"
+                        class="h-4 w-4 shrink-0"
+                        style={{ color: "var(--spark-text-secondary)" }}
                         fill="none"
                         stroke="currentColor"
                         stroke-width="1.5"
@@ -236,25 +240,25 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
                           stroke-linejoin="round"
                         />
                       </svg>
-                      <span class="truncate text-[13.5px] font-medium text-white">
+                      <span
+                        class="truncate text-[13.5px] font-medium"
+                        style={{ color: "var(--spark-text-primary)" }}
+                      >
                         {folderWithSlash(folder.name)}
                       </span>
                       <Show when={folder.isGitRepo && folder.gitBranch}>
-                        <span class="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-[#cbd5e1]">
-                          {folder.gitBranch}
-                        </span>
+                        <span class="proj-badge shrink-0">{folder.gitBranch}</span>
                       </Show>
                       <Show when={folders().length > 1 && folder.path === primaryPath()}>
-                        <span class="shrink-0 rounded bg-[#2563eb]/20 px-1.5 py-0.5 text-[10px] font-medium text-[#60a5fa]">
-                          Primary
-                        </span>
+                        <span class="proj-badge proj-badge-accent shrink-0">Primary</span>
                       </Show>
                     </div>
                     <button
                       type="button"
                       aria-label={`Remove ${folder.name}`}
                       onClick={() => handleRemoveFolder(folder.path)}
-                      class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#9ca3af] transition-colors hover:bg-white/10 hover:text-white"
+                      class="proj-btn proj-btn-ghost proj-btn-sm"
+                      style={{ width: "26px", height: "26px", padding: 0 }}
                     >
                       <svg
                         viewBox="0 0 16 16"
@@ -275,36 +279,27 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
                 type="button"
                 disabled={picking()}
                 onClick={() => void handleAddFolder()}
-                class="flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-[#252830] px-4 py-2.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#2f333d] disabled:opacity-60"
+                class="proj-btn w-full py-2.5"
               >
-                <span class="text-[16px] leading-none text-[#cbd5e1]">+</span>
+                <span class="text-[16px] leading-none">+</span>
                 <span>{picking() ? "Opening File Explorer…" : "Add Folder"}</span>
               </button>
             </div>
 
             <Show when={error()}>
-              <p class="mb-3 rounded-lg bg-red-500/15 px-3 py-2 text-[12px] text-red-300">{error()}</p>
+              <p class="proj-badge-danger mb-3 rounded-lg px-3 py-2 text-[12.5px]">{error()}</p>
             </Show>
 
-            {/* Footer: Skip (empty) or blue Next (folder selected) */}
-            <div class="flex items-center justify-end">
+            <div class="flex items-center justify-end gap-2">
               <Show
                 when={folders().length > 0}
                 fallback={
-                  <button
-                    type="button"
-                    onClick={handleSkip}
-                    class="rounded-full bg-[#2a2d35] px-4 py-1.5 text-[13.5px] font-medium text-[#e5e7eb] transition-colors hover:bg-[#353944]"
-                  >
+                  <button type="button" onClick={handleSkip} class="proj-btn rounded-full px-4">
                     Skip
                   </button>
                 }
               >
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  class="rounded-full bg-[#2563eb] px-5 py-1.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#1d4ed8]"
-                >
+                <button type="button" onClick={handleNext} class="proj-btn proj-btn-primary rounded-full px-5">
                   Next
                 </button>
               </Show>
@@ -312,9 +307,13 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
           </Show>
 
           <Show when={step() === "configure"}>
-            <div class="mb-4 flex flex-col gap-3">
+            <div class="mb-4 flex flex-col gap-3.5">
               <div>
-                <label for="project-name-input" class="mb-1.5 block text-[12.5px] text-[#9ca3af]">
+                <label
+                  for="project-name-input"
+                  class="mb-1.5 block text-[12.5px] font-medium"
+                  style={{ color: "var(--spark-text-muted)" }}
+                >
                   Project Name
                 </label>
                 <input
@@ -326,54 +325,52 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
                     if (event.key === "Enter") void handleCreate();
                   }}
                   placeholder="My Project"
-                  class="w-full rounded-lg border border-white/10 bg-[#0d0f13] px-3 py-2 text-[13.5px] text-white outline-none focus:border-[#2563eb]"
+                  class="proj-input w-full"
                 />
               </div>
 
               <Show when={allStackMarkers().length > 0 || allInstructions().length > 0}>
                 <div class="flex flex-wrap gap-1.5">
                   <For each={allStackMarkers()}>
-                    {(marker) => (
-                      <span class="rounded-md bg-white/8 px-2 py-0.5 text-[11px] text-[#d1d5db]">{marker}</span>
-                    )}
+                    {(marker) => <span class="proj-badge">{marker}</span>}
                   </For>
                   <For each={allInstructions()}>
-                    {(file) => (
-                      <span class="rounded-md bg-[#2563eb]/15 px-2 py-0.5 text-[11px] text-[#93c5fd]">{file}</span>
-                    )}
+                    {(file) => <span class="proj-badge proj-badge-accent">{file}</span>}
                   </For>
                 </div>
               </Show>
 
               <Show when={hasGitRepo()}>
                 <div>
-                  <div class="mb-1.5 text-[12.5px] text-[#9ca3af]">Default Mode</div>
+                  <div class="mb-1.5 text-[12.5px] font-medium" style={{ color: "var(--spark-text-muted)" }}>
+                    Default Mode
+                  </div>
                   <div class="grid grid-cols-2 gap-2">
                     <button
                       type="button"
+                      data-active={defaultMode() === "local" ? "true" : "false"}
                       onClick={() => setDefaultMode("local")}
-                      class={[
-                        "rounded-lg border px-3 py-2 text-left text-[12.5px] transition-colors",
-                        defaultMode() === "local"
-                          ? "border-[#2563eb] bg-[#2563eb]/15 text-white"
-                          : "border-white/10 bg-[#0d0f13] text-[#9ca3af] hover:text-white",
-                      ].join(" ")}
+                      class="proj-mode-card"
                     >
-                      <div class="font-medium text-white">Local</div>
-                      <div class="text-[11px] opacity-80">Edit directly in folder</div>
+                      <div class="text-[13px] font-semibold" style={{ color: "var(--spark-text-primary)" }}>
+                        Local
+                      </div>
+                      <div class="mt-0.5 text-[11.5px]" style={{ color: "var(--spark-text-muted)" }}>
+                        Edit directly in folder
+                      </div>
                     </button>
                     <button
                       type="button"
+                      data-active={defaultMode() === "worktree" ? "true" : "false"}
                       onClick={() => setDefaultMode("worktree")}
-                      class={[
-                        "rounded-lg border px-3 py-2 text-left text-[12.5px] transition-colors",
-                        defaultMode() === "worktree"
-                          ? "border-[#2563eb] bg-[#2563eb]/15 text-white"
-                          : "border-white/10 bg-[#0d0f13] text-[#9ca3af] hover:text-white",
-                      ].join(" ")}
+                      class="proj-mode-card"
                     >
-                      <div class="font-medium text-white">New Worktree</div>
-                      <div class="text-[11px] opacity-80">Isolated Git branch</div>
+                      <div class="text-[13px] font-semibold" style={{ color: "var(--spark-text-primary)" }}>
+                        New Worktree
+                      </div>
+                      <div class="mt-0.5 text-[11.5px]" style={{ color: "var(--spark-text-muted)" }}>
+                        Isolated Git branch
+                      </div>
                     </button>
                   </div>
                 </div>
@@ -387,14 +384,14 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
               />
 
               <Show when={needsTrust()}>
-                <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-200">
+                <div class="proj-badge-warn rounded-lg px-3 py-2 text-[12px]">
                   Executable workspace configs detected. Folder starts in Restricted Mode until trusted.
                 </div>
               </Show>
             </div>
 
             <Show when={error()}>
-              <p class="mb-3 rounded-lg bg-red-500/15 px-3 py-2 text-[12px] text-red-300">{error()}</p>
+              <p class="proj-badge-danger mb-3 rounded-lg px-3 py-2 text-[12.5px]">{error()}</p>
             </Show>
 
             <div class="flex items-center justify-between">
@@ -402,7 +399,7 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
                 <button
                   type="button"
                   onClick={() => setStep("folders")}
-                  class="rounded-full bg-[#2a2d35] px-4 py-1.5 text-[13px] font-medium text-[#e5e7eb] transition-colors hover:bg-[#353944]"
+                  class="proj-btn rounded-full px-4"
                 >
                   Back
                 </button>
@@ -411,14 +408,14 @@ export function CreateProjectDialog(props: CreateProjectDialogProps) {
                 type="button"
                 disabled={!projectName().trim() || creating()}
                 onClick={() => void handleCreate()}
-                class="rounded-full bg-[#2563eb] px-5 py-1.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#1d4ed8] disabled:opacity-50"
+                class="proj-btn proj-btn-primary rounded-full px-5"
               >
                 {creating() ? "Creating…" : "Create"}
               </button>
             </div>
           </Show>
-        </div>
-      </div>
-    </Show>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

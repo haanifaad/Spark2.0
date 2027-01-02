@@ -1,5 +1,26 @@
 [
   {
+    "version": "2.1.2",
+    "date": "2027-01-02",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "SPARK 2.1 Legacy, Boss Bot’u canlı yapay zekâ modellerine bağlar. Görev planlayın, sohbet üzerinden yönetin ve ekip mesajlarını net kaynak etiketleriyle analiz edin.",
+          "Onaylanan işlemler artık güvenle yürütülür. İzin verilen klasördeki dosyaları silin, proje izinlerini güncelleyin ve worktree’leri çakışma korumasıyla birleştirin.",
+          "Bağlı sunucularda Projects ve Boss Bot için tam uzaktan destek. Rol tabanlı erişimle görevleri, kararları, kuralları ve taramaları her yerden yönetin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Screen Dive görsel istekleri korur ve hata günlüklerini iyileştirir. Yalnızca metin modeli etkinken ekran görüntüleri için uyarı gösterir ve günlüklerdeki gizli bilgileri otomatik gizler."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1.1",
     "date": "2026-12-31",
     "notices": [],

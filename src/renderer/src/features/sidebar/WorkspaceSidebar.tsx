@@ -153,6 +153,24 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const unreadAgentIds = createMemo(
     () => new Set(agentList().flatMap((agent) => ((agentUnreadReplies()[agent.id] ?? 0) > 0 ? [agent.id] : []))),
   );
+  const unassignedAgents = createMemo(() => {
+    const assigned = projectsCtx.assignedAgentIds();
+    return agentList().filter((agent) => !assigned.has(agent.id));
+  });
+  const agentsByProjectId = createMemo(() => {
+    const idMap = projectsCtx.agentIdsByProjectId();
+    const byId = new Map(agentList().map((agent) => [agent.id, agent]));
+    const out = new Map<string, ReturnType<typeof agentList>>();
+    for (const [projectId, agentIds] of idMap) {
+      const members: ReturnType<typeof agentList> = [];
+      for (const id of agentIds) {
+        const agent = byId.get(id);
+        if (agent) members.push(agent);
+      }
+      out.set(projectId, members);
+    }
+    return out;
+  });
   const newAgentThread = () =>
     agentTasks.available() && !platform.secondaryWindow
       ? (agentId: string) => {
@@ -390,7 +408,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
               }
             : undefined
         }
-        agents={agentList()}
+        agents={unassignedAgents()}
         activeAgentId={activeAgentId()}
         showPeople={props.peopleEnabled}
         people={directPeople()}
@@ -468,19 +486,50 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
             <ProjectsSidebarSection
               projects={projectsCtx.projects()}
               activeProjectId={projectsCtx.activeProjectId()}
+              expandedProjectIds={projectsCtx.expandedProjectIds()}
+              agentsByProjectId={agentsByProjectId()}
+              unassignedAgents={unassignedAgents()}
+              activeAgentId={activeAgentId()}
+              unreadAgentIds={unreadAgentIds()}
               onCreateProject={() => projectsCtx.setCreateProjectOpen(true)}
+              onToggleProject={(project) => projectsCtx.toggleProjectExpanded(project.id)}
               onSelectProject={(project) => {
                 clearProjectBlockers();
                 projectsCtx.closeBossBot();
                 projectsCtx.selectProject(project.id);
               }}
+              onSelectAgent={(agentId) => {
+                projectsCtx.selectProject(null);
+                openAgent(agentId);
+              }}
               onExitProject={() => projectsCtx.selectProject(null)}
               onCreateBotInProject={
                 projectsCtx.isLocalServer()
-                  ? () => {
-                      projectsCtx.selectProject(null);
+                  ? (project) => {
                       channels.close();
-                      openAgentSetup();
+                      openAgentSetup({ projectId: project.id });
+                    }
+                  : undefined
+              }
+              onAssignAgentToProject={
+                projectsCtx.isLocalServer()
+                  ? (project, agentId) => {
+                      void projectsCtx.assignAgentToProject(project.id, agentId).catch((err) => {
+                        actionToast.error(
+                          err instanceof Error ? err.message : "Failed to assign agent to project.",
+                        );
+                      });
+                    }
+                  : undefined
+              }
+              onRemoveAgentFromProject={
+                projectsCtx.isLocalServer()
+                  ? (project, agentId) => {
+                      void projectsCtx.removeAgentFromProject(project.id, agentId).catch((err) => {
+                        actionToast.error(
+                          err instanceof Error ? err.message : "Failed to remove agent from project.",
+                        );
+                      });
                     }
                   : undefined
               }
@@ -515,21 +564,22 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
                   : undefined
               }
               onRemoveProject={handleArchiveProject}
+              renderProjectBossBot={(project) => {
+                const isActiveProj = () => projectsCtx.activeProjectId() === project.id;
+                return (
+                  <BossBotSidebarCard
+                    projectName={project.name}
+                    status={isActiveProj() ? projectsCtx.bossBotStatus() : "idle"}
+                    pendingApprovals={isActiveProj() ? projectsCtx.bossBotPendingApprovals() : 0}
+                    selected={isActiveProj() && projectsCtx.bossBotOpen()}
+                    onSelect={() => {
+                      clearProjectBlockers();
+                      projectsCtx.openBossBot(project.id);
+                    }}
+                  />
+                );
+              }}
             />
-            <Show when={projectsCtx.activeProject()}>
-              {(project) => (
-                <BossBotSidebarCard
-                  projectName={project().name}
-                  status={projectsCtx.bossBotStatus()}
-                  pendingApprovals={projectsCtx.bossBotPendingApprovals()}
-                  selected={projectsCtx.bossBotOpen()}
-                  onSelect={() => {
-                    clearProjectBlockers();
-                    projectsCtx.openBossBot(project().id);
-                  }}
-                />
-              )}
-            </Show>
           </Show>
         }
         footer={

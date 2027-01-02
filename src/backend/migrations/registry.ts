@@ -88,6 +88,9 @@ import { migration as migration0094 } from "./0094-projects-core";
 import { migration as migration0095 } from "./0095-project-intelligence";
 import { migration as migration0096 } from "./0096-boss-bot";
 import { migration as migration0097 } from "./0097-boss-bot-chat";
+import { migration as migration0098 } from "./0098-project-platform";
+import { migration as migration0099 } from "./0099-project-agents";
+import { migration as migration0100 } from "./0100-boss-bot-hardening";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -182,4 +185,7 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   migration0095,
   migration0096,
   migration0097,
+  migration0098,
+  migration0099,
+  migration0100,
 ];

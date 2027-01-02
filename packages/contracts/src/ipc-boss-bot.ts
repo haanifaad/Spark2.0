@@ -235,6 +235,9 @@ export interface BossBotTask {
   /** Optional: bots can complete tasks directly without launching subagents. */
   allowSubagents: boolean;
   worktreePath: string | null;
+  projectTaskId?: string | null;
+  idempotencyKey?: string | null;
+  executionId?: string | null;
   createdBy: "boss-bot" | "user";
   performedByBoss: boolean;
   retryCount: number;
@@ -254,6 +257,16 @@ export interface BossBotTask {
 export const BOSS_BOT_APPROVAL_STATUSES = ["pending", "approved", "rejected"] as const;
 export type BossBotApprovalStatus = (typeof BOSS_BOT_APPROVAL_STATUSES)[number];
 
+export const BOSS_BOT_APPROVAL_EXECUTION_STATUSES = [
+  "pending",
+  "executed",
+  "execution_failed",
+  "expired",
+  "rejected",
+  "cancelled",
+] as const;
+export type BossBotApprovalExecutionStatus = (typeof BOSS_BOT_APPROVAL_EXECUTION_STATUSES)[number];
+
 export interface BossBotApproval {
   id: string;
   projectId: string;
@@ -264,6 +277,13 @@ export interface BossBotApproval {
   targetRef: string | null;
   payloadJson: string;
   status: BossBotApprovalStatus;
+  executionStatus?: BossBotApprovalExecutionStatus;
+  executionError?: string | null;
+  executedAt?: string | null;
+  expiresAt?: string | null;
+  targetFingerprint?: string | null;
+  consequences?: string;
+  resolvedBy?: string | null;
   rationale: string;
   requestedAt: string;
   resolvedAt: string | null;
@@ -295,6 +315,7 @@ export interface BossBotRunRecord {
   verificationResults: string[];
   tokensUsed: number;
   outcomeSummary: string | null;
+  provenance?: string | null;
   startedAt: string;
   endedAt: string | null;
 }
@@ -441,6 +462,18 @@ export interface SendBossBotMessageInput {
   allowSubagents?: boolean;
 }
 
+export const BOSS_BOT_DELIVERY_STATUSES = [
+  "queued",
+  "submitted",
+  "accepted",
+  "running",
+  "completed",
+  "failed",
+  "cancelled",
+  "unknown",
+] as const;
+export type BossBotDeliveryStatus = (typeof BOSS_BOT_DELIVERY_STATUSES)[number];
+
 export interface SendBossBotMessageResult {
   userMessage: BossBotChatMessage;
   bossMessage: BossBotChatMessage;
@@ -448,6 +481,8 @@ export interface SendBossBotMessageResult {
   createdAgent: BossBotRealAgentSummary | null;
   createdChannel: BossBotRealChannelSummary | null;
   delegatedAgentId: string | null;
+  providerStatus?: "ok" | "unavailable" | "error" | "direct";
+  provenance?: string | null;
 }
 
 export interface CreateRealProjectAgentInput {
@@ -472,6 +507,9 @@ export interface DelegateToRealAgentInput {
   projectId: string;
   agentId: string;
   text: string;
+  idempotencyKey?: string;
+  taskId?: string;
+  sessionId?: string;
 }
 
 export interface DelegateToRealAgentResult {
@@ -479,6 +517,9 @@ export interface DelegateToRealAgentResult {
   agentName: string;
   accepted: boolean;
   message: string;
+  executionId?: string | null;
+  deliveryStatus?: BossBotDeliveryStatus;
+  deduplicated?: boolean;
 }
 
 export interface BossBotDashboardSnapshot {
@@ -532,6 +573,8 @@ export interface PlanBossBotObjectiveResult {
   createdBots: BossBotMember[];
   approvalsCreated: BossBotApproval[];
   traces: BossBotDecisionTrace[];
+  provenance?: string;
+  fallbackReason?: string | null;
 }
 
 export interface EnrollBossBotMemberInput {
@@ -640,6 +683,7 @@ export interface ResolveBossBotApprovalInput {
   approvalId: string;
   decision: "approved" | "rejected";
   note?: string;
+  resolvedBy?: string;
 }
 
 export interface AnalyzeBossBotMessagesInput {
@@ -922,6 +966,7 @@ export function parseResolveBossBotApprovalInput(value: unknown): ResolveBossBot
     approvalId: value.approvalId,
     decision: value.decision,
     ...(isString(value.note) ? { note: value.note.trim().slice(0, 500) } : {}),
+    ...(isString(value.resolvedBy) ? { resolvedBy: value.resolvedBy.trim().slice(0, 120) } : {}),
   };
 }
 
@@ -1162,7 +1207,16 @@ export function parseDelegateToRealAgentInput(value: unknown): DelegateToRealAge
   }
   const text = asBoundedString(value.text, 4000);
   if (!text) throw new Error("Message text is required.");
-  return { projectId: value.projectId, agentId: value.agentId.trim(), text };
+  return {
+    projectId: value.projectId,
+    agentId: value.agentId.trim(),
+    text,
+    ...(isString(value.idempotencyKey) && value.idempotencyKey.trim()
+      ? { idempotencyKey: value.idempotencyKey.trim().slice(0, 160) }
+      : {}),
+    ...(isString(value.taskId) && value.taskId.trim() ? { taskId: value.taskId.trim().slice(0, 160) } : {}),
+    ...(isString(value.sessionId) && value.sessionId.trim() ? { sessionId: value.sessionId.trim().slice(0, 160) } : {}),
+  };
 }
 
 export function decodeSendBossBotMessageResult(v: unknown): SendBossBotMessageResult {

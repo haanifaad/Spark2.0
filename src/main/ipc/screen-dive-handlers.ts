@@ -3,6 +3,7 @@ import {
   isScreenDiveProviderId,
   isScreenDiveSettingsPatch,
   type ScreenDiveListModelsInput,
+  type ScreenDivePreviewInput,
   type ScreenDiveSendInput,
 } from "@spark/contracts/ipc";
 import { isDynamicRecord, isString } from "@spark/contracts/runtime-values";
@@ -73,6 +74,30 @@ function decodeSettingsPatch(value: unknown) {
   return value;
 }
 
+function decodeMonitorIndex(value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new Error("Invalid monitor index.");
+  }
+  return value;
+}
+
+function decodePreviewInput(value: unknown): ScreenDivePreviewInput | undefined {
+  if (value === undefined) return undefined;
+  if (
+    !isDynamicRecord(value) ||
+    (value.monitorIndex !== undefined &&
+      (typeof value.monitorIndex !== "number" || !Number.isInteger(value.monitorIndex) || value.monitorIndex < 0)) ||
+    (value.maxWidth !== undefined &&
+      (typeof value.maxWidth !== "number" || !Number.isFinite(value.maxWidth) || value.maxWidth < 160))
+  ) {
+    throw new Error("Invalid Screen Dive preview request.");
+  }
+  return {
+    ...(value.monitorIndex !== undefined ? { monitorIndex: value.monitorIndex } : {}),
+    ...(value.maxWidth !== undefined ? { maxWidth: value.maxWidth } : {}),
+  };
+}
+
 /**
  * Strictly user-only Screen Dive IPC handlers.
  * Every endpoint requires the caller to be the main window's top-level frame.
@@ -93,6 +118,8 @@ export function screenDiveIpcHandlers({
       getState: authorizedHandler(fromMain, decodeVoid, () => screenDive.getState()),
       getHistory: authorizedHandler(fromMain, decodeVoid, () => screenDive.getHistory()),
       ensureStarted: authorizedHandler(fromMain, decodeVoid, () => screenDive.ensureStarted()),
+      restart: authorizedHandler(fromMain, decodeVoid, () => screenDive.restart()),
+      getDiagnostics: authorizedHandler(fromMain, decodeVoid, () => screenDive.getDiagnostics()),
       openStudio: authorizedHandler(fromMain, decodeVoid, () => screenDive.openStudio()),
       setMode: authorizedHandler(fromMain, decodeMode, (_event, mode) => screenDive.setMode(mode)),
       setOverlayVisible: authorizedHandler(fromMain, decodeBoolean, (_event, visible) =>
@@ -105,8 +132,18 @@ export function screenDiveIpcHandlers({
       emergencyStop: authorizedHandler(fromMain, decodeVoid, () => screenDive.emergencyStop()),
       resetEmergencyStop: authorizedHandler(fromMain, decodeVoid, () => screenDive.resetEmergencyStop()),
       sendPrompt: authorizedHandler(fromMain, decodeSendInput, (_event, input) => screenDive.sendPrompt(input)),
+      pauseAssistant: authorizedHandler(fromMain, decodeVoid, () => screenDive.pauseAssistant()),
+      resumeAssistant: authorizedHandler(fromMain, decodeVoid, () => screenDive.resumeAssistant()),
       stopAssistant: authorizedHandler(fromMain, decodeVoid, () => screenDive.stopAssistant()),
       clearHistory: authorizedHandler(fromMain, decodeVoid, () => screenDive.clearHistory()),
+      capturePreview: authorizedHandler(fromMain, decodePreviewInput, (_event, input) =>
+        screenDive.capturePreview(input),
+      ),
+      getMonitors: authorizedHandler(fromMain, decodeVoid, () => screenDive.getMonitors()),
+      selectMonitor: authorizedHandler(fromMain, decodeMonitorIndex, (_event, index) =>
+        screenDive.selectMonitor(index),
+      ),
+      testProvider: authorizedHandler(fromMain, decodeVoid, () => screenDive.testProvider()),
       updateSettings: authorizedHandler(fromMain, decodeSettingsPatch, (_event, patch) =>
         screenDive.updateSettings(patch),
       ),

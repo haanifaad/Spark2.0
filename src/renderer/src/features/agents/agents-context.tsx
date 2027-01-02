@@ -247,8 +247,9 @@ const Agents = createSimpleContext({
       setAgentSetupModelTouched(false);
     }
 
-    function openAgentSetup(): void {
+    function openAgentSetup(options?: { projectId?: string }): void {
       windowPage.showAgents();
+      projects.setPendingAgentProjectId(options?.projectId ?? null);
       projects.selectProject(null);
       if (agentSetupOpen()) return;
       setDirectTyping(false);
@@ -260,6 +261,7 @@ const Agents = createSimpleContext({
 
     function cancelAgentSetup(): void {
       if (creatingAgent() || agentList().length === 0) return;
+      projects.setPendingAgentProjectId(null);
       setAgentSetupOpen(false);
       setAgentSetupError(null);
       resetAgentSetupDraft();

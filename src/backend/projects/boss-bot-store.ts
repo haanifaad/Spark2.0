@@ -4,6 +4,7 @@ import {
   BOSS_BOT_MANAGED_BOT_TYPES,
   type BossBotActionKind,
   type BossBotApproval,
+  type BossBotApprovalExecutionStatus,
   type BossBotApprovalStatus,
   type BossBotChatAttachment,
   type BossBotChatMessage,
@@ -276,7 +277,13 @@ export class BossBotStore {
     return rows.map((r) => this.#hydrateRun(r));
   }
 
-  createRun(params: { projectId: string; objective: string; planSummary: string; status?: BossBotRunStatus }): BossBotRunRecord {
+  createRun(params: {
+    projectId: string;
+    objective: string;
+    planSummary: string;
+    status?: BossBotRunStatus;
+    provenance?: string | null;
+  }): BossBotRunRecord {
     const id = `run-${randomUUID()}`;
     const now = new Date().toISOString();
     cachedStatement(
@@ -284,9 +291,9 @@ export class BossBotStore {
       `INSERT INTO boss_bot_runs (
         id, project_id, objective, plan_summary, status,
         agents_involved_json, decisions_made_json, files_changed_json,
-        verification_results_json, tokens_used, outcome_summary, started_at, ended_at
-      ) VALUES (?, ?, ?, ?, ?, '[]', '[]', '[]', '[]', 0, NULL, ?, NULL)`,
-    ).run(id, params.projectId, params.objective, params.planSummary, params.status ?? "running", now);
+        verification_results_json, tokens_used, outcome_summary, provenance, started_at, ended_at
+      ) VALUES (?, ?, ?, ?, ?, '[]', '[]', '[]', '[]', 0, NULL, ?, ?, NULL)`,
+    ).run(id, params.projectId, params.objective, params.planSummary, params.status ?? "running", params.provenance ?? null, now);
     const row = databaseRow(cachedStatement(this.db, `SELECT * FROM boss_bot_runs WHERE id = ?`).get(id));
     if (!row) throw new Error("Failed to create Boss Bot run.");
     return this.#hydrateRun(row);
@@ -303,6 +310,7 @@ export class BossBotStore {
       verificationResults?: string[];
       tokensUsed?: number;
       outcomeSummary?: string | null;
+      provenance?: string | null;
       endedAt?: string | null;
     },
   ): void {
@@ -314,7 +322,7 @@ export class BossBotStore {
       `UPDATE boss_bot_runs
        SET status = ?, plan_summary = ?, agents_involved_json = ?, decisions_made_json = ?,
            files_changed_json = ?, verification_results_json = ?, tokens_used = ?,
-           outcome_summary = ?, ended_at = ?
+           outcome_summary = ?, provenance = ?, ended_at = ?
        WHERE id = ?`,
     ).run(
       patch.status ?? cur.status,
@@ -325,6 +333,7 @@ export class BossBotStore {
       JSON.stringify(patch.verificationResults ?? cur.verificationResults),
       patch.tokensUsed ?? cur.tokensUsed,
       patch.outcomeSummary === undefined ? cur.outcomeSummary : patch.outcomeSummary,
+      patch.provenance === undefined ? (cur.provenance ?? null) : patch.provenance,
       patch.endedAt === undefined ? cur.endedAt : patch.endedAt,
       runId,
     );
@@ -364,6 +373,9 @@ export class BossBotStore {
     dependsOn?: string[];
     parallelGroup?: string | null;
     allowSubagents?: boolean;
+    projectTaskId?: string | null;
+    idempotencyKey?: string | null;
+    executionId?: string | null;
     createdBy?: "boss-bot" | "user";
     performedByBoss?: boolean;
   }): BossBotTask {
@@ -375,9 +387,9 @@ export class BossBotStore {
         id, project_id, run_id, parent_task_id, title, description,
         acceptance_criteria_json, required_bot_type, required_capabilities_json,
         required_tools_json, depends_on_json, parallel_group, state,
-        assigned_bot_id, allow_subagents, worktree_path, created_by,
-        performed_by_boss, retry_count, tokens_used, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', NULL, ?, NULL, ?, ?, 0, 0, ?, ?)`,
+        assigned_bot_id, allow_subagents, worktree_path, project_task_id, idempotency_key, execution_id,
+        created_by, performed_by_boss, retry_count, tokens_used, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', NULL, ?, NULL, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
     ).run(
       id,
       params.projectId,
@@ -392,6 +404,9 @@ export class BossBotStore {
       JSON.stringify(params.dependsOn ?? []),
       params.parallelGroup ?? null,
       params.allowSubagents ? 1 : 0,
+      params.projectTaskId ?? null,
+      params.idempotencyKey ?? null,
+      params.executionId ?? null,
       params.createdBy ?? "boss-bot",
       params.performedByBoss ? 1 : 0,
       now,
@@ -400,6 +415,39 @@ export class BossBotStore {
     const created = this.getTask(params.projectId, id);
     if (!created) throw new Error("Failed to load created Boss Bot task.");
     return created;
+  }
+
+  linkTaskMetadata(
+    projectId: string,
+    taskId: string,
+    patch: { projectTaskId?: string | null; idempotencyKey?: string | null; executionId?: string | null },
+  ): BossBotTask | null {
+    const task = this.getTask(projectId, taskId);
+    if (!task) return null;
+    cachedStatement(
+      this.db,
+      `UPDATE boss_bot_tasks
+       SET project_task_id = ?, idempotency_key = ?, execution_id = ?, updated_at = ?
+       WHERE project_id = ? AND id = ?`,
+    ).run(
+      patch.projectTaskId === undefined ? (task.projectTaskId ?? null) : patch.projectTaskId,
+      patch.idempotencyKey === undefined ? (task.idempotencyKey ?? null) : patch.idempotencyKey,
+      patch.executionId === undefined ? (task.executionId ?? null) : patch.executionId,
+      new Date().toISOString(),
+      projectId,
+      taskId,
+    );
+    return this.getTask(projectId, taskId);
+  }
+
+  findTaskByIdempotencyKey(projectId: string, idempotencyKey: string): BossBotTask | null {
+    const row = databaseRow(
+      cachedStatement(
+        this.db,
+        `SELECT * FROM boss_bot_tasks WHERE project_id = ? AND idempotency_key = ? LIMIT 1`,
+      ).get(projectId, idempotencyKey),
+    );
+    return row ? this.#hydrateTask(row) : null;
   }
 
   assignTask(params: {
@@ -531,6 +579,16 @@ export class BossBotStore {
     return rows.map((r) => this.#hydrateApproval(r));
   }
 
+  getApproval(projectId: string, approvalId: string): BossBotApproval | null {
+    const row = databaseRow(
+      cachedStatement(
+        this.db,
+        `SELECT * FROM boss_bot_approvals WHERE project_id = ? AND id = ?`,
+      ).get(projectId, approvalId),
+    );
+    return row ? this.#hydrateApproval(row) : null;
+  }
+
   createApproval(params: {
     projectId: string;
     runId?: string | null;
@@ -540,15 +598,22 @@ export class BossBotStore {
     targetRef?: string | null;
     payloadJson?: string;
     rationale: string;
+    expiresAt?: string | null;
+    targetFingerprint?: string | null;
+    consequences?: string;
   }): BossBotApproval {
     const id = `bbapr-${randomUUID()}`;
-    const now = new Date().toISOString();
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const expiresAt = params.expiresAt === undefined ? new Date(nowMs + 30 * 60_000).toISOString() : params.expiresAt;
     cachedStatement(
       this.db,
       `INSERT INTO boss_bot_approvals (
         id, project_id, run_id, action_kind, title, summary, target_ref,
-        payload_json, status, rationale, requested_at, resolved_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, NULL)`,
+        payload_json, status, execution_status, execution_error, executed_at,
+        expires_at, target_fingerprint, consequences, resolved_by,
+        rationale, requested_at, resolved_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', NULL, NULL, ?, ?, ?, NULL, ?, ?, NULL)`,
     ).run(
       id,
       params.projectId,
@@ -558,6 +623,9 @@ export class BossBotStore {
       params.summary,
       params.targetRef ?? null,
       params.payloadJson ?? "{}",
+      expiresAt,
+      params.targetFingerprint ?? null,
+      params.consequences ?? "",
       params.rationale,
       now,
     );
@@ -567,14 +635,20 @@ export class BossBotStore {
     return this.#hydrateApproval(row);
   }
 
-  resolveApproval(projectId: string, approvalId: string, decision: "approved" | "rejected"): BossBotApproval {
+  resolveApproval(
+    projectId: string,
+    approvalId: string,
+    decision: "approved" | "rejected",
+    resolvedBy?: string | null,
+  ): BossBotApproval {
     const now = new Date().toISOString();
+    const execStatus: BossBotApprovalExecutionStatus = decision === "rejected" ? "rejected" : "pending";
     const updateResult = cachedStatement(
       this.db,
       `UPDATE boss_bot_approvals
-       SET status = ?, resolved_at = ?
+       SET status = ?, execution_status = ?, resolved_by = ?, resolved_at = ?
        WHERE project_id = ? AND id = ? AND status = 'pending'`,
-    ).run(decision, now, projectId, approvalId);
+    ).run(decision, execStatus, resolvedBy ?? null, now, projectId, approvalId);
     const row = databaseRow(
       cachedStatement(this.db, `SELECT * FROM boss_bot_approvals WHERE project_id = ? AND id = ?`).get(
         projectId,
@@ -591,6 +665,32 @@ export class BossBotStore {
       if (cfg.status === "waiting_approval") this.setStatus(projectId, "idle");
     }
     return this.#hydrateApproval(row);
+  }
+
+  markApprovalExecution(
+    projectId: string,
+    approvalId: string,
+    outcome: { executionStatus: BossBotApprovalExecutionStatus; executionError?: string | null },
+  ): BossBotApproval | null {
+    const now = new Date().toISOString();
+    cachedStatement(
+      this.db,
+      `UPDATE boss_bot_approvals
+       SET execution_status = ?, execution_error = ?, executed_at = CASE WHEN ? IN ('executed','execution_failed','expired','cancelled') THEN ? ELSE executed_at END
+       WHERE project_id = ? AND id = ?`,
+    ).run(outcome.executionStatus, outcome.executionError ?? null, outcome.executionStatus, now, projectId, approvalId);
+    return this.getApproval(projectId, approvalId);
+  }
+
+  expireStaleApprovals(nowMs = Date.now()): number {
+    const nowIso = new Date(nowMs).toISOString();
+    const res = cachedStatement(
+      this.db,
+      `UPDATE boss_bot_approvals
+       SET execution_status = 'expired', execution_error = 'Approval expired before user action.'
+       WHERE status = 'pending' AND execution_status = 'pending' AND expires_at IS NOT NULL AND expires_at < ?`,
+    ).run(nowIso);
+    return Number(res.changes ?? 0);
   }
 
   // ── Decision Traces ("Why?") ───────────────────────────────────────────────
@@ -936,6 +1036,7 @@ export class BossBotStore {
       verificationResults: parseStringArray(requiredStringColumn(row, "verification_results_json")),
       tokensUsed: Number(row.tokens_used ?? 0),
       outcomeSummary: optionalStringColumn(row, "outcome_summary"),
+      provenance: optionalStringColumn(row, "provenance"),
       startedAt: requiredStringColumn(row, "started_at"),
       endedAt: optionalStringColumn(row, "ended_at"),
     };
@@ -960,6 +1061,9 @@ export class BossBotStore {
       assignedBotId: optionalStringColumn(row, "assigned_bot_id"),
       allowSubagents: Number(row.allow_subagents) === 1,
       worktreePath: optionalStringColumn(row, "worktree_path"),
+      projectTaskId: optionalStringColumn(row, "project_task_id"),
+      idempotencyKey: optionalStringColumn(row, "idempotency_key"),
+      executionId: optionalStringColumn(row, "execution_id"),
       createdBy: requiredStringColumn(row, "created_by") as "boss-bot" | "user",
       performedByBoss: Number(row.performed_by_boss) === 1,
       retryCount: Number(row.retry_count ?? 0),
@@ -978,6 +1082,10 @@ export class BossBotStore {
   }
 
   #hydrateApproval(row: Record<string, unknown>): BossBotApproval {
+    const status = requiredStringColumn(row, "status") as BossBotApprovalStatus;
+    const rawExec = optionalStringColumn(row, "execution_status");
+    const executionStatus = (rawExec ??
+      (status === "approved" ? "executed" : status === "rejected" ? "rejected" : "pending")) as BossBotApprovalExecutionStatus;
     return {
       id: requiredStringColumn(row, "id"),
       projectId: requiredStringColumn(row, "project_id"),
@@ -987,7 +1095,14 @@ export class BossBotStore {
       summary: requiredStringColumn(row, "summary"),
       targetRef: optionalStringColumn(row, "target_ref"),
       payloadJson: requiredStringColumn(row, "payload_json"),
-      status: requiredStringColumn(row, "status") as BossBotApprovalStatus,
+      status,
+      executionStatus,
+      executionError: optionalStringColumn(row, "execution_error"),
+      executedAt: optionalStringColumn(row, "executed_at"),
+      expiresAt: optionalStringColumn(row, "expires_at"),
+      targetFingerprint: optionalStringColumn(row, "target_fingerprint"),
+      consequences: optionalStringColumn(row, "consequences") ?? "",
+      resolvedBy: optionalStringColumn(row, "resolved_by"),
       rationale: requiredStringColumn(row, "rationale"),
       requestedAt: requiredStringColumn(row, "requested_at"),
       resolvedAt: optionalStringColumn(row, "resolved_at"),

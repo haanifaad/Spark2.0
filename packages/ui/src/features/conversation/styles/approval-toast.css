@@ -32,7 +32,7 @@
   flex-shrink: 0;
   padding: 2px var(--spark-space-2);
   border-radius: var(--spark-radius-pill, 999px);
-  background: var(--spark-approval-badge-soft, rgba(240, 138, 0, 0.18));
+  background: var(--spark-approval-badge-soft);
   color: var(--spark-text-primary);
   font-size: var(--spark-text-xs);
   font-weight: var(--spark-weight-medium);
@@ -61,7 +61,7 @@
   margin-bottom: var(--spark-space-2);
   padding: 2px var(--spark-space-2);
   border-radius: var(--spark-radius-pill, 999px);
-  background: var(--spark-approval-badge-soft, rgba(240, 138, 0, 0.18));
+  background: var(--spark-approval-badge-soft);
   color: var(--spark-text-primary);
   font-size: var(--spark-text-xs);
   font-weight: var(--spark-weight-medium);

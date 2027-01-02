@@ -7,9 +7,12 @@ import type {
 } from "@spark/contracts/ipc-projects";
 import { createEffect, createSignal, Show } from "solid-js";
 import { LocalPermissionsPicker } from "./LocalPermissionsPicker";
+import "./projects.css";
 
 export interface ProjectContextBarProps {
   project: ProjectSummary;
+  serverId?: string;
+  dockInset?: boolean;
   turboGrant: ProjectTurboGrant | null;
   draft: string;
   onDraftChange: (value: string) => void;
@@ -18,6 +21,7 @@ export interface ProjectContextBarProps {
   onGrantTemporaryTurbo: (minutes: number) => void;
   onRevokeTurbo: () => void;
   onSubmitIntent: (text: string, intent: VoiceProjectIntent) => void;
+  onAskBossBot?: (text: string) => Promise<void> | void;
   onStartAgentChat: () => void;
 }
 
@@ -30,6 +34,7 @@ function presetLabel(preset: ProjectGuardrailPreset): string {
 
 export function ProjectContextBar(props: ProjectContextBarProps) {
   const [permMenuOpen, setPermMenuOpen] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
   let menuContainerRef: HTMLDivElement | undefined;
 
   createEffect(
@@ -55,111 +60,124 @@ export function ProjectContextBar(props: ProjectContextBarProps) {
 
   const handleSubmit = async () => {
     const text = props.draft.trim();
-    if (!text) return;
-    const intent = await window.openbot.projects.parseVoiceIntent({ text }).catch(() => null);
-    if (intent && intent.action !== "unknown") {
-      props.onSubmitIntent(text, intent);
-    } else {
-      props.onStartAgentChat();
+    if (!text || busy()) return;
+    setBusy(true);
+    try {
+      const intent = await window.openbot.projects.parseVoiceIntent({ text }).catch(() => null);
+      if (intent && intent.action !== "unknown") {
+        props.onSubmitIntent(text, intent);
+      } else if (props.onAskBossBot) {
+        await props.onAskBossBot(text);
+      } else {
+        props.onStartAgentChat();
+      }
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div ref={menuContainerRef} class="relative border-t border-white/10 bg-[#0d0f13]/95 px-4 pb-3 pt-2 backdrop-blur">
-      {/* Floating Local Permissions popover */}
-      <Show when={permMenuOpen()}>
-        <div class="absolute bottom-full right-4 z-40 mb-2 w-[360px] shadow-2xl">
-          <LocalPermissionsPicker
-            value={props.project.guardrailPreset}
-            onChange={(preset) => {
-              props.onChangePreset(preset);
-              setPermMenuOpen(false);
+    <div
+      ref={menuContainerRef}
+      class="proj-context-bar"
+      style={{ "padding-right": props.dockInset ? "76px" : "24px" }}
+    >
+      <div class="proj-inner relative">
+        <Show when={permMenuOpen()}>
+          <div
+            class="absolute bottom-full right-0 z-40 mb-2 w-[340px]"
+            style={{ "box-shadow": "0 20px 48px rgba(0,0,0,0.55)" }}
+          >
+            <LocalPermissionsPicker
+              value={props.project.guardrailPreset}
+              onChange={(preset) => {
+                props.onChangePreset(preset);
+                setPermMenuOpen(false);
+              }}
+              turboGrant={props.turboGrant}
+              onGrantTemporaryTurbo={(mins) => {
+                props.onGrantTemporaryTurbo(mins);
+                setPermMenuOpen(false);
+              }}
+              onRevokeTurbo={() => {
+                props.onRevokeTurbo();
+                setPermMenuOpen(false);
+              }}
+              compact
+            />
+          </div>
+        </Show>
+
+        {/* Clean single pill composer matching mimic */}
+        <div class="proj-composer">
+          <input
+            type="text"
+            value={props.draft}
+            onInput={(e) => props.onDraftChange(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleSubmit();
             }}
-            turboGrant={props.turboGrant}
-            onGrantTemporaryTurbo={(mins) => {
-              props.onGrantTemporaryTurbo(mins);
-              setPermMenuOpen(false);
-            }}
-            onRevokeTurbo={() => {
-              props.onRevokeTurbo();
-              setPermMenuOpen(false);
-            }}
-            compact
+            placeholder={`Ask Boss Bot about ${props.project.name}…`}
+            class="proj-composer-input"
           />
+          <button
+            type="button"
+            disabled={busy() || !props.draft.trim()}
+            onClick={() => void handleSubmit()}
+            aria-label="Send to Boss Bot"
+            title="Send to Boss Bot"
+            class="proj-send-btn"
+          >
+            <Show when={!busy()} fallback={<span class="text-[11px] font-semibold">…</span>}>
+              <svg
+                viewBox="0 0 16 16"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M8 12.5V3.5M4 7.5l4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </Show>
+          </button>
         </div>
-      </Show>
 
-      {/* Context pills row matching Antigravity bottom bar */}
-      <div class="mb-2 flex flex-wrap items-center gap-2 text-[12px] text-[#cbd5e1]">
-        <span class="inline-flex items-center gap-1.5 rounded-full bg-white/6 px-2.5 py-1">
-          <span>This computer</span>
-        </span>
-        <span
-          class="inline-flex items-center gap-1.5 rounded-full bg-white/6 px-2.5 py-1 font-medium text-white"
-          title={props.project.primaryFolderPath ?? props.project.name}
+        {/* Quiet inline context row under composer (Codex-style) */}
+        <div
+          class="mt-2 flex flex-wrap items-center gap-3 px-2 text-[12px]"
+          style={{ color: "var(--spark-text-muted)" }}
         >
-          <span>{props.project.name}</span>
-        </span>
-        <button
-          type="button"
-          onClick={() => props.onChangeMode(props.project.defaultMode === "local" ? "worktree" : "local")}
-          class="inline-flex items-center gap-1.5 rounded-full bg-white/6 px-2.5 py-1 transition-colors hover:bg-white/12"
-          title="Click to toggle between Local Checkout and New Worktree mode"
-        >
-          <span>{props.project.defaultMode === "worktree" ? "Worktree" : "Local Checkout"}</span>
-          <span class="opacity-60">▾</span>
-        </button>
-
-        <div class="flex-1" />
-
-        <button
-          type="button"
-          onClick={() => setPermMenuOpen((open) => !open)}
-          class={[
-            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium transition-colors",
-            props.turboGrant?.active
-              ? "bg-amber-500/20 text-amber-200"
-              : props.project.guardrailPreset === "full-power"
-                ? "bg-red-500/15 text-red-200"
-                : "bg-white/8 text-white hover:bg-white/14",
-          ].join(" ")}
-        >
-          <span>{presetLabel(props.project.guardrailPreset)}</span>
-          <Show when={props.turboGrant?.active}>
-            <span class="text-[10.5px] opacity-90">
-              ({Math.ceil((props.turboGrant?.remainingSeconds ?? 0) / 60)}m)
-            </span>
-          </Show>
-          <span class="opacity-60">▾</span>
-        </button>
-      </div>
-
-      {/* Composer / Voice-to-Project input */}
-      <div class="flex items-center gap-2 rounded-xl border border-white/10 bg-[#17191e] px-3 py-2 focus-within:border-[#2563eb]">
-        <input
-          type="text"
-          value={props.draft}
-          onInput={(e) => props.onDraftChange(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void handleSubmit();
-          }}
-          placeholder="Ask anything about this project, or try: 'run x-ray', 'verify', 'create worktree', 'switch to request review'..."
-          class="min-w-0 flex-1 bg-transparent text-[13px] text-white outline-none placeholder:text-[#6b7280]"
-        />
-        <button
-          type="button"
-          onClick={() => void handleSubmit()}
-          class="rounded-lg bg-[#2563eb] px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#1d4ed8]"
-        >
-          Run
-        </button>
-        <button
-          type="button"
-          onClick={props.onStartAgentChat}
-          class="rounded-lg bg-white/10 px-3 py-1.5 text-[12px] font-medium text-[#e5e7eb] transition-colors hover:bg-white/16"
-        >
-          New Chat
-        </button>
+          <button
+            type="button"
+            onClick={() => props.onChangeMode(props.project.defaultMode === "local" ? "worktree" : "local")}
+            class="cursor-pointer border-0 bg-transparent p-0 font-inherit text-[12px] transition-colors hover:text-white"
+            style={{ color: "var(--spark-text-muted)" }}
+            title="Toggle between Local Checkout and Worktree mode"
+          >
+            {props.project.defaultMode === "worktree" ? "Worktree" : "Local"} ▾
+          </button>
+          <span style={{ opacity: 0.35 }}>·</span>
+          <button
+            type="button"
+            onClick={() => setPermMenuOpen((open) => !open)}
+            class="cursor-pointer border-0 bg-transparent p-0 font-inherit text-[12px] transition-colors hover:text-white"
+            style={{
+              color: props.turboGrant?.active
+                ? "var(--spark-warning-text)"
+                : props.project.guardrailPreset === "full-power"
+                  ? "var(--spark-danger-text)"
+                  : "var(--spark-text-muted)",
+            }}
+          >
+            {presetLabel(props.project.guardrailPreset)}
+            <Show when={props.turboGrant?.active}>
+              <span> ({Math.ceil((props.turboGrant?.remainingSeconds ?? 0) / 60)}m)</span>
+            </Show>{" "}
+            ▾
+          </button>
+        </div>
       </div>
     </div>
   );

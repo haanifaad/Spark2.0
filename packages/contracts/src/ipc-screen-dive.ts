@@ -1,5 +1,135 @@
 import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
+export const SCREEN_DIVE_PROTOCOL_VERSION = 1;
+
+export const SCREEN_DIVE_STARTUP_STAGES = [
+  "idle",
+  "resolving_runtime",
+  "validating_configuration",
+  "spawning_child",
+  "initializing_engine",
+  "connecting_bridge",
+  "validating_provider",
+  "ready",
+  "stopping",
+  "failed",
+] as const;
+export type ScreenDiveStartupStage = (typeof SCREEN_DIVE_STARTUP_STAGES)[number];
+
+export const SCREEN_DIVE_ERROR_CODES = [
+  "STARTUP_ERROR",
+  "ELECTRON_RUNTIME_ERROR",
+  "NATIVE_ENGINE_ERROR",
+  "IPC_ERROR",
+  "CAPTURE_ERROR",
+  "PROVIDER_ERROR",
+  "VISION_UNAVAILABLE",
+  "ACTION_EXECUTION_ERROR",
+  "MONITOR_ERROR",
+  "PROTOCOL_ERROR",
+  "PROCESS_EXITED",
+  "STARTUP_TIMEOUT",
+] as const;
+export type ScreenDiveErrorCode = (typeof SCREEN_DIVE_ERROR_CODES)[number];
+
+export const SCREEN_DIVE_ASSISTANT_STATES = [
+  "idle",
+  "running",
+  "pausing",
+  "paused",
+  "resuming",
+  "stopped",
+  "failed",
+] as const;
+export type ScreenDiveAssistantState = (typeof SCREEN_DIVE_ASSISTANT_STATES)[number];
+
+export const SCREEN_DIVE_VISION_STATUSES = ["verified", "configured", "text_only", "unknown"] as const;
+export type ScreenDiveVisionStatus = (typeof SCREEN_DIVE_VISION_STATUSES)[number];
+
+export interface ScreenDiveErrorInfo {
+  code: ScreenDiveErrorCode;
+  message: string;
+  stage: ScreenDiveStartupStage;
+  recoverable: boolean;
+  details?: string;
+  timestamp: string;
+}
+
+export interface ScreenDiveBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ScreenDiveMonitorInfo {
+  index: number;
+  deviceName: string;
+  primary: boolean;
+  bounds: ScreenDiveBounds;
+  workingArea: ScreenDiveBounds;
+  logicalBounds: ScreenDiveBounds;
+  dpiX: number;
+  dpiY: number;
+  dpiScale: number;
+}
+
+export interface ScreenDivePreviewInput {
+  monitorIndex?: number;
+  maxWidth?: number;
+}
+
+export interface ScreenDivePreviewFrame {
+  ok: boolean;
+  dataUrl: string;
+  format: "jpeg" | "png";
+  width: number;
+  height: number;
+  originalWidth: number;
+  originalHeight: number;
+  monitorIndex: number;
+  dpiScale: number;
+  byteSize: number;
+  timestamp: string;
+  stale?: boolean;
+  redacted?: boolean;
+  redactReason?: string;
+  error?: string;
+  errorCode?: ScreenDiveErrorCode;
+}
+
+export interface ScreenDiveProviderTestResult {
+  ok: boolean;
+  provider: ScreenDiveProviderId;
+  model: string;
+  supportsVision: boolean;
+  visionStatus: ScreenDiveVisionStatus;
+  latencyMs?: number;
+  error?: string;
+  errorCode?: ScreenDiveErrorCode;
+}
+
+export interface ScreenDiveDiagnostics {
+  startupStage: ScreenDiveStartupStage;
+  runtimeState: "stopped" | "starting" | "ready" | "stopping" | "failed";
+  engineStatus: string;
+  engineRunning: boolean;
+  bridgeConnected: boolean;
+  protocolVersion: number | null;
+  instanceId: string | null;
+  provider: ScreenDiveProviderId;
+  model: string;
+  supportsVision: boolean;
+  providerHealth: ScreenDiveProviderTestResult | null;
+  selectedMonitorIndex: number;
+  monitorCount: number;
+  lastError: ScreenDiveErrorInfo | null;
+  startupDurationMs: number | null;
+  lastExitCode: number | null;
+  lastExitSignal: string | null;
+  recentLogs: string[];
+}
+
 export const SCREEN_DIVE_PROVIDER_IDS = [
   "ollama",
   "openai",
@@ -149,6 +279,12 @@ export interface ScreenDiveState {
   monitorCount: number;
   activeWindowTitle: string | null;
   activeWindowProcess: string | null;
+  startupStage?: ScreenDiveStartupStage;
+  lastError?: ScreenDiveErrorInfo | null;
+  protocolVersion?: number | null;
+  instanceId?: string | null;
+  providerReady?: boolean;
+  assistantState?: ScreenDiveAssistantState;
   settings: ScreenDiveSettings;
 }
 
@@ -276,6 +412,136 @@ export function isScreenDiveVoiceEvent(value: unknown): value is ScreenDiveVoice
   );
 }
 
+export function isScreenDiveStartupStage(value: unknown): value is ScreenDiveStartupStage {
+  return isOneOf(SCREEN_DIVE_STARTUP_STAGES, value);
+}
+
+export function isScreenDiveErrorCode(value: unknown): value is ScreenDiveErrorCode {
+  return isOneOf(SCREEN_DIVE_ERROR_CODES, value);
+}
+
+export function isScreenDiveAssistantState(value: unknown): value is ScreenDiveAssistantState {
+  return isOneOf(SCREEN_DIVE_ASSISTANT_STATES, value);
+}
+
+export function isScreenDiveErrorInfo(value: unknown): value is ScreenDiveErrorInfo {
+  return (
+    isDynamicRecord(value) &&
+    isScreenDiveErrorCode(value.code) &&
+    isString(value.message) &&
+    isScreenDiveStartupStage(value.stage) &&
+    typeof value.recoverable === "boolean" &&
+    (value.details === undefined || isString(value.details)) &&
+    isString(value.timestamp)
+  );
+}
+
+export function isScreenDiveBounds(value: unknown): value is ScreenDiveBounds {
+  return (
+    isDynamicRecord(value) &&
+    typeof value.x === "number" &&
+    Number.isFinite(value.x) &&
+    typeof value.y === "number" &&
+    Number.isFinite(value.y) &&
+    typeof value.width === "number" &&
+    Number.isFinite(value.width) &&
+    typeof value.height === "number" &&
+    Number.isFinite(value.height)
+  );
+}
+
+export function isScreenDiveMonitorInfo(value: unknown): value is ScreenDiveMonitorInfo {
+  return (
+    isDynamicRecord(value) &&
+    typeof value.index === "number" &&
+    Number.isFinite(value.index) &&
+    isString(value.deviceName) &&
+    typeof value.primary === "boolean" &&
+    isScreenDiveBounds(value.bounds) &&
+    isScreenDiveBounds(value.workingArea) &&
+    isScreenDiveBounds(value.logicalBounds) &&
+    typeof value.dpiX === "number" &&
+    Number.isFinite(value.dpiX) &&
+    typeof value.dpiY === "number" &&
+    Number.isFinite(value.dpiY) &&
+    typeof value.dpiScale === "number" &&
+    Number.isFinite(value.dpiScale)
+  );
+}
+
+export function isScreenDivePreviewFrame(value: unknown): value is ScreenDivePreviewFrame {
+  return (
+    isDynamicRecord(value) &&
+    typeof value.ok === "boolean" &&
+    isString(value.dataUrl) &&
+    isOneOf(["jpeg", "png"] as const, value.format) &&
+    typeof value.width === "number" &&
+    Number.isFinite(value.width) &&
+    typeof value.height === "number" &&
+    Number.isFinite(value.height) &&
+    typeof value.originalWidth === "number" &&
+    Number.isFinite(value.originalWidth) &&
+    typeof value.originalHeight === "number" &&
+    Number.isFinite(value.originalHeight) &&
+    typeof value.monitorIndex === "number" &&
+    Number.isFinite(value.monitorIndex) &&
+    typeof value.dpiScale === "number" &&
+    Number.isFinite(value.dpiScale) &&
+    typeof value.byteSize === "number" &&
+    Number.isFinite(value.byteSize) &&
+    isString(value.timestamp) &&
+    (value.stale === undefined || typeof value.stale === "boolean") &&
+    (value.redacted === undefined || typeof value.redacted === "boolean") &&
+    (value.redactReason === undefined || isString(value.redactReason)) &&
+    (value.error === undefined || isString(value.error)) &&
+    (value.errorCode === undefined || isScreenDiveErrorCode(value.errorCode))
+  );
+}
+
+export function isScreenDiveProviderTestResult(value: unknown): value is ScreenDiveProviderTestResult {
+  return (
+    isDynamicRecord(value) &&
+    typeof value.ok === "boolean" &&
+    isScreenDiveProviderId(value.provider) &&
+    isString(value.model) &&
+    typeof value.supportsVision === "boolean" &&
+    isOneOf(SCREEN_DIVE_VISION_STATUSES, value.visionStatus) &&
+    (value.latencyMs === undefined || (typeof value.latencyMs === "number" && Number.isFinite(value.latencyMs))) &&
+    (value.error === undefined || isString(value.error)) &&
+    (value.errorCode === undefined || isScreenDiveErrorCode(value.errorCode))
+  );
+}
+
+export function isScreenDiveDiagnostics(value: unknown): value is ScreenDiveDiagnostics {
+  return (
+    isDynamicRecord(value) &&
+    isScreenDiveStartupStage(value.startupStage) &&
+    isOneOf(["stopped", "starting", "ready", "stopping", "failed"] as const, value.runtimeState) &&
+    isString(value.engineStatus) &&
+    typeof value.engineRunning === "boolean" &&
+    typeof value.bridgeConnected === "boolean" &&
+    (value.protocolVersion === null ||
+      (typeof value.protocolVersion === "number" && Number.isFinite(value.protocolVersion))) &&
+    (value.instanceId === null || isString(value.instanceId)) &&
+    isScreenDiveProviderId(value.provider) &&
+    isString(value.model) &&
+    typeof value.supportsVision === "boolean" &&
+    (value.providerHealth === null || isScreenDiveProviderTestResult(value.providerHealth)) &&
+    typeof value.selectedMonitorIndex === "number" &&
+    Number.isFinite(value.selectedMonitorIndex) &&
+    typeof value.monitorCount === "number" &&
+    Number.isFinite(value.monitorCount) &&
+    (value.lastError === null || isScreenDiveErrorInfo(value.lastError)) &&
+    (value.startupDurationMs === null ||
+      (typeof value.startupDurationMs === "number" && Number.isFinite(value.startupDurationMs))) &&
+    (value.lastExitCode === null ||
+      (typeof value.lastExitCode === "number" && Number.isFinite(value.lastExitCode))) &&
+    (value.lastExitSignal === null || isString(value.lastExitSignal)) &&
+    Array.isArray(value.recentLogs) &&
+    value.recentLogs.every(isString)
+  );
+}
+
 export function isScreenDiveState(value: unknown): value is ScreenDiveState {
   return (
     isDynamicRecord(value) &&
@@ -310,6 +576,14 @@ export function isScreenDiveState(value: unknown): value is ScreenDiveState {
     Number.isFinite(value.monitorCount) &&
     (value.activeWindowTitle === null || isString(value.activeWindowTitle)) &&
     (value.activeWindowProcess === null || isString(value.activeWindowProcess)) &&
+    (value.startupStage === undefined || isScreenDiveStartupStage(value.startupStage)) &&
+    (value.lastError === undefined || value.lastError === null || isScreenDiveErrorInfo(value.lastError)) &&
+    (value.protocolVersion === undefined ||
+      value.protocolVersion === null ||
+      (typeof value.protocolVersion === "number" && Number.isFinite(value.protocolVersion))) &&
+    (value.instanceId === undefined || value.instanceId === null || isString(value.instanceId)) &&
+    (value.providerReady === undefined || typeof value.providerReady === "boolean") &&
+    (value.assistantState === undefined || isScreenDiveAssistantState(value.assistantState)) &&
     isScreenDiveSettings(value.settings)
   );
 }

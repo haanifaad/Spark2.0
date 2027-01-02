@@ -1,5 +1,26 @@
 [
   {
+    "version": "2.1.2",
+    "date": "2027-01-02",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "SPARK 2.1 Legacy verbindt Boss Bot met echte AI-modellen. Plan taken, stuur workflows via chat aan en analyseer teamberichten met duidelijke bronvermelding.",
+          "Goedgekeurde acties worden nu veilig uitgevoerd. Verwijder bestanden binnen de toegestane map, werk rechten bij en voeg worktrees samen met conflictbescherming.",
+          "Volledige ondersteuning op afstand voor Projects en Boss Bot op gekoppelde hosts. Beheer taken, beslissingen, regels en scans op basis van rollen."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Screen Dive beschermt beeldverzoeken en verbetert foutlogboeken. Bij een tekstmodel verschijnt een waarschuwing voor screenshots en geheimen worden automatisch gemaskeerd."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1.1",
     "date": "2026-12-31",
     "notices": [],

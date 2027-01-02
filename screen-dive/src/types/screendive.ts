@@ -524,6 +524,7 @@ export interface AppSnapshotState {
   emergencyStopped: boolean;
   assistantRunning: boolean;
   assistantPaused: boolean;
+  assistantState?: 'idle' | 'running' | 'pausing' | 'paused' | 'resuming' | 'stopped' | 'failed';
   overlayVisible: boolean;
   hudVisible: boolean;
   numbersActive: boolean;

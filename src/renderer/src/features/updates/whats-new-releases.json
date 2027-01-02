@@ -1,5 +1,26 @@
 [
   {
+    "version": "2.1.2",
+    "date": "2027-01-02",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "SPARK 2.1 Legacy connects Boss Bot to live AI models. Plan tasks, chat through orchestration, and analyze team messages with clear source labels.",
+          "Approved actions now run safely for you. Delete project files inside the allowed folder, update project permissions, and merge worktrees with conflict protection.",
+          "Full remote Projects and Boss Bot support across connected hosts. Manage tasks, decisions, rules, and scans from anywhere with role-based access."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Screen Dive protects vision turns and improves error logs. Screenshot requests warn when a text-only model is active, and background logs redact secrets automatically."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1.1",
     "date": "2026-12-31",
     "notices": [],

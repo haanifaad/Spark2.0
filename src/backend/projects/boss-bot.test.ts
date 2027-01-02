@@ -8,6 +8,7 @@ import { migration as migration0094 } from "../migrations/0094-projects-core";
 import { migration as migration0095 } from "../migrations/0095-project-intelligence";
 import { migration as migration0096 } from "../migrations/0096-boss-bot";
 import { migration as migration0097 } from "../migrations/0097-boss-bot-chat";
+import { migration as migration0100 } from "../migrations/0100-boss-bot-hardening";
 import { analyzeAgentCommunications, sanitizeLessonText } from "./boss-bot-intelligence";
 import { negotiateTaskAssignment } from "./boss-bot-policy";
 import { BossBotService } from "./boss-bot-service";
@@ -25,6 +26,7 @@ function makeTempDir(prefix: string): string {
 function makeHarness(options?: {
   verificationPass?: boolean;
   verificationCommands?: string[];
+  allowOfflineCommands?: boolean;
 }) {
   const db = new DatabaseSync(":memory:");
   const now = new Date().toISOString();
@@ -32,12 +34,14 @@ function makeHarness(options?: {
   migration0095.up(db, now);
   migration0096.up(db, now);
   migration0097.up(db, now);
+  migration0100.up(db, now);
   const projects = new ProjectStore(db);
   const intel = new ProjectIntelligenceStore(db, projects);
   const bossBot = new BossBotService({
     db,
     projects,
     intel,
+    allowOfflineCommands: options?.allowOfflineCommands ?? false,
     verificationDeps: {
       detectCommands: async () => options?.verificationCommands ?? [],
       inspectDiff: async () => ({ statusLines: ["M src/auth.ts"], diffText: "1 file changed" }),
@@ -400,7 +404,7 @@ describe("Boss Bot — decomposition, negotiation, state machine, verification, 
     writeFileSync(join(repo, "notes.txt"), "hello world");
     writeFileSync(join(repo, ".env"), "SECRET=supersecret");
 
-    const { projects, bossBot } = makeHarness();
+    const { projects, bossBot } = makeHarness({ allowOfflineCommands: true });
     const delegatedCalls: Array<{ agentId: string; text: string }> = [];
     const realAgents = [
       {
@@ -470,7 +474,7 @@ describe("Boss Bot — decomposition, negotiation, state machine, verification, 
 
   it("backfills pre-existing projects, returns newest chat messages, redacts extra secret shapes, and handles errors safely", async () => {
     const repo = makeTempDir("spark-bb-reg-");
-    const { projects, bossBot } = makeHarness();
+    const { projects, bossBot } = makeHarness({ allowOfflineCommands: true });
     const existingA = projects.create({ name: "LegacyA", folders: [repo] });
     const existingB = projects.create({ name: "LegacyB", folders: [] });
 
@@ -569,7 +573,7 @@ describe("Boss Bot — decomposition, negotiation, state machine, verification, 
     writeFileSync(join(repo, ".vscode", "tasks.json"), "{}");
     const { isRestrictedModeForCwd } = await import("./boss-bot-verification");
     const { runRealVerificationForChat } = await import("./boss-bot-executor");
-    const { projects, intel, bossBot } = makeHarness();
+    const { projects, intel, bossBot } = makeHarness({ allowOfflineCommands: true });
     const project = projects.create({ name: "TrustApp", folders: [repo], guardrailPreset: "full-power" });
 
     expect(await isRestrictedModeForCwd(project, externalWorktree)).toBe(true);

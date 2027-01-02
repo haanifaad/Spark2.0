@@ -32,7 +32,9 @@ import {
   IconButton,
   Input,
   LoaderCircle,
+  NativeSelect,
   Play,
+  Textarea,
   RadioGroup,
   RotateCcw,
   Search,
@@ -617,7 +619,7 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
                   <div class="wfn-runs-scroll">
                     <div style={{ display: "grid", gap: "12px", padding: "12px" }}>
                       <div style={{ display: "grid", gap: "6px" }}>
-                        <label style={{ "font-size": "12px", "font-weight": "600" }}>
+                        <label style={{ "font-size": "var(--spark-text-xs)", "font-weight": "600" }}>
                           Simulated trigger payload (optional)
                         </label>
                         <Input
@@ -639,20 +641,20 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
                       </div>
 
                       <Show when={dryRunError()}>
-                        {(err) => <p style={{ color: "var(--destructive, #ef4444)", "font-size": "12px" }}>{err()}</p>}
+                        {(err) => <p style={{ color: "var(--destructive, #ef4444)", "font-size": "var(--spark-text-xs)" }}>{err()}</p>}
                       </Show>
 
                       <Show when={dryRunResult()}>
                         {(res) => (
                           <div style={{ display: "grid", gap: "8px" }}>
-                            <div style={{ "font-size": "12px", "font-weight": "600" }}>
+                            <div style={{ "font-size": "var(--spark-text-xs)", "font-weight": "600" }}>
                               Result: {res().status.toUpperCase()} · {res().steps.length} steps · 0 side effects
                               <Show when={res().pausedAtNodeId}>
                                 {(nodeId) => ` (paused at ${nodeId()})`}
                               </Show>
                             </div>
                             <Show when={res().diagnostics.length > 0}>
-                              <div style={{ display: "grid", gap: "4px", "font-size": "11px" }}>
+                              <div style={{ display: "grid", gap: "4px", "font-size": "var(--spark-text-xs)" }}>
                                 <strong>Graph diagnostics:</strong>
                                 <For each={res().diagnostics}>
                                   {(diag) => (
@@ -666,7 +668,7 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
                             <ul class="wfn-runs-group-card">
                               <For each={res().steps}>
                                 {(step) => (
-                                  <li class="wfn-runs-group-item" style={{ padding: "8px 10px", "font-size": "12px" }}>
+                                  <li class="wfn-runs-group-item" style={{ padding: "8px 10px", "font-size": "var(--spark-text-xs)" }}>
                                     <div style={{ display: "flex", "justify-content": "space-between", "font-weight": "600" }}>
                                       <span>
                                         {step.nodeId} ({step.kind})
@@ -696,53 +698,53 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
 
                       <Show when={props.onTestTrigger && triggerNodes().length > 0}>
                         <div style={{ display: "grid", gap: "6px", "border-top": "1px solid var(--border)", "padding-top": "10px" }}>
-                          <label style={{ "font-size": "12px", "font-weight": "600" }}>Test Trigger Matching</label>
+                          <label style={{ "font-size": "var(--spark-text-xs)", "font-weight": "600" }}>Test Trigger Matching</label>
                           <div style={{ display: "flex", gap: "6px", "flex-wrap": "wrap" }}>
-                            <select
+                            <NativeSelect
                               value={testTriggerKind()}
                               onChange={(e) => setTestTriggerKind(e.currentTarget.value as WorkflowDryRunTriggerKind)}
-                              style={{ padding: "4px 6px", "font-size": "12px", "border-radius": "6px" }}
+                              style={{ padding: "4px 6px", "font-size": "var(--spark-text-xs)", "border-radius": "var(--spark-radius-sm)" }}
                             >
                               <For each={WORKFLOW_DRY_RUN_TRIGGER_KINDS}>
                                 {(kind) => <option value={kind}>{kind}</option>}
                               </For>
-                            </select>
-                            <select
+                            </NativeSelect>
+                            <NativeSelect
                               value={testTriggerNodeId() || triggerNodes()[0]?.id || ""}
                               onChange={(e) => setTestTriggerNodeId(e.currentTarget.value)}
-                              style={{ padding: "4px 6px", "font-size": "12px", "border-radius": "6px" }}
+                              style={{ padding: "4px 6px", "font-size": "var(--spark-text-xs)", "border-radius": "var(--spark-radius-sm)" }}
                             >
                               <For each={triggerNodes()}>
                                 {(node) => <option value={node.id}>{node.id}</option>}
                               </For>
-                            </select>
+                            </NativeSelect>
                           </div>
-                          <textarea
+                          <Textarea
                             rows={3}
                             value={testTriggerPayload()}
                             onInput={(e) => setTestTriggerPayload(e.currentTarget.value)}
                             style={{
                               width: "100%",
                               padding: "6px",
-                              "font-size": "11px",
+                              "font-size": "var(--spark-text-xs)",
                               "font-family": "monospace",
-                              "border-radius": "6px",
+                              "border-radius": "var(--spark-radius-sm)",
                             }}
                           />
                           <Button size="sm" variant="outline" disabled={dryRunBusy()} onClick={() => void executeTriggerTest()}>
                             Test Sample Payload
                           </Button>
                           <Show when={testTriggerError()}>
-                            {(err) => <p style={{ color: "var(--destructive, #ef4444)", "font-size": "12px" }}>{err()}</p>}
+                            {(err) => <p style={{ color: "var(--destructive, #ef4444)", "font-size": "var(--spark-text-xs)" }}>{err()}</p>}
                           </Show>
                           <Show when={testTriggerResult()}>
                             {(res) => (
-                              <div style={{ "font-size": "12px" }}>
+                              <div style={{ "font-size": "var(--spark-text-xs)" }}>
                                 <strong>{res().matched ? "Matched!" : "Did not match"}</strong> ·{" "}
                                 {res().extractedFieldCount} extracted field(s)
                                 <Show when={res().previewOutput}>
                                   {(out) => (
-                                    <pre style={{ "white-space": "pre-wrap", "font-size": "11px", "margin-top": "4px" }}>
+                                    <pre style={{ "white-space": "pre-wrap", "font-size": "var(--spark-text-xs)", "margin-top": "4px" }}>
                                       {out().slice(0, 300)}
                                     </pre>
                                   )}

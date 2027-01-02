@@ -1,5 +1,26 @@
 [
   {
+    "version": "2.1.2",
+    "date": "2027-01-02",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "O SPARK 2.1 Legacy conecta o Boss Bot a modelos de IA reais. Planeje tarefas, coordene pelo chat e analise mensagens da equipe com origem clara.",
+          "Ações aprovadas agora são executadas com segurança. Exclua arquivos dentro da pasta permitida, atualize permissões e mescle worktrees com proteção contra conflitos.",
+          "Suporte remoto completo para Projects e Boss Bot em hosts conectados. Gerencie tarefas, decisões, regras e análises com controle por função."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "O Screen Dive protege tarefas visuais e melhora os logs de erro. Exibe aviso quando um modelo apenas de texto recebe capturas e oculta segredos automaticamente."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1.1",
     "date": "2026-12-31",
     "notices": [],

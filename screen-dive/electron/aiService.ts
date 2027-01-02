@@ -77,16 +77,57 @@ export interface AskResult {
   permanentFallback?: boolean;
 }
 
-function formatApiError(provider: string, status: number, rawBody: string): string {
+export type ProviderVisionStatus = 'verified' | 'configured' | 'text_only' | 'unknown';
+
+export interface ProviderTestResult {
+  ok: boolean;
+  provider: AiProviderId;
+  model: string;
+  supportsVision: boolean;
+  visionStatus: ProviderVisionStatus;
+  latencyMs?: number;
+  error?: string;
+  errorCode?: 'PROVIDER_ERROR' | 'VISION_UNAVAILABLE';
+}
+
+function isValidHttpEndpoint(raw: string): boolean {
   try {
-    const parsed = JSON.parse(rawBody) as { error?: { message?: string; status?: string } };
+    const parsed = new URL(raw);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function classifyHttpErrorMessage(provider: string, status: number, body: string): string {
+  if (status === 401 || status === 403) {
+    return `${provider} authentication failed (HTTP ${status}). Check your API key in Settings.`;
+  }
+  if (status === 429) {
+    return `${provider} rate limit exceeded (HTTP 429). Wait briefly and retry.`;
+  }
+  return formatApiError(provider, status, body);
+}
+
+function redactSecrets(text: string): string {
+  return text
+    .replace(/(AIza[0-9A-Za-z_-]{20,})/g, '[REDACTED_KEY]')
+    .replace(/(sk-[0-9A-Za-z_-]{16,})/g, '[REDACTED_KEY]')
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, '$1[REDACTED]')
+    .replace(/([?&]key=)[^&\s]+/gi, '$1[REDACTED]');
+}
+
+function formatApiError(provider: string, status: number, rawBody: string): string {
+  const safeBody = redactSecrets(rawBody);
+  try {
+    const parsed = JSON.parse(safeBody) as { error?: { message?: string; status?: string } };
     const msg = parsed.error?.message;
-    if (msg) return `${provider} (${status}): ${msg}`;
+    if (msg) return `${provider} (${status}): ${redactSecrets(msg)}`;
   } catch {
     // ignore non-json
   }
-  if (status === 0) return `${provider} request timed out or failed: ${rawBody}`;
-  return `${provider} error (${status}): ${rawBody.slice(0, 320)}`;
+  if (status === 0) return `${provider} request timed out or failed: ${safeBody}`;
+  return `${provider} error (${status}): ${safeBody.slice(0, 320)}`;
 }
 
 function isTransientStatus(status: number): boolean {
@@ -305,6 +346,366 @@ export class AiService {
       return { ok: true, models: (aData.data || []).map((m) => m.id).slice(0, 60) };
     } catch (err) {
       return { ok: false, models: [], error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  public async testProvider(
+    cfg: AiProviderConfig,
+    opts?: { timeoutMs?: number },
+  ): Promise<ProviderTestResult> {
+    const startedAt = Date.now();
+    const timeoutMs = opts?.timeoutMs ?? 10000;
+    const provider = cfg.provider;
+    const model = cfg.model.trim().replace(/^models\//, '');
+    const baseUrl = (cfg.baseUrl?.trim() || defaultBaseUrlFor(provider)).replace(/\/+$/, '');
+
+    if (!isValidHttpEndpoint(baseUrl)) {
+      return {
+        ok: false,
+        provider,
+        model,
+        supportsVision: false,
+        visionStatus: 'unknown',
+        error: `Invalid endpoint URL '${baseUrl}'. Must start with http:// or https://.`,
+        errorCode: 'PROVIDER_ERROR',
+      };
+    }
+
+    if (!model) {
+      return {
+        ok: false,
+        provider,
+        model,
+        supportsVision: false,
+        visionStatus: 'unknown',
+        error: `No model selected for ${provider}.`,
+        errorCode: 'PROVIDER_ERROR',
+      };
+    }
+
+    if (provider !== 'ollama' && provider !== 'custom' && !cfg.apiKey?.trim()) {
+      return {
+        ok: false,
+        provider,
+        model,
+        supportsVision: false,
+        visionStatus: 'unknown',
+        error: `API key required for ${provider}. Configure it in Settings.`,
+        errorCode: 'PROVIDER_ERROR',
+      };
+    }
+
+    // Never send a user's desktop screenshot as a provider health test payload.
+    try {
+      if (provider === 'ollama') {
+        const cleanBase = baseUrl.replace(/\/v1$/i, '');
+        const tagsRes = await fetch(`${cleanBase}/api/tags`, { signal: AbortSignal.timeout(timeoutMs) });
+        const latencyMs = Date.now() - startedAt;
+        if (!tagsRes.ok) {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'unknown',
+            latencyMs,
+            error: classifyHttpErrorMessage('Ollama', tagsRes.status, await tagsRes.text().catch(() => '')),
+            errorCode: 'PROVIDER_ERROR',
+          };
+        }
+        const tagsJson = (await tagsRes.json()) as { models?: Array<{ name?: string }> };
+        const names = Array.isArray(tagsJson.models)
+          ? tagsJson.models.map((m) => (typeof m.name === 'string' ? m.name : '')).filter(Boolean)
+          : [];
+        if (!names.includes(model) && !names.includes(`${model}:latest`)) {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'unknown',
+            latencyMs,
+            error: `Model '${model}' is not pulled in Ollama (${names.length} available).`,
+            errorCode: 'PROVIDER_ERROR',
+          };
+        }
+
+        // Probe actual model capabilities from Ollama /api/show (no image payload).
+        let visionStatus: ProviderVisionStatus = cfg.supportsVision ? 'configured' : 'text_only';
+        let actualSupportsVision = Boolean(cfg.supportsVision);
+        try {
+          const showRes = await fetch(`${cleanBase}/api/show`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model }),
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          if (showRes.ok) {
+            const showJson = (await showRes.json()) as {
+              capabilities?: string[];
+              details?: { families?: string[] };
+            };
+            const caps = Array.isArray(showJson.capabilities)
+              ? showJson.capabilities.map((c) => String(c).toLowerCase())
+              : [];
+            const families = Array.isArray(showJson.details?.families)
+              ? showJson.details!.families.map((f) => String(f).toLowerCase())
+              : [];
+            if (caps.length > 0) {
+              if (caps.includes('vision')) {
+                visionStatus = 'verified';
+                actualSupportsVision = true;
+              } else {
+                visionStatus = 'text_only';
+                actualSupportsVision = false;
+              }
+            } else if (families.some((f) => f === 'clip' || f === 'mllama' || f === 'llava' || f === 'qwen2vl' || f === 'gemma3')) {
+              visionStatus = 'verified';
+              actualSupportsVision = true;
+            }
+          }
+        } catch {
+          // keep honest configured/text_only fallback if /api/show is unavailable
+        }
+
+        if (!actualSupportsVision) {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'text_only',
+            latencyMs,
+            error: `Model '${model}' on Ollama is text-only and cannot inspect screenshots. Select a vision-capable model.`,
+            errorCode: 'VISION_UNAVAILABLE',
+          };
+        }
+        return {
+          ok: true,
+          provider,
+          model,
+          supportsVision: true,
+          visionStatus,
+          latencyMs,
+        };
+      }
+
+      if (provider === 'gemini') {
+        const res = await fetch(`${baseUrl}/models?key=${encodeURIComponent(cfg.apiKey)}`, {
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const latencyMs = Date.now() - startedAt;
+        if (!res.ok) {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'unknown',
+            latencyMs,
+            error: classifyHttpErrorMessage('Gemini', res.status, await res.text().catch(() => '')),
+            errorCode: 'PROVIDER_ERROR',
+          };
+        }
+        const json = (await res.json()) as {
+          models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+        };
+        const match = (json.models || []).find(
+          (m) => typeof m.name === 'string' && m.name.replace(/^models\//, '') === model,
+        );
+        if (!match) {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'unknown',
+            latencyMs,
+            error: `Gemini model '${model}' was not returned by the API.`,
+            errorCode: 'PROVIDER_ERROR',
+          };
+        }
+        if (!cfg.supportsVision) {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'text_only',
+            latencyMs,
+            error: `Vision is disabled for '${model}'. Enable vision or pick a multimodal Gemini model.`,
+            errorCode: 'VISION_UNAVAILABLE',
+          };
+        }
+        return {
+          ok: true,
+          provider,
+          model,
+          supportsVision: true,
+          visionStatus: 'configured',
+          latencyMs,
+        };
+      }
+
+      if (provider === 'anthropic') {
+        const res = await fetch(`${baseUrl}/models`, {
+          headers: { 'x-api-key': cfg.apiKey, 'anthropic-version': '2023-06-01' },
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const latencyMs = Date.now() - startedAt;
+        if (!res.ok) {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'unknown',
+            latencyMs,
+            error: classifyHttpErrorMessage('Anthropic', res.status, await res.text().catch(() => '')),
+            errorCode: 'PROVIDER_ERROR',
+          };
+        }
+        const json = (await res.json()) as { data?: Array<{ id?: string }> };
+        const found = (json.data || []).some((m) => m.id === model);
+        if (!found) {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'unknown',
+            latencyMs,
+            error: `Anthropic model '${model}' was not found for this account.`,
+            errorCode: 'PROVIDER_ERROR',
+          };
+        }
+        if (!cfg.supportsVision) {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'text_only',
+            latencyMs,
+            error: `Vision is disabled for '${model}'.`,
+            errorCode: 'VISION_UNAVAILABLE',
+          };
+        }
+        return {
+          ok: true,
+          provider,
+          model,
+          supportsVision: true,
+          visionStatus: 'configured',
+          latencyMs,
+        };
+      }
+
+      // OpenAI, OpenRouter, DeepSeek, Custom
+      const headers: Record<string, string> = {};
+      if (cfg.apiKey?.trim()) headers.Authorization = `Bearer ${cfg.apiKey.trim()}`;
+      const res = await fetch(`${baseUrl}/models`, { headers, signal: AbortSignal.timeout(timeoutMs) });
+      const latencyMs = Date.now() - startedAt;
+      if (!res.ok) {
+        return {
+          ok: false,
+          provider,
+          model,
+          supportsVision: false,
+          visionStatus: 'unknown',
+          latencyMs,
+          error: classifyHttpErrorMessage(provider, res.status, await res.text().catch(() => '')),
+          errorCode: 'PROVIDER_ERROR',
+        };
+      }
+      const json = (await res.json()) as {
+        data?: Array<{ id?: string; architecture?: { modality?: string; input_modalities?: string[] } }>;
+      };
+      const match = (json.data || []).find((m) => m.id === model);
+      if (!match) {
+        return {
+          ok: false,
+          provider,
+          model,
+          supportsVision: false,
+          visionStatus: 'unknown',
+          latencyMs,
+          error: `Model '${model}' was not found on ${provider}.`,
+          errorCode: 'PROVIDER_ERROR',
+        };
+      }
+
+      let visionStatus: ProviderVisionStatus = cfg.supportsVision ? 'configured' : 'text_only';
+      const inputMods = match.architecture?.input_modalities;
+      const modality = match.architecture?.modality;
+      if (Array.isArray(inputMods)) {
+        if (inputMods.some((m) => String(m).toLowerCase() === 'image')) {
+          visionStatus = 'verified';
+        } else {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'text_only',
+            latencyMs,
+            error: `Model '${model}' reports text-only input modalities (${inputMods.join(', ')}).`,
+            errorCode: 'VISION_UNAVAILABLE',
+          };
+        }
+      } else if (typeof modality === 'string' && modality.length > 0) {
+        const lower = modality.toLowerCase();
+        if (lower.includes('image')) {
+          visionStatus = 'verified';
+        } else if (!lower.includes('multimodal')) {
+          return {
+            ok: false,
+            provider,
+            model,
+            supportsVision: false,
+            visionStatus: 'text_only',
+            latencyMs,
+            error: `Model '${model}' reports non-vision modality '${modality}'.`,
+            errorCode: 'VISION_UNAVAILABLE',
+          };
+        }
+      }
+
+      if (!cfg.supportsVision && visionStatus !== 'verified') {
+        return {
+          ok: false,
+          provider,
+          model,
+          supportsVision: false,
+          visionStatus: 'text_only',
+          latencyMs,
+          error: `Vision is disabled for '${model}'. Enable vision or select a multimodal model.`,
+          errorCode: 'VISION_UNAVAILABLE',
+        };
+      }
+
+      return {
+        ok: true,
+        provider,
+        model,
+        supportsVision: true,
+        visionStatus,
+        latencyMs,
+      };
+    } catch (err) {
+      const latencyMs = Date.now() - startedAt;
+      const message = redactSecrets(err instanceof Error ? err.message : String(err));
+      const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError' || /timeout|aborted/i.test(message));
+      return {
+        ok: false,
+        provider,
+        model,
+        supportsVision: false,
+        visionStatus: 'unknown',
+        latencyMs,
+        error: isTimeout ? `${provider} connection timed out after ${timeoutMs}ms.` : `${provider} unreachable: ${message}`,
+        errorCode: 'PROVIDER_ERROR',
+      };
     }
   }
 

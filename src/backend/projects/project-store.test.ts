@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { migration as migration0094 } from "../migrations/0094-projects-core";
+import { migration as migration0099 } from "../migrations/0099-project-agents";
 import { inspectProjectFolder } from "./project-folder-inspector";
 import { ProjectStore } from "./project-store";
 import { runVerificationStep } from "./project-verifier";
@@ -19,6 +20,7 @@ function makeTempDir(prefix: string): string {
 function makeStore(): ProjectStore {
   const db = new DatabaseSync(":memory:");
   migration0094.up(db, new Date().toISOString());
+  migration0099.up(db, new Date().toISOString());
   return new ProjectStore(db);
 }
 
@@ -97,6 +99,114 @@ describe("ProjectStore", () => {
     store.bindThread({ projectId: project.id, threadId: "t-missing", agentId: "agent-x", mode: "local" });
     rmSync(folderC, { recursive: true, force: true });
     expect(store.effectiveFoldersForAgent("agent-x")).toEqual([folderB]);
+  });
+
+  it("persists project-agent ownership, inherits multi-root access immediately, and preserves lifecycle invariants", () => {
+    const primary = makeTempDir("spark-proj-own-primary-");
+    const extra = makeTempDir("spark-proj-own-extra-");
+    const outside = makeTempDir("spark-proj-own-outside-");
+    const otherRoot = makeTempDir("spark-proj-own-other-");
+    const store = makeStore();
+
+    const p1 = store.create({ name: "Downloads", folders: [primary, extra] });
+    store.setFolderAccessMode(p1.id, extra, "read-only");
+    const p2 = store.create({ name: "Other", folders: [otherRoot] });
+
+    // Assign agent — defaults workingDirectory to primary root and immediately inherits roots without project_threads
+    const m1 = store.assignAgent({ projectId: p1.id, agentId: "agent-owned" });
+    expect(m1.projectId).toBe(p1.id);
+    expect(m1.workingDirectory).toBe(primary);
+    expect(store.effectiveFoldersForAgent("agent-owned")).toEqual([primary]);
+    expect(store.effectiveReadOnlyFoldersForAgent("agent-owned")).toEqual([extra]);
+    expect(store.listProjectAgents(p1.id).map((m) => m.agentId)).toEqual(["agent-owned"]);
+
+    // Reject working directory outside project's authorized folders
+    expect(() =>
+      store.assignAgent({ projectId: p1.id, agentId: "agent-owned", workingDirectory: outside }),
+    ).toThrow("authorized folders");
+
+    // Moving to another project keeps strictly 1 ownership row (no duplicate membership)
+    const moved = store.assignAgent({ projectId: p2.id, agentId: "agent-owned" });
+    expect(moved.projectId).toBe(p2.id);
+    expect(moved.workingDirectory).toBe(otherRoot);
+    expect(store.listProjectAgents(p1.id)).toHaveLength(0);
+    expect(store.listProjectAgents(p2.id)).toHaveLength(1);
+    expect(store.listAllAgentMemberships()).toHaveLength(1);
+
+    // Archiving hides membership and clears effective roots; restoring brings it back
+    store.archive(p2.id);
+    expect(store.listAllAgentMemberships()).toHaveLength(0);
+    expect(store.effectiveFoldersForAgent("agent-owned")).toEqual([]);
+    store.update({ projectId: p2.id, lifecycleStage: "active" });
+    expect(store.listAllAgentMemberships()).toHaveLength(1);
+    expect(store.effectiveFoldersForAgent("agent-owned")).toEqual([otherRoot]);
+
+    // Removing agent clears membership and root access
+    expect(store.removeAgent(p2.id, "agent-owned")).toBe(true);
+    expect(store.getAgentMembership("agent-owned")).toBeNull();
+    expect(store.effectiveFoldersForAgent("agent-owned")).toEqual([]);
+
+    // Deleting a project cascades membership row only
+    store.assignAgent({ projectId: p1.id, agentId: "agent-survive" });
+    store.delete(p1.id);
+    expect(store.getAgentMembership("agent-survive")).toBeNull();
+  });
+
+  it("backfills only reliably evidenced links in migration 0099 and never guesses by name", () => {
+    const db = new DatabaseSync(":memory:");
+    migration0094.up(db, new Date().toISOString());
+    db.exec(`
+      CREATE TABLE projection_agents (
+        agent_id TEXT PRIMARY KEY,
+        thread_id TEXT,
+        model TEXT NOT NULL,
+        updated_at TEXT,
+        sort_order INTEGER NOT NULL,
+        agent_json TEXT NOT NULL,
+        last_event_sequence INTEGER NOT NULL
+      );
+      CREATE TABLE boss_bot_members (
+        project_id TEXT NOT NULL,
+        agent_id TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+    `);
+
+    const root = makeTempDir("spark-proj-mig-");
+    const store = new ProjectStore(db);
+    const proj = store.create({ name: "Downloads", folders: [root] });
+
+    const insertAgent = db.prepare(
+      `INSERT INTO projection_agents (agent_id, thread_id, model, updated_at, sort_order, agent_json, last_event_sequence)
+       VALUES (?, NULL, 'm', ?, 0, ?, 1)`,
+    );
+    const now = new Date().toISOString();
+    insertAgent.run("agent-thread-linked", now, JSON.stringify({ id: "agent-thread-linked", name: "Worker" }));
+    insertAgent.run("agent-bb-linked", now, JSON.stringify({ id: "agent-bb-linked", name: "Specialist" }));
+    insertAgent.run("agent-name-only", now, JSON.stringify({ id: "agent-name-only", name: "Dowloads" }));
+
+    store.bindThread({ projectId: proj.id, threadId: "t-1", agentId: "agent-thread-linked", mode: "local" });
+    db.prepare(`INSERT INTO boss_bot_members (project_id, agent_id, created_at) VALUES (?, ?, ?)`).run(
+      proj.id,
+      "agent-bb-linked",
+      now,
+    );
+    // Virtual Boss Bot specialist not present in projection_agents must be ignored
+    db.prepare(`INSERT INTO boss_bot_members (project_id, agent_id, created_at) VALUES (?, ?, ?)`).run(
+      proj.id,
+      "bot-virtual-only",
+      now,
+    );
+
+    // Run twice to verify idempotency
+    migration0099.up(db, now);
+    migration0099.up(db, now);
+
+    const memberships = store.listAllAgentMemberships();
+    const ids = memberships.map((m) => m.agentId).sort();
+    expect(ids).toEqual(["agent-bb-linked", "agent-thread-linked"]);
+    expect(store.getAgentMembership("agent-name-only")).toBeNull();
+    expect(store.getAgentMembership("bot-virtual-only")).toBeNull();
   });
 });
 

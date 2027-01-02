@@ -12,7 +12,7 @@ export function ScheduledList(props: { view: EmailViewState }) {
   const selectedId = () => props.view.selectedScheduled()?.id ?? null;
 
   return (
-    <div class="email-rows" role="listbox" aria-label={t("email.place.scheduled")}>
+    <div class="email-rows" role="list" aria-label={t("email.place.scheduled")}>
       <Show
         when={items().length > 0}
         fallback={
@@ -35,11 +35,10 @@ export function ScheduledList(props: { view: EmailViewState }) {
                 minute: "2-digit",
               });
             return (
-              <div class="email-row-wrap">
+              <div class="email-row-wrap" role="listitem">
                 <div
-                  role="option"
                   tabindex={0}
-                  aria-selected={current() ? "true" : "false"}
+                  aria-current={current() ? "true" : undefined}
                   class="email-row"
                   data-selected={current() ? "" : undefined}
                   onClick={() => props.view.selectScheduled(m.id)}

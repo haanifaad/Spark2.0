@@ -42,7 +42,7 @@ export function ApprovalToast(props: ApprovalToastProps) {
   };
 
   return (
-    <div class="approval-toast" role="alertdialog" aria-label="Action approval required">
+    <div class="approval-toast" role="region" aria-label="Action approval required">
       <div class="approval-toast-header">
         <span class="approval-toast-title">{props.agentName ?? "Agent"}</span>
         <Show when={categoryLabel()}>

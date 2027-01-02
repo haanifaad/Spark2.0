@@ -4,7 +4,7 @@ import type {
   KnowledgeDocument,
   KnowledgeSearchHit,
 } from "@spark/contracts/team-protocol/spark-features-v1";
-import { Badge, Button, Input } from "@spark/ui";
+import { Badge, Button, Input, NativeSelect, Textarea } from "@spark/ui";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { useAgents } from "../agents/agents-context";
 
@@ -137,8 +137,8 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
     <div style={{ padding: "18px", display: "grid", gap: "14px", overflow: "auto", height: "100%" }}>
       <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", "flex-wrap": "wrap", gap: "8px" }}>
         <div>
-          <h2 style={{ margin: 0, "font-size": "18px" }}>Local Knowledge Collections (SQLite FTS5 RAG)</h2>
-          <p style={{ margin: "2px 0 0", "font-size": "12px", opacity: 0.7 }}>
+          <h2 style={{ margin: 0, "font-size": "var(--spark-text-2xl)" }}>Local Knowledge Collections (SQLite FTS5 RAG)</h2>
+          <p style={{ margin: "2px 0 0", "font-size": "var(--spark-text-xs)", opacity: 0.7 }}>
             Index local docs & notes; attached agents query them automatically via <code>openbot.search_knowledge</code>.
           </p>
         </div>
@@ -156,12 +156,12 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
       </div>
 
       <Show when={status()}>
-        {(msg) => <div style={{ color: "#fca5a5", "font-size": "12px" }}>{msg()}</div>}
+        {(msg) => <div style={{ color: "var(--spark-danger-text)", "font-size": "var(--spark-text-xs)" }}>{msg()}</div>}
       </Show>
 
       <Show when={searchHits()}>
         {(hits) => (
-          <div style={{ border: "1px solid var(--border, rgba(255,255,255,0.12))", "border-radius": "8px", padding: "10px", display: "grid", gap: "6px" }}>
+          <div style={{ border: "1px solid var(--border, rgba(255,255,255,0.12))", "border-radius": "var(--spark-radius-md)", padding: "10px", display: "grid", gap: "6px" }}>
             <div style={{ display: "flex", "justify-content": "space-between" }}>
               <strong>Search hits ({hits().length})</strong>
               <Button type="button" size="xs" variant="ghost" onClick={() => setSearchHits(null)}>
@@ -170,7 +170,7 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
             </div>
             <For each={hits()}>
               {(hit) => (
-                <div style={{ "font-size": "12px", padding: "6px", background: "rgba(255,255,255,0.03)", "border-radius": "6px" }}>
+                <div style={{ "font-size": "var(--spark-text-xs)", padding: "6px", background: "var(--spark-bg-surface)", "border-radius": "var(--spark-radius-sm)" }}>
                   <div>
                     <Badge variant="outline">{hit.collectionName}</Badge> <strong>{hit.documentTitle}</strong>
                   </div>
@@ -183,7 +183,7 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
       </Show>
 
       <div style={{ display: "flex", "flex-wrap": "wrap", gap: "14px", "align-items": "flex-start", "min-width": 0 }}>
-        <div style={{ flex: "1 1 240px", "max-width": "320px", "min-width": 0, border: "1px solid var(--border)", "border-radius": "10px", padding: "10px", display: "grid", gap: "8px" }}>
+        <div style={{ flex: "1 1 240px", "max-width": "320px", "min-width": 0, border: "1px solid var(--border)", "border-radius": "var(--spark-radius-md)", padding: "10px", display: "grid", gap: "8px" }}>
           <strong>Collections</strong>
           <div style={{ display: "grid", gap: "4px" }}>
             <Input value={newName()} onInput={(e) => setNewName(e.currentTarget.value)} placeholder="New collection name" />
@@ -198,7 +198,7 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
                 onClick={() => setSelectedId(col.id)}
                 style={{
                   padding: "8px",
-                  "border-radius": "6px",
+                  "border-radius": "var(--spark-radius-sm)",
                   cursor: "pointer",
                   border: selectedId() === col.id ? "1px solid #60a5fa" : "1px solid rgba(255,255,255,0.08)",
                   display: "grid",
@@ -206,7 +206,7 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
                 }}
               >
                 <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center" }}>
-                  <span style={{ "font-weight": 600, "font-size": "13px" }}>{col.name}</span>
+                  <span style={{ "font-weight": 600, "font-size": "var(--spark-text-sm)" }}>{col.name}</span>
                   <Badge variant="outline">{col.chunkCount} chunks</Badge>
                 </div>
                 <Show when={selectedAgentId()}>
@@ -225,20 +225,20 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
               </div>
             )}
           </For>
-          <select
+          <NativeSelect
             aria-label="Select agent to attach collections"
             value={selectedAgentId()}
             onChange={(e) => setSelectedAgentId(e.currentTarget.value)}
-            style={{ "font-size": "12px", padding: "6px", "border-radius": "6px", background: "var(--popover, var(--background))", color: "var(--foreground, inherit)", border: "1px solid var(--border)", width: "100%" }}
+            style={{ "font-size": "var(--spark-text-xs)", padding: "6px", "border-radius": "var(--spark-radius-sm)", background: "var(--popover, var(--background))", color: "var(--foreground, inherit)", border: "1px solid var(--border)", width: "100%" }}
           >
             <option value="">Attach collections to agent…</option>
             <For each={agentList()}>{(a) => <option value={a.id}>{a.name}</option>}</For>
-          </select>
+          </NativeSelect>
         </div>
 
         <Show when={selectedId()} fallback={<div style={{ opacity: 0.7, flex: "3 1 300px", "min-width": 0 }}>Create or select a collection to add documents.</div>}>
           {(colId) => (
-            <div style={{ flex: "3 1 300px", "min-width": 0, border: "1px solid var(--border)", "border-radius": "10px", padding: "12px", display: "grid", gap: "10px" }}>
+            <div style={{ flex: "3 1 300px", "min-width": 0, border: "1px solid var(--border)", "border-radius": "var(--spark-radius-md)", padding: "12px", display: "grid", gap: "10px" }}>
               <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", gap: "8px", "flex-wrap": "wrap" }}>
                 <strong>Documents ({documents().length})</strong>
                 <Button
@@ -261,19 +261,19 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
               </div>
               <div style={{ display: "grid", gap: "6px" }}>
                 <Input value={docTitle()} onInput={(e) => setDocTitle(e.currentTarget.value)} placeholder="Document title (e.g. API Auth Spec)" />
-                <textarea
+                <Textarea
                   value={docContent()}
                   onInput={(e) => setDocContent(e.currentTarget.value)}
                   placeholder="Paste markdown, runbook notes, or code snippets to chunk & index…"
                   rows={4}
                   style={{
                     width: "100%",
-                    "border-radius": "8px",
+                    "border-radius": "var(--spark-radius-md)",
                     border: "1px solid rgba(255,255,255,0.14)",
-                    background: "rgba(0,0,0,0.2)",
+                    background: "var(--spark-bg-canvas)",
                     color: "inherit",
                     padding: "8px",
-                    "font-size": "12px",
+                    "font-size": "var(--spark-text-xs)",
                   }}
                 />
                 <div>
@@ -284,10 +284,10 @@ export function KnowledgeCollectionsPanel(props: { serverId: string }) {
               </div>
               <For each={documents()}>
                 {(doc) => (
-                  <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", padding: "6px 8px", "border-radius": "6px", background: "rgba(255,255,255,0.03)" }}>
+                  <div style={{ display: "flex", "justify-content": "space-between", "align-items": "center", padding: "6px 8px", "border-radius": "var(--spark-radius-sm)", background: "var(--spark-bg-surface)" }}>
                     <div>
-                      <span style={{ "font-weight": 500, "font-size": "13px" }}>{doc.title}</span>{" "}
-                      <span style={{ "font-size": "11px", opacity: 0.65 }}>({doc.chunkCount} chunks · {doc.byteLength} B)</span>
+                      <span style={{ "font-weight": 500, "font-size": "var(--spark-text-sm)" }}>{doc.title}</span>{" "}
+                      <span style={{ "font-size": "var(--spark-text-xs)", opacity: 0.65 }}>({doc.chunkCount} chunks · {doc.byteLength} B)</span>
                     </div>
                     <Button
                       type="button"

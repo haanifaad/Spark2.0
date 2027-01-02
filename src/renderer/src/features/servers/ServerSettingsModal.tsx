@@ -1058,12 +1058,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         </Show>
         <Show when={props.providers || props.onSwitchToManageProviders}>
           <Tabs.Content value="providers" class="settings-modal-tab-panel server-settings-panel" data-tab="providers">
-            <div
-              id="providers-panel-bots"
-              role={local() ? "tabpanel" : undefined}
-              aria-labelledby={local() ? "providers-tab-bots" : undefined}
-              hidden={local() && providerAudience() !== "bots"}
-            >
+            <div id="providers-panel-bots" hidden={local() && providerAudience() !== "bots"}>
               <Show
                 when={props.providers}
                 fallback={
@@ -1103,12 +1098,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               </Show>
             </div>
             <Show when={local()}>
-              <div
-                id="providers-panel-screendive"
-                role="tabpanel"
-                aria-labelledby="providers-tab-screendive"
-                hidden={providerAudience() !== "screendive"}
-              >
+              <div id="providers-panel-screendive" hidden={providerAudience() !== "screendive"}>
                 <ScreenDiveProvidersSettings />
               </div>
             </Show>
@@ -1215,47 +1205,30 @@ function ProvidersSectionTabs(props: {
   value: "bots" | "screendive";
   onChange: (value: "bots" | "screendive") => void;
 }) {
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      props.onChange(props.value === "bots" ? "screendive" : "bots");
-    }
-  };
   return (
-    <div class="providers-section-tabs" role="tablist" aria-label="Provider sections" onKeyDown={onKeyDown}>
-      <button
-        id="providers-tab-bots"
-        type="button"
-        role="tab"
-        aria-controls="providers-panel-bots"
-        tabindex={props.value === "bots" ? 0 : -1}
-        class="providers-section-tab"
-        aria-selected={props.value === "bots" ? "true" : "false"}
-        onClick={() => props.onChange("bots")}
-      >
-        <Bot aria-hidden="true" />
-        <span>Bots</span>
-      </button>
-      <button
-        id="providers-tab-screendive"
-        type="button"
-        role="tab"
-        aria-controls="providers-panel-screendive"
-        tabindex={props.value === "screendive" ? 0 : -1}
-        class="providers-section-tab"
-        aria-selected={props.value === "screendive" ? "true" : "false"}
-        onClick={() => props.onChange("screendive")}
-      >
-        <img
-          src={screenDiveLogo}
-          alt=""
-          width={16}
-          height={16}
-          style={{ width: "16px", height: "16px", "border-radius": "4px", display: "block" }}
-          aria-hidden="true"
-        />
-        <span>ScreenDive</span>
-      </button>
-    </div>
+    <Tabs.Root
+      value={props.value}
+      onChange={(next) => {
+        if (next === "bots" || next === "screendive") props.onChange(next);
+      }}
+    >
+      <Tabs.List class="providers-section-tabs" aria-label="Provider sections">
+        <Tabs.Trigger id="providers-tab-bots" value="bots" class="providers-section-tab">
+          <Bot aria-hidden="true" />
+          <span>Bots</span>
+        </Tabs.Trigger>
+        <Tabs.Trigger id="providers-tab-screendive" value="screendive" class="providers-section-tab">
+          <img
+            src={screenDiveLogo}
+            alt=""
+            width={16}
+            height={16}
+            style={{ width: "16px", height: "16px", "border-radius": "var(--spark-radius-xs)", display: "block" }}
+            aria-hidden="true"
+          />
+          <span>ScreenDive</span>
+        </Tabs.Trigger>
+      </Tabs.List>
+    </Tabs.Root>
   );
 }

@@ -1,5 +1,26 @@
 [
   {
+    "version": "2.1.2",
+    "date": "2027-01-02",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "SPARK 2.1 Legacy łączy Boss Bota z prawdziwymi modelami AI. Planuj zadania, koordynuj pracę na czacie i analizuj wiadomości zespołu z wyraźnym źródłem.",
+          "Zatwierdzone akcje są teraz bezpiecznie wykonywane. Usuwaj pliki w dozwolonym folderze, zmieniaj uprawnienia i scalaj worktree z ochroną przed konfliktami.",
+          "Pełna zdalna obsługa Projects i Boss Bota na połączonych hostach. Zarządzaj zadaniami, decyzjami, regułami i skanami zgodnie z rolą."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Screen Dive chroni zapytania wizyjne i ulepsza logi błędów. Ostrzega przy aktywnym modelu tekstowym podczas zrzutów ekranu i automatycznie ukrywa sekrety w logach."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1.1",
     "date": "2026-12-31",
     "notices": [],

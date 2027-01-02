@@ -3,9 +3,11 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
+  type AssignProjectAgentInput,
   type BindProjectThreadInput,
   type CreateProjectInput,
   PROJECT_FOLDER_LIMIT,
+  type ProjectAgentMembership,
   type ProjectExecutionMode,
   type ProjectFolderAccessMode,
   type ProjectFolderEntry,
@@ -315,18 +317,149 @@ export class ProjectStore {
     this.#touch(input.projectId, now);
   }
 
+  assignAgent(input: AssignProjectAgentInput): ProjectAgentMembership {
+    const project = this.get(input.projectId);
+    if (!project) throw new Error("Project not found.");
+    const resolvedWorkingDir = input.workingDirectory
+      ? resolve(input.workingDirectory)
+      : project.primaryFolderPath;
+    if (resolvedWorkingDir && project.folders.length > 0) {
+      const targetKey = normalizePathKey(resolvedWorkingDir);
+      const allowed = project.folders.some((folder) => {
+        const rootKey = normalizePathKey(folder.path);
+        const sep = process.platform === "win32" ? "\\" : "/";
+        return targetKey === rootKey || targetKey.startsWith(rootKey.endsWith(sep) ? rootKey : rootKey + sep);
+      });
+      if (!allowed) {
+        throw new Error("Working directory must be inside one of the project's authorized folders.");
+      }
+    }
+    const now = new Date().toISOString();
+    cachedStatement(
+      this.db,
+      `INSERT INTO project_agents (agent_id, project_id, working_directory, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(agent_id) DO UPDATE SET
+         project_id = excluded.project_id,
+         working_directory = excluded.working_directory,
+         updated_at = excluded.updated_at`,
+    ).run(input.agentId, input.projectId, resolvedWorkingDir, now, now);
+    this.#touch(input.projectId, now);
+    const saved = this.getAgentMembership(input.agentId);
+    if (!saved) throw new Error("Failed to persist project agent membership.");
+    return saved;
+  }
+
+  removeAgent(projectId: string, agentId: string): boolean {
+    const result = cachedStatement(
+      this.db,
+      `DELETE FROM project_agents WHERE project_id = ? AND agent_id = ?`,
+    ).run(projectId, agentId);
+    const removed = Number(result.changes ?? 0) > 0;
+    if (removed) {
+      this.#touch(projectId, new Date().toISOString());
+    }
+    return removed;
+  }
+
+  getAgentMembership(agentId: string): ProjectAgentMembership | null {
+    const row = databaseRow(
+      cachedStatement(this.db, `SELECT * FROM project_agents WHERE agent_id = ?`).get(agentId),
+    );
+    return row ? this.#hydrateMembership(row) : null;
+  }
+
+  listProjectAgents(projectId: string): ProjectAgentMembership[] {
+    const rows = databaseRows(
+      cachedStatement(
+        this.db,
+        `SELECT * FROM project_agents WHERE project_id = ? ORDER BY created_at ASC`,
+      ).all(projectId),
+    );
+    return rows.map((row) => this.#hydrateMembership(row));
+  }
+
+  listAllAgentMemberships(): ProjectAgentMembership[] {
+    const rows = databaseRows(
+      cachedStatement(
+        this.db,
+        `SELECT pa.*
+         FROM project_agents pa
+         JOIN projects p ON p.id = pa.project_id AND p.archived_at IS NULL
+         ORDER BY pa.created_at ASC`,
+      ).all(),
+    );
+    return rows.map((row) => this.#hydrateMembership(row));
+  }
+
+  #hydrateMembership(row: Record<string, unknown>): ProjectAgentMembership {
+    return {
+      agentId: requiredStringColumn(row, "agent_id"),
+      projectId: requiredStringColumn(row, "project_id"),
+      workingDirectory: optionalStringColumn(row, "working_directory"),
+      createdAt: requiredStringColumn(row, "created_at"),
+      updatedAt: requiredStringColumn(row, "updated_at"),
+    };
+  }
+
   effectiveFoldersForAgent(agentId: string): string[] {
     const rows = databaseRows(
       cachedStatement(
         this.db,
         `SELECT DISTINCT pf.path
-         FROM project_threads pt
-         JOIN projects p ON p.id = pt.project_id AND p.archived_at IS NULL
-         JOIN project_folders pf ON pf.project_id = pt.project_id
-         WHERE pt.agent_id = ? AND pf.access_mode = 'read-write'`,
-      ).all(agentId),
+         FROM (
+           SELECT project_id FROM project_agents WHERE agent_id = ?
+           UNION
+           SELECT project_id FROM project_threads WHERE agent_id = ?
+         ) links
+         JOIN projects p ON p.id = links.project_id AND p.archived_at IS NULL
+         JOIN project_folders pf ON pf.project_id = links.project_id
+         WHERE pf.access_mode = 'read-write'`,
+      ).all(agentId, agentId),
     );
     return rows.map((row) => requiredStringColumn(row, "path")).filter((folderPath) => folderExistsSync(folderPath));
+  }
+
+  effectiveReadOnlyFoldersForAgent(agentId: string): string[] {
+    const rows = databaseRows(
+      cachedStatement(
+        this.db,
+        `SELECT DISTINCT pf.path
+         FROM (
+           SELECT project_id FROM project_agents WHERE agent_id = ?
+           UNION
+           SELECT project_id FROM project_threads WHERE agent_id = ?
+         ) links
+         JOIN projects p ON p.id = links.project_id AND p.archived_at IS NULL
+         JOIN project_folders pf ON pf.project_id = links.project_id
+         WHERE pf.access_mode = 'read-only'`,
+      ).all(agentId, agentId),
+    );
+    return rows.map((row) => requiredStringColumn(row, "path")).filter((folderPath) => folderExistsSync(folderPath));
+  }
+
+  effectiveAllFoldersForAgent(agentId: string): Array<{ path: string; accessMode: ProjectFolderAccessMode }> {
+    const rows = databaseRows(
+      cachedStatement(
+        this.db,
+        `SELECT DISTINCT pf.path, pf.access_mode
+         FROM (
+           SELECT project_id FROM project_agents WHERE agent_id = ?
+           UNION
+           SELECT project_id FROM project_threads WHERE agent_id = ?
+         ) links
+         JOIN projects p ON p.id = links.project_id AND p.archived_at IS NULL
+         JOIN project_folders pf ON pf.project_id = links.project_id`,
+      ).all(agentId, agentId),
+    );
+    return rows
+      .map((row) => ({
+        path: requiredStringColumn(row, "path"),
+        accessMode: (requiredStringColumn(row, "access_mode") === "read-only"
+          ? "read-only"
+          : "read-write") as ProjectFolderAccessMode,
+      }))
+      .filter((entry) => folderExistsSync(entry.path));
   }
 
   #touch(projectId: string, now: string): void {

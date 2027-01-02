@@ -1963,10 +1963,35 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         getState: async () => clone(state),
         getHistory: async () => clone(history),
         ensureStarted: async () => {
-          state = { ...state, running: true, engineRunning: true, engineStatus: "ok" };
+          state = { ...state, running: true, engineRunning: true, engineStatus: "ok", startupStage: "ready" };
           emit({ type: "state", state: clone(state) });
           return clone(state);
         },
+        restart: async () => {
+          state = { ...state, running: true, engineRunning: true, engineStatus: "ok", startupStage: "ready" };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        getDiagnostics: async () => ({
+          startupStage: state.startupStage ?? "idle",
+          runtimeState: state.running ? "ready" : "stopped",
+          engineStatus: state.engineStatus,
+          engineRunning: state.engineRunning,
+          bridgeConnected: state.running,
+          protocolVersion: state.running ? 1 : null,
+          instanceId: state.running ? "preview-instance" : null,
+          provider: settings.ai.provider,
+          model: settings.ai.model,
+          supportsVision: settings.ai.supportsVision,
+          providerHealth: null,
+          selectedMonitorIndex: state.activeMonitorIndex,
+          monitorCount: state.monitorCount,
+          lastError: null,
+          startupDurationMs: null,
+          lastExitCode: null,
+          lastExitSignal: null,
+          recentLogs: [],
+        }),
         openStudio: async () => {
           state = { ...state, running: true, windowVisible: true, engineRunning: true, engineStatus: "ok" };
           emit({ type: "state", state: clone(state) });
@@ -2030,11 +2055,51 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           emit({ type: "message", message: clone(reply) });
           return clone(reply);
         },
-        stopAssistant: async () => {
-          state = { ...state, assistantRunning: false };
+        pauseAssistant: async () => {
+          state = { ...state, assistantPaused: true, assistantState: "paused" };
           emit({ type: "state", state: clone(state) });
           return clone(state);
         },
+        resumeAssistant: async () => {
+          state = { ...state, assistantPaused: false, assistantState: state.assistantRunning ? "running" : "idle" };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        stopAssistant: async () => {
+          state = { ...state, assistantRunning: false, assistantPaused: false, assistantState: "stopped" };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        capturePreview: async (input) => ({
+          ok: false,
+          dataUrl: "",
+          format: "jpeg" as const,
+          width: 0,
+          height: 0,
+          originalWidth: 0,
+          originalHeight: 0,
+          monitorIndex: input?.monitorIndex ?? state.activeMonitorIndex,
+          dpiScale: 1,
+          byteSize: 0,
+          timestamp: new Date().toISOString(),
+          error: "Live screen preview is unavailable in browser preview mode.",
+          errorCode: "CAPTURE_ERROR" as const,
+        }),
+        getMonitors: async () => [],
+        selectMonitor: async (monitorIndex) => {
+          state = { ...state, activeMonitorIndex: monitorIndex };
+          emit({ type: "state", state: clone(state) });
+          return clone(state);
+        },
+        testProvider: async () => ({
+          ok: false,
+          provider: settings.ai.provider,
+          model: settings.ai.model,
+          supportsVision: settings.ai.supportsVision,
+          visionStatus: settings.ai.supportsVision ? ("configured" as const) : ("text_only" as const),
+          error: "Provider testing is unavailable in browser preview mode.",
+          errorCode: "PROVIDER_ERROR" as const,
+        }),
         clearHistory: async () => {
           history = [];
         },
@@ -2744,6 +2809,15 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         };
       },
       bindThread: async () => undefined,
+      listAgentMemberships: async () => [],
+      assignAgent: async (input) => ({
+        agentId: input.agentId,
+        projectId: input.projectId,
+        workingDirectory: input.workingDirectory ?? null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }),
+      removeAgent: async () => undefined,
       listRules: async () => [],
       addRule: async (input) => ({
         id: "mock-rule",
@@ -2954,6 +3028,151 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         nameHint: null,
         summary: "No project intent detected.",
       }),
+      listDirectory: async ({ projectId, rootPath, relativePath }) => ({
+        projectId,
+        rootPath,
+        rootName: rootPath.split(/[\\/]/).pop() || "root",
+        relativePath: relativePath ?? "",
+        accessMode: "read-write",
+        entries: [],
+        blockedSecrets: 0,
+      }),
+      readFile: async ({ projectId, rootPath, relativePath }) => ({
+        projectId,
+        rootPath,
+        rootName: rootPath.split(/[\\/]/).pop() || "root",
+        relativePath,
+        content: "",
+        sizeBytes: 0,
+        truncated: false,
+        accessMode: "read-write",
+      }),
+      writeFile: async ({ projectId, rootPath, relativePath, content }) => ({
+        projectId,
+        rootPath,
+        relativePath,
+        sizeBytes: content.length,
+      }),
+      searchFiles: async () => [],
+      discoverContext: async () => [],
+      listRootIndexes: async () => [],
+      listInstructions: async () => [],
+      saveInstruction: async (input) => {
+        const now = new Date().toISOString();
+        return {
+          id: input.id ?? "mock-inst",
+          projectId: input.projectId,
+          rootPath: input.rootPath ?? null,
+          title: input.title,
+          content: input.content,
+          priority: input.rootPath ? "root" : (input.priority ?? "project"),
+          enabled: input.enabled ?? true,
+          createdAt: now,
+          updatedAt: now,
+        };
+      },
+      deleteInstruction: async () => undefined,
+      listSessions: async () => [],
+      createSession: async (input) => {
+        const now = new Date().toISOString();
+        return {
+          id: "mock-session",
+          projectId: input.projectId,
+          name: input.name,
+          status: "active",
+          objectiveId: input.objectiveId ?? null,
+          createdAt: now,
+          updatedAt: now,
+        };
+      },
+      updateSession: async (input) => {
+        const now = new Date().toISOString();
+        return {
+          id: input.sessionId,
+          projectId: input.projectId,
+          name: input.name ?? "Mock Session",
+          status: input.status ?? "active",
+          objectiveId: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+      },
+      listSessionMemories: async () => [],
+      addSessionMemory: async (input) => {
+        const now = new Date().toISOString();
+        return {
+          id: "mock-smem",
+          sessionId: input.sessionId,
+          projectId: input.projectId,
+          type: input.type,
+          content: input.content,
+          sourceExecutionId: input.sourceExecutionId ?? null,
+          confidence: input.confidence ?? 1,
+          createdAt: now,
+          updatedAt: now,
+        };
+      },
+      updateSessionMemory: async (input) => {
+        const now = new Date().toISOString();
+        return {
+          id: input.memoryId,
+          sessionId: input.sessionId,
+          projectId: input.projectId,
+          type: "fact",
+          content: input.content,
+          sourceExecutionId: null,
+          confidence: input.confidence ?? 1,
+          createdAt: now,
+          updatedAt: now,
+        };
+      },
+      deleteSessionMemory: async () => undefined,
+      promoteSessionMemory: async (input) => ({
+        decision: {
+          id: "mock-dec",
+          projectId: input.projectId,
+          title: input.title,
+          decision: "",
+          rationale: "",
+          alternatives: [],
+          tags: [],
+          status: "active",
+          createdAt: new Date().toISOString(),
+        },
+        conflicts: [],
+      }),
+      listObjectives: async () => [],
+      createObjective: async (input) => {
+        const now = new Date().toISOString();
+        return {
+          id: "mock-obj",
+          projectId: input.projectId,
+          sessionId: input.sessionId ?? null,
+          title: input.title,
+          description: input.description ?? "",
+          expectedOutcome: input.expectedOutcome ?? "",
+          acceptanceCriteria: input.acceptanceCriteria ?? [],
+          status: "draft",
+          createdAt: now,
+          updatedAt: now,
+        };
+      },
+      transitionObjective: async (input) => {
+        const now = new Date().toISOString();
+        return {
+          id: input.objectiveId,
+          projectId: input.projectId,
+          sessionId: null,
+          title: "Mock Objective",
+          description: "",
+          expectedOutcome: "",
+          acceptanceCriteria: [],
+          status: input.status,
+          createdAt: now,
+          updatedAt: now,
+        };
+      },
+      listExecutions: async () => [],
     },
     bossBot: {
       getDashboard: async ({ projectId }) => {

@@ -6,16 +6,15 @@ import {
   type BossBotManagedBotType,
   type BossBotMemoryKind,
   type BossBotSupervisionReport,
-  type BossBotTaskState,
 } from "@spark/contracts/ipc-boss-bot";
 import type { ProjectGuardrailPreset, ProjectSummary } from "@spark/contracts/ipc-projects";
+import { Dialog } from "@spark/ui";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { LocalPermissionsPicker } from "../projects/LocalPermissionsPicker";
 import { BossBotAvatar } from "./BossBotAvatar";
 import "./boss-bot.css";
 
-type BossBotMode = "chat" | "dashboard";
-type BossBotTab = "overview" | "fleet" | "folders" | "tasks" | "history" | "permissions";
+type DrawerTab = "tasks" | "team" | "files" | "more";
 
 export interface BossBotDashboardProps {
   project: ProjectSummary;
@@ -31,25 +30,6 @@ export interface BossBotDashboardProps {
   onStatusChange?: (status: BossBotDashboardSnapshot["config"]["status"], pendingApprovals: number) => void;
 }
 
-const STATE_STYLES: Record<BossBotTaskState, string> = {
-  queued: "bg-slate-400/15 text-slate-200 ring-1 ring-slate-400/25",
-  assigned: "bg-sky-400/15 text-sky-200 ring-1 ring-sky-400/25",
-  running: "bg-purple-500/20 text-purple-100 ring-1 ring-purple-400/35",
-  review: "bg-amber-400/15 text-amber-200 ring-1 ring-amber-400/30",
-  completed: "bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-400/30",
-  paused: "bg-yellow-500/15 text-yellow-200 ring-1 ring-yellow-400/25",
-  retrying: "bg-orange-500/15 text-orange-200 ring-1 ring-orange-400/30",
-  failed: "bg-rose-500/15 text-rose-200 ring-1 ring-rose-400/30",
-  cancelled: "bg-zinc-500/20 text-zinc-300 ring-1 ring-zinc-500/25",
-};
-
-const SAFETY_BADGE: Record<string, string> = {
-  automatic: "bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-400/25",
-  configurable: "bg-sky-500/15 text-sky-200 ring-1 ring-sky-400/25",
-  approval_required: "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/30",
-  denied: "bg-rose-500/20 text-rose-200 ring-1 ring-rose-400/30",
-};
-
 const STARTER_PROMPTS = [
   "What's in this folder?",
   "Show my bots",
@@ -58,17 +38,23 @@ const STARTER_PROMPTS = [
 ];
 
 function renderRichLine(line: string) {
-  // Simple safe inline renderer for **bold** and `code` (no innerHTML / XSS).
   const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return (
     <For each={parts}>
       {(part) => {
         if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-          return <strong class="font-semibold text-white">{part.slice(2, -2)}</strong>;
+          return (
+            <strong class="font-semibold" style={{ color: "var(--spark-text-primary)" }}>
+              {part.slice(2, -2)}
+            </strong>
+          );
         }
         if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
           return (
-            <code class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11.5px] text-purple-100">
+            <code
+              class="rounded px-1.5 py-0.5 font-mono text-[12.5px]"
+              style={{ background: "var(--spark-bg-surface-raised)", color: "var(--spark-text-primary)" }}
+            >
               {part.slice(1, -1)}
             </code>
           );
@@ -82,22 +68,31 @@ function renderRichLine(line: string) {
 function FormattedMessage(props: { text: string }) {
   const lines = () => props.text.split("\n");
   return (
-    <div class="space-y-1 text-[13px] leading-relaxed text-[#eae6f3]">
+    <div class="space-y-1.5 text-[14px] leading-[1.6]" style={{ color: "var(--spark-text-secondary)" }}>
       <For each={lines()}>
         {(line) => {
           const trimmed = line.trim();
           if (!trimmed) return <div class="h-1" />;
           if (trimmed.startsWith("- ")) {
             return (
-              <div class="flex items-start gap-2 pl-1">
-                <span class="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-purple-300/75" />
+              <div class="flex items-start gap-2.5 pl-1">
+                <span
+                  class="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full"
+                  style={{ background: "var(--spark-text-muted)" }}
+                />
                 <span class="min-w-0 flex-1">{renderRichLine(trimmed.slice(2))}</span>
               </div>
             );
           }
           if (trimmed.startsWith("> ")) {
             return (
-              <div class="border-l-2 border-purple-400/60 pl-2.5 text-purple-100/85">
+              <div
+                class="pl-3"
+                style={{
+                  "border-left": "2px solid var(--spark-border-strong)",
+                  color: "var(--spark-text-primary)",
+                }}
+              >
                 {renderRichLine(trimmed.slice(2))}
               </div>
             );
@@ -110,10 +105,14 @@ function FormattedMessage(props: { text: string }) {
 }
 
 export function BossBotDashboard(props: BossBotDashboardProps) {
-  const [mode, setMode] = createSignal<BossBotMode>("chat");
-  const [tab, setTab] = createSignal<BossBotTab>("overview");
+  const [drawerOpen, setDrawerOpen] = createSignal(false);
+  const [drawerTab, setDrawerTab] = createSignal<DrawerTab>("tasks");
+  const [headerMenuOpen, setHeaderMenuOpen] = createSignal(false);
   const [snap, setSnap] = createSignal<BossBotDashboardSnapshot | null>(null);
   const [sending, setSending] = createSignal(false);
+  const [pendingPrompt, setPendingPrompt] = createSignal<string | null>(null);
+  const [sendingElapsedSec, setSendingElapsedSec] = createSignal(0);
+  const [lastError, setLastError] = createSignal<string | null>(null);
   const [notice, setNotice] = createSignal<string | null>(null);
   const [supervision, setSupervision] = createSignal<BossBotSupervisionReport | null>(null);
   const [draft, setDraft] = createSignal("");
@@ -139,10 +138,8 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
   // Delegate picker
   const [assignBotPick, setAssignBotPick] = createSignal<Record<string, string>>({});
 
-  // Communication Intelligence input
+  // Advanced tools inside More tab
   const [commText, setCommText] = createSignal("");
-
-  // Memory & opt-in cross-project lesson inputs
   const [memKind, setMemKind] = createSignal<BossBotMemoryKind>("architecture");
   const [memTitle, setMemTitle] = createSignal("");
   const [memContent, setMemContent] = createSignal("");
@@ -150,25 +147,30 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
   const [lessonBody, setLessonBody] = createSignal("");
 
   let threadRef: HTMLDivElement | undefined;
-  let quickMenuRef: HTMLDivElement | undefined;
   let noticeTimer: number | undefined;
+  let elapsedTimer: number | undefined;
   let refreshSeq = 0;
 
   onCleanup(() => {
     if (noticeTimer !== undefined) window.clearTimeout(noticeTimer);
+    if (elapsedTimer !== undefined) window.clearInterval(elapsedTimer);
   });
 
   createEffect(
-    () => quickMenuOpen(),
+    () => quickMenuOpen() || headerMenuOpen(),
     (open) => {
       if (!open) return;
       const handlePointerDown = (event: MouseEvent) => {
-        if (quickMenuRef && event.target instanceof Node && !quickMenuRef.contains(event.target)) {
-          setQuickMenuOpen(false);
-        }
+        const target = event.target as HTMLElement | null;
+        if (target?.closest?.(".bb-menu-anchor")) return;
+        setQuickMenuOpen(false);
+        setHeaderMenuOpen(false);
       };
       const handleKeyDown = (event: KeyboardEvent) => {
-        if (event.key === "Escape") setQuickMenuOpen(false);
+        if (event.key === "Escape") {
+          setQuickMenuOpen(false);
+          setHeaderMenuOpen(false);
+        }
       };
       window.addEventListener("mousedown", handlePointerDown);
       window.addEventListener("keydown", handleKeyDown);
@@ -201,6 +203,17 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
     for (const a of snap()?.approvals ?? []) map.set(a.id, a);
     return map;
   });
+  const activeTaskCount = createMemo(
+    () => (snap()?.tasks ?? []).filter((t) => t.state !== "completed" && t.state !== "cancelled").length,
+  );
+
+  const statusDot = () => {
+    const s = snap()?.config.status;
+    if (s === "orchestrating" || s === "planning") return { color: "#7cc0ff", label: s };
+    if (s === "paused" || s === "waiting_approval") return { color: "#ffc26e", label: s.replace("_", " ") };
+    if (s === "failed") return { color: "#ff8c93", label: "attention needed" };
+    return null;
+  };
 
   const flash = (msg: string) => {
     if (noticeTimer !== undefined) window.clearTimeout(noticeTimer);
@@ -238,9 +251,18 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
   createEffect(
     () => props.project.id,
     (projectId) => {
+      if (elapsedTimer !== undefined) {
+        window.clearInterval(elapsedTimer);
+        elapsedTimer = undefined;
+      }
       setSupervision(null);
       setConfirmClearChat(false);
       setQuickMenuOpen(false);
+      setHeaderMenuOpen(false);
+      setPendingPrompt(null);
+      setLastError(null);
+      setSending(false);
+      setSendingElapsedSec(0);
       setSnap(null);
       void refresh(projectId).then(() => scrollToBottom());
     },
@@ -249,30 +271,63 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
   const sendText = async (overrideText?: string) => {
     const text = (overrideText ?? draft()).trim();
     if (!text || sending()) return;
+    const api = window.openbot?.bossBot;
+    if (!api) {
+      setLastError("Boss Bot IPC bridge is unavailable. Restart SPARK and try again.");
+      return;
+    }
     if (!overrideText) setDraft("");
     setQuickMenuOpen(false);
+    setLastError(null);
+    setPendingPrompt(text);
+    setSendingElapsedSec(0);
     setSending(true);
+    if (elapsedTimer !== undefined) window.clearInterval(elapsedTimer);
+    const startedAt = Date.now();
+    elapsedTimer = window.setInterval(() => {
+      setSendingElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    scrollToBottom();
     try {
-      await window.openbot.bossBot.sendMessage(
-        {
-          projectId: props.project.id,
-          text,
-          allowSubagents: allowSubagents(),
-        },
+      const result = await api.sendMessage(
+        { projectId: props.project.id, text, allowSubagents: allowSubagents() },
         props.serverId,
       );
+      setSnap((prev) => {
+        if (!prev) return prev;
+        const existingIds = new Set(prev.messages.map((m) => m.id));
+        const nextMessages = [...prev.messages];
+        if (!existingIds.has(result.userMessage.id)) nextMessages.push(result.userMessage);
+        if (!existingIds.has(result.bossMessage.id)) nextMessages.push(result.bossMessage);
+        const nextApprovals =
+          result.approvalCreated && !prev.approvals.some((a) => a.id === result.approvalCreated!.id)
+            ? [result.approvalCreated, ...prev.approvals]
+            : prev.approvals;
+        return { ...prev, messages: nextMessages, approvals: nextApprovals };
+      });
+      setPendingPrompt(null);
+      scrollToBottom();
       await refresh();
       scrollToBottom();
     } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to send message.";
+      setPendingPrompt(null);
       if (!overrideText && !draft().trim()) setDraft(text);
-      flash(err instanceof Error ? err.message : "Failed to send message.");
+      setLastError(msg);
+      flash(msg);
     } finally {
+      if (elapsedTimer !== undefined) {
+        window.clearInterval(elapsedTimer);
+        elapsedTimer = undefined;
+      }
       setSending(false);
+      setSendingElapsedSec(0);
     }
   };
 
   const handleAddFolder = async () => {
     setQuickMenuOpen(false);
+    setHeaderMenuOpen(false);
     try {
       const picked = await window.openbot.projects.pickFolders();
       if (picked.cancelled || picked.inspections.length === 0) return;
@@ -282,7 +337,7 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
       }
       props.onProjectUpdated?.(latest);
       await refresh();
-      flash(`Added ${picked.inspections.length} folder(s) to ${props.project.name}.`);
+      flash(`Added ${picked.inspections.length} folder(s).`);
     } catch (err) {
       flash(err instanceof Error ? err.message : "Could not add folder.");
     }
@@ -293,17 +348,20 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
     if (!name || creatingBot()) return;
     setCreatingBot(true);
     try {
-      const created = await window.openbot.bossBot.createRealAgent({
-        projectId: props.project.id,
-        name,
-        description: newBotDesc().trim() || `${name} specialist bot for ${props.project.name}.`,
-        botType: newBotType(),
-      });
+      const created = await window.openbot.bossBot.createRealAgent(
+        {
+          projectId: props.project.id,
+          name,
+          description: newBotDesc().trim() || `${name} specialist bot for ${props.project.name}.`,
+          botType: newBotType(),
+        },
+        props.serverId,
+      );
       setNewBotName("");
       setNewBotDesc("");
       setShowCreateBotModal(false);
       await refresh();
-      flash(`Created SPARK bot "${created.name}" — live in your sidebar!`);
+      flash(`Created bot "${created.name}".`);
     } catch (err) {
       flash(err instanceof Error ? err.message : "Failed to create bot.");
     } finally {
@@ -316,19 +374,22 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
     if (!name || creatingChannel()) return;
     setCreatingChannel(true);
     try {
-      const created = await window.openbot.bossBot.createRealChannel({
-        projectId: props.project.id,
-        name,
-        title: name,
-        instructions: newChannelDesc().trim() || `Project channel for ${props.project.name}.`,
-        memberAgentIds: selectedMemberIds(),
-      });
+      const created = await window.openbot.bossBot.createRealChannel(
+        {
+          projectId: props.project.id,
+          name,
+          title: name,
+          instructions: newChannelDesc().trim() || `Project channel for ${props.project.name}.`,
+          memberAgentIds: selectedMemberIds(),
+        },
+        props.serverId,
+      );
       setNewChannelName("");
       setNewChannelDesc("");
       setSelectedMemberIds([]);
       setShowCreateChannelModal(false);
       await refresh();
-      flash(`Created channel #${created.name}!`);
+      flash(`Created #${created.name}.`);
     } catch (err) {
       flash(err instanceof Error ? err.message : "Failed to create channel.");
     } finally {
@@ -339,11 +400,7 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
   const handleResolveApproval = async (approvalId: string, decision: "approved" | "rejected") => {
     try {
       await window.openbot.bossBot.resolveApproval(
-        {
-          projectId: props.project.id,
-          approvalId,
-          decision,
-        },
+        { projectId: props.project.id, approvalId, decision },
         props.serverId,
       );
       await refresh();
@@ -355,12 +412,13 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
   };
 
   const handlePauseToggle = async () => {
+    setHeaderMenuOpen(false);
     try {
       if (snap()?.config.status === "paused") {
-        await window.openbot.bossBot.resumeTeam({ projectId: props.project.id });
+        await window.openbot.bossBot.resumeTeam({ projectId: props.project.id }, props.serverId);
         flash("Orchestration resumed.");
       } else {
-        await window.openbot.bossBot.pauseTeam({ projectId: props.project.id });
+        await window.openbot.bossBot.pauseTeam({ projectId: props.project.id }, props.serverId);
         flash("Team paused.");
       }
       await refresh();
@@ -371,7 +429,7 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
 
   const handleSupervise = async () => {
     try {
-      const report = await window.openbot.bossBot.superviseTick({ projectId: props.project.id });
+      const report = await window.openbot.bossBot.superviseTick({ projectId: props.project.id }, props.serverId);
       setSupervision(report);
       flash(`Checked ${report.activeTasks} active task(s): ${report.alerts.length} alert(s).`);
     } catch (err) {
@@ -385,11 +443,11 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
     } else if (att.kind === "channel" && props.onOpenChannel) {
       props.onOpenChannel(att.ref);
     } else if (att.kind === "task") {
-      setMode("dashboard");
-      setTab("tasks");
+      setDrawerOpen(true);
+      setDrawerTab("tasks");
     } else if (att.kind === "folder") {
-      setMode("dashboard");
-      setTab("folders");
+      setDrawerOpen(true);
+      setDrawerTab("files");
     }
   };
 
@@ -409,7 +467,10 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
         if (idx > 0 && idx < 40) return { sender: line.slice(0, idx).trim(), text: line.slice(idx + 1).trim() };
         return { sender: `Bot-${(i % 2) + 1}`, text: line };
       });
-      const insights = await window.openbot.bossBot.analyzeMessages({ projectId: props.project.id, messages });
+      const insights = await window.openbot.bossBot.analyzeMessages(
+        { projectId: props.project.id, messages },
+        props.serverId,
+      );
       setCommText("");
       await refresh();
       flash(`Detected ${insights.length} insight(s).`);
@@ -425,7 +486,7 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
         props.serverId,
       );
       await refresh();
-      flash(`Boss Bot preset updated to ${preset} (Project default unchanged).`);
+      flash(`Boss Bot permission set to ${preset}.`);
     } catch (err) {
       flash(err instanceof Error ? err.message : "Failed to update preset.");
     }
@@ -446,145 +507,212 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
   const totalStepMs = (msg: BossBotChatMessage) =>
     msg.steps.reduce((acc, s) => acc + (s.durationMs ?? 0), 0);
 
+  const rightPad = () => (props.dockInset ? "76px" : "20px");
+
   return (
     <div class="bb-shell">
-      {/* Concept Purple Aurora Header Banner */}
-      <header class={["bb-banner flex flex-wrap items-center justify-between gap-3 px-5 py-3.5", props.dockInset ? "bb-dock-inset" : ""].join(" ")}>
-        <div class="relative z-10 flex min-w-0 items-center gap-3.5">
-          <BossBotAvatar size={46} glow />
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <h1 class="text-[17px] font-bold tracking-tight text-white">Boss Bot</h1>
-              <span class="rounded-full bg-purple-400/25 px-2 py-0.5 text-[10.5px] font-semibold text-purple-100 ring-1 ring-purple-300/40">
-                ★ Master
-              </span>
-              <button
-                type="button"
-                onClick={props.onBackToProject}
-                class="bb-btn rounded-full bg-white/10 px-2.5 py-0.5 text-[10.5px] font-medium text-white/85 hover:bg-white/18 hover:text-white"
-                title="Open Project Workspace tabs"
-              >
-                {props.project.name}
-              </button>
-              <Show when={pendingApprovals().length > 0}>
-                <span class="rounded-full bg-amber-400/25 px-2 py-0.5 text-[10px] font-semibold text-amber-200 ring-1 ring-amber-300/35">
-                  {pendingApprovals().length} approval
-                </span>
-              </Show>
-            </div>
-            <p class="mt-0.5 truncate text-[12px] text-purple-100/75">
-              Manage, plan and take control of your SPARK agents.
-            </p>
-          </div>
-        </div>
-
-        <div class="relative z-10 flex shrink-0 items-center gap-2">
-          <Show when={mode() === "dashboard"}>
-            <button
-              type="button"
-              onClick={() => void handlePauseToggle()}
-              class={[
-                "bb-btn rounded-full px-3 py-1.5 text-[12px] font-semibold",
-                snap()?.config.status === "paused"
-                  ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/35 hover:bg-emerald-500/30"
-                  : "bg-amber-500/18 text-amber-200 ring-1 ring-amber-400/30 hover:bg-amber-500/28",
-              ].join(" ")}
-            >
-              {snap()?.config.status === "paused" ? "Resume Team" : "Pause Team"}
-            </button>
-          </Show>
+      {/* Calm native SPARK top bar */}
+      <header class="bb-header" style={{ "padding-right": rightPad() }}>
+        <div class="flex min-w-0 items-center gap-2.5">
+          <BossBotAvatar size={26} />
+          <span class="text-[14.5px] font-semibold" style={{ color: "var(--spark-text-primary)" }}>
+            Boss Bot
+          </span>
           <button
             type="button"
-            onClick={() => setMode((m) => (m === "chat" ? "dashboard" : "chat"))}
-            class="bb-btn flex items-center gap-1.5 rounded-full border border-purple-200/35 bg-white/10 px-3.5 py-1.5 text-[12px] font-semibold text-white backdrop-blur-sm hover:border-purple-200/60 hover:bg-purple-500/30"
+            onClick={props.onBackToProject}
+            class="bb-header-proj"
+            title="Open project workspace"
           >
-            <Show
-              when={mode() === "chat"}
-              fallback={<span>← Back to Chat</span>}
-            >
-              <svg
-                viewBox="0 0 16 16"
-                class="h-3.5 w-3.5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                aria-hidden="true"
+            {props.project.name}
+          </button>
+          <Show when={statusDot()}>
+            {(dot) => (
+              <span
+                class="inline-flex items-center gap-1.5 text-[12px] capitalize"
+                style={{ color: "var(--spark-text-muted)" }}
               >
-                <path d="M3 13V8M8 13V3M13 13V6" stroke-linecap="round" />
-              </svg>
-              <span>View Dashboard →</span>
+                <span class="h-1.5 w-1.5 rounded-full" style={{ background: dot().color }} />
+                {dot().label}
+              </span>
+            )}
+          </Show>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((o) => !o)}
+            class="bb-btn bb-btn-sm bb-btn-pill"
+            style={{
+              background: drawerOpen() ? "var(--spark-bg-control-active)" : undefined,
+              color: drawerOpen() ? "var(--spark-text-primary)" : undefined,
+            }}
+          >
+            <span>Tasks &amp; Bots</span>
+            <Show when={pendingApprovals().length > 0}>
+              <span class="bb-badge bb-badge-warn" style={{ padding: "0 6px", "font-size": "10.5px" }}>
+                {pendingApprovals().length}
+              </span>
+            </Show>
+            <Show when={pendingApprovals().length === 0 && activeTaskCount() > 0}>
+              <span class="text-[11.5px] tabular-nums" style={{ color: "var(--spark-text-dim)" }}>
+                {activeTaskCount()}
+              </span>
             </Show>
           </button>
+
+          <div class="bb-menu-anchor">
+            <button
+              type="button"
+              aria-label="Boss Bot options"
+              onClick={() => setHeaderMenuOpen((o) => !o)}
+              class="bb-btn bb-btn-ghost bb-btn-sm"
+              style={{ width: "30px", height: "30px", padding: 0 }}
+            >
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
+                <circle cx="3.5" cy="8" r="1.2" />
+                <circle cx="8" cy="8" r="1.2" />
+                <circle cx="12.5" cy="8" r="1.2" />
+              </svg>
+            </button>
+            <Show when={headerMenuOpen()}>
+              <div class="bb-menu">
+                <button
+                  type="button"
+                  class="bb-menu-item"
+                  onClick={() => {
+                    setHeaderMenuOpen(false);
+                    setShowCreateBotModal(true);
+                  }}
+                >
+                  New bot
+                </button>
+                <button
+                  type="button"
+                  class="bb-menu-item"
+                  onClick={() => {
+                    setHeaderMenuOpen(false);
+                    setShowCreateChannelModal(true);
+                  }}
+                >
+                  New channel
+                </button>
+                <button
+                  type="button"
+                  class="bb-menu-item"
+                  onClick={() => void handleAddFolder()}
+                >
+                  Add folder…
+                </button>
+                <div class="bb-menu-sep" />
+                <button
+                  type="button"
+                  class="bb-menu-item"
+                  onClick={() => void handlePauseToggle()}
+                >
+                  {snap()?.config.status === "paused" ? "Resume team" : "Pause team"}
+                </button>
+                <button
+                  type="button"
+                  class="bb-menu-item"
+                  onClick={() => {
+                    setHeaderMenuOpen(false);
+                    props.onBackToProject();
+                  }}
+                >
+                  Open project workspace
+                </button>
+                <Show when={(snap()?.messages.length ?? 0) > 0}>
+                  <div class="bb-menu-sep" />
+                  <Show
+                    when={confirmClearChat()}
+                    fallback={
+                      <button
+                        type="button"
+                        class="bb-menu-item bb-menu-danger"
+                        onClick={() => setConfirmClearChat(true)}
+                      >
+                        Clear chat
+                      </button>
+                    }
+                  >
+                    <button
+                      type="button"
+                      class="bb-menu-item bb-menu-danger"
+                      onClick={async () => {
+                        try {
+                          await window.openbot.bossBot.clearChat({ projectId: props.project.id }, props.serverId);
+                          setConfirmClearChat(false);
+                          setHeaderMenuOpen(false);
+                          await refresh();
+                        } catch (err) {
+                          flash(err instanceof Error ? err.message : "Failed to clear chat.");
+                        }
+                      }}
+                    >
+                      Confirm clear chat
+                    </button>
+                  </Show>
+                </Show>
+              </div>
+            </Show>
+          </div>
         </div>
       </header>
 
-      {/* Toast Notice */}
+      {/* Subtle Toast */}
       <Show when={notice()}>
-        <div class="pointer-events-none fixed right-6 top-16 z-50 bb-pop-enter">
-          <div class="rounded-xl border border-purple-400/35 bg-[#1b152c]/95 px-3.5 py-2 text-[12px] font-medium text-purple-50 shadow-2xl backdrop-blur">
+        <div class="pointer-events-none fixed right-6 top-16 z-50">
+          <div
+            class="rounded-xl px-3.5 py-2 text-[12.5px] font-medium shadow-xl"
+            style={{
+              background: "var(--spark-bg-surface-raised)",
+              border: "1px solid var(--spark-border-strong)",
+              color: "var(--spark-text-primary)",
+            }}
+          >
             {notice()}
           </div>
         </div>
       </Show>
 
-      {/* ═══════════════════ CHAT VIEW (DEFAULT, CONCEPT-FAITHFUL) ═══════════════════ */}
-      <Show when={mode() === "chat"}>
-        <div class={["bb-view-enter flex min-h-0 flex-1 flex-col", props.dockInset ? "bb-dock-inset" : ""].join(" ")}>
-          <div ref={threadRef} class="bb-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5">
-            <div class="mx-auto flex w-full max-w-[820px] flex-col gap-4">
-              {/* Empty Welcome State */}
-              <Show when={(snap()?.messages.length ?? 0) === 0}>
-                <div class="bb-msg-enter my-6 rounded-2xl border border-purple-500/20 bg-[#13101d]/85 p-6 text-center shadow-[0_12px_40px_rgba(0,0,0,0.35)]">
-                  <div class="mx-auto mb-3 flex w-fit">
-                    <BossBotAvatar size={56} glow />
-                  </div>
-                  <h2 class="text-[16px] font-semibold text-white">
-                    Boss Bot is ready for <span class="text-purple-300">{props.project.name}</span>
+      {/* Split Workspace: Chat always primary + optional slide-over panel */}
+      <div class="bb-main">
+        {/* CHAT COLUMN */}
+        <div class="bb-chat-col">
+          <div
+            ref={threadRef}
+            class="bb-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6"
+            style={{ "padding-right": !drawerOpen() && props.dockInset ? "76px" : "24px" }}
+          >
+            <div class="mx-auto flex w-full max-w-[760px] flex-col gap-5">
+              {/* Calm welcome state matching native SPARK */}
+              <Show when={(snap()?.messages.length ?? 0) === 0 && !pendingPrompt()}>
+                <div class="flex flex-col items-center justify-center py-14 text-center">
+                  <BossBotAvatar size={44} />
+                  <h2
+                    class="mt-3.5 text-[18px] font-semibold"
+                    style={{ color: "var(--spark-text-primary)" }}
+                  >
+                    Boss Bot
                   </h2>
-                  <p class="mx-auto mt-1.5 max-w-[460px] text-[12.5px] leading-relaxed text-[#a8a1bd]">
-                    Inspect real project folders, create SPARK bots and channels, delegate tasks to your agents, run
-                    X-Ray/verification, or enforce safety approvals. Normal bots in the sidebar always work standalone.
+                  <p class="mt-1 text-[13.5px]" style={{ color: "var(--spark-text-muted)" }}>
+                    Coordinate agents, tasks, and files in {props.project.name}.
                   </p>
-                  <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
+                  <div class="mt-6 flex flex-wrap items-center justify-center gap-2">
                     <For each={STARTER_PROMPTS}>
                       {(prompt) => (
-                        <button
-                          type="button"
-                          onClick={() => void sendText(prompt)}
-                          class="bb-chip rounded-full border border-purple-400/25 bg-purple-500/10 px-3.5 py-1.5 text-[12px] font-medium text-purple-100 hover:border-purple-300/50 hover:bg-purple-500/22"
-                        >
+                        <button type="button" onClick={() => void sendText(prompt)} class="bb-chip">
                           {prompt}
                         </button>
                       )}
                     </For>
                   </div>
-                  <div class="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-white/8 pt-4 text-[11.5px]">
-                    <button
-                      type="button"
-                      onClick={() => setShowCreateBotModal(true)}
-                      class="bb-btn rounded-lg bg-white/8 px-3 py-1.5 text-white hover:bg-white/14"
-                    >
-                      + Create Real Bot
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowCreateChannelModal(true)}
-                      class="bb-btn rounded-lg bg-white/8 px-3 py-1.5 text-white hover:bg-white/14"
-                    >
-                      + Create Channel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleAddFolder()}
-                      class="bb-btn rounded-lg bg-white/8 px-3 py-1.5 text-white hover:bg-white/14"
-                    >
-                      + Add Folder
-                    </button>
-                  </div>
                 </div>
               </Show>
 
-              {/* Persisted Conversation Stream */}
+              {/* Conversation stream */}
               <For each={snap()?.messages ?? []}>
                 {(msg) => {
                   const linkedApproval = () => (msg.approvalId ? approvalsById().get(msg.approvalId) : undefined);
@@ -594,20 +722,18 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                       when={msg.role === "boss"}
                       fallback={
                         <div class="bb-msg-enter flex justify-end">
-                          <div class="max-w-[78%] rounded-2xl rounded-tr-sm border border-purple-400/25 bg-purple-600/22 px-4 py-2.5 text-[13px] leading-relaxed text-white shadow-sm">
-                            {msg.text}
-                          </div>
+                          <div class="bb-user-bubble">{msg.text}</div>
                         </div>
                       }
                     >
                       <div class="bb-msg-enter flex flex-col gap-2">
-                        {/* Step summary pill matching concept image */}
                         <Show when={msg.steps.length > 0}>
                           <div>
                             <button
                               type="button"
                               onClick={() => toggleSteps(msg.id)}
-                              class="bb-btn inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium text-[#a39bb8] hover:bg-white/6 hover:text-white"
+                              class="bb-btn bb-btn-ghost bb-btn-sm bb-btn-pill"
+                              style={{ padding: "2px 8px", "font-size": "12.5px" }}
                             >
                               <span>
                                 {msg.steps.length} step{msg.steps.length === 1 ? "" : "s"}
@@ -621,26 +747,31 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                               </span>
                             </button>
                             <Show when={isOpen()}>
-                              <div class="bb-pop-enter mt-1.5 space-y-1 rounded-xl border border-white/8 bg-[#120f1c] p-2.5">
+                              <div class="bb-inset mt-1.5 space-y-1.5 p-3">
                                 <For each={msg.steps}>
                                   {(step) => (
-                                    <div class="flex items-center justify-between gap-2 text-[11.5px]">
+                                    <div class="flex items-center justify-between gap-2 text-[12.5px]">
                                       <div class="flex min-w-0 items-center gap-2">
                                         <span
-                                          class={[
-                                            "h-1.5 w-1.5 shrink-0 rounded-full",
-                                            step.status === "done"
-                                              ? "bg-emerald-400"
-                                              : step.status === "blocked"
-                                                ? "bg-amber-400"
-                                                : "bg-rose-400",
-                                          ].join(" ")}
+                                          class="h-1.5 w-1.5 shrink-0 rounded-full"
+                                          style={{
+                                            background:
+                                              step.status === "done"
+                                                ? "var(--spark-success)"
+                                                : step.status === "blocked"
+                                                  ? "var(--spark-warning)"
+                                                  : "var(--spark-danger)",
+                                          }}
                                         />
-                                        <span class="truncate font-medium text-white">{step.label}</span>
-                                        <span class="truncate text-[#9c94b3]">{step.detail}</span>
+                                        <span class="truncate font-medium" style={{ color: "var(--spark-text-primary)" }}>
+                                          {step.label}
+                                        </span>
+                                        <span class="truncate" style={{ color: "var(--spark-text-muted)" }}>
+                                          {step.detail}
+                                        </span>
                                       </div>
                                       <Show when={step.durationMs !== undefined}>
-                                        <span class="shrink-0 font-mono text-[10.5px] text-[#8d84a6]">
+                                        <span class="shrink-0 font-mono text-[11.5px]" style={{ color: "var(--spark-text-dim)" }}>
                                           {step.durationMs}ms
                                         </span>
                                       </Show>
@@ -652,25 +783,24 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                           </div>
                         </Show>
 
-                        {/* Boss Bot Reply Card */}
-                        <div class="rounded-2xl rounded-tl-sm border border-white/10 bg-[#14111d] px-4 py-3.5 shadow-[0_6px_24px_rgba(0,0,0,0.28)]">
+                        <div class="bb-reply-card">
                           <FormattedMessage text={msg.text} />
 
-                          {/* Clickable real entity chips */}
                           <Show when={msg.attachments.length > 0}>
-                            <div class="mt-3 flex flex-wrap gap-1.5">
+                            <div class="mt-3.5 flex flex-wrap gap-1.5">
                               <For each={msg.attachments}>
                                 {(att) => (
                                   <button
                                     type="button"
                                     onClick={() => handleAttachmentClick(att)}
-                                    class="bb-chip inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#e9e4f5] hover:border-purple-400/45 hover:bg-purple-500/18"
+                                    class="bb-chip"
+                                    style={{ padding: "4px 10px", "font-size": "12px" }}
                                     title={att.ref}
                                   >
-                                    <span class="text-[10px] uppercase tracking-wider text-purple-300/85">
+                                    <span class="capitalize" style={{ color: "var(--spark-text-muted)" }}>
                                       {att.kind}
                                     </span>
-                                    <span class="max-w-[180px] truncate">{att.label}</span>
+                                    <span class="max-w-[200px] truncate">{att.label}</span>
                                   </button>
                                 )}
                               </For>
@@ -678,53 +808,88 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                           </Show>
                         </div>
 
-                        {/* Inline Approval Card matching concept image */}
                         <Show when={linkedApproval()}>
-                          {(apr) => (
-                            <div class="rounded-2xl border border-white/12 bg-[#16141f] p-4 shadow-lg">
-                              <div class="flex flex-wrap items-start justify-between gap-3">
-                                <div class="min-w-0">
-                                  <div class="text-[13.5px] font-semibold text-white">{apr().title}</div>
-                                  <div class="mt-1 rounded-xl border border-white/8 bg-[#0e0c15] px-3 py-2 text-[12px] text-[#d5cfe4]">
-                                    {apr().summary}
+                          {(apr) => {
+                            const execState = () =>
+                              apr().executionStatus ?? (apr().status === "approved" ? "executed" : apr().status);
+                            const isExpired = () =>
+                              execState() === "expired" ||
+                              (apr().status === "pending" &&
+                                Boolean(apr().expiresAt && Date.parse(apr().expiresAt!) < Date.now()));
+                            return (
+                              <div class="bb-card">
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                  <div class="min-w-0 flex-1">
+                                    <div class="text-[14px] font-semibold">{apr().title}</div>
+                                    <div class="bb-inset mt-2 text-[13px]" style={{ color: "var(--spark-text-secondary)" }}>
+                                      {apr().summary}
+                                    </div>
+                                    <Show when={apr().targetRef}>
+                                      <div class="mt-2 font-mono text-[12px]" style={{ color: "var(--spark-text-muted)" }}>
+                                        Target: {apr().targetRef}
+                                      </div>
+                                    </Show>
+                                    <Show when={apr().consequences}>
+                                      <div class="mt-1 text-[12.5px]" style={{ color: "var(--spark-warning-text)" }}>
+                                        Impact: {apr().consequences}
+                                      </div>
+                                    </Show>
+                                    <div class="mt-1 text-[12px]" style={{ color: "var(--spark-text-muted)" }}>
+                                      {apr().rationale}
+                                      <Show when={apr().expiresAt && apr().status === "pending"}>
+                                        <span> · Expires {new Date(apr().expiresAt!).toLocaleTimeString()}</span>
+                                      </Show>
+                                    </div>
+                                    <Show when={apr().executionError}>
+                                      <div class="bb-badge-danger mt-2 rounded-lg px-3 py-2 text-[12.5px]">
+                                        Execution failed: {apr().executionError}
+                                      </div>
+                                    </Show>
                                   </div>
-                                  <div class="mt-2 text-[11px] text-amber-200/85">{apr().rationale}</div>
+                                  <Show
+                                    when={apr().status === "pending" && !isExpired()}
+                                    fallback={
+                                      <span
+                                        class={[
+                                          "bb-badge capitalize",
+                                          execState() === "executed"
+                                            ? "bb-badge-success"
+                                            : execState() === "execution_failed" || execState() === "expired"
+                                              ? "bb-badge-warn"
+                                              : "bb-badge-danger",
+                                        ].join(" ")}
+                                      >
+                                        {execState() === "execution_failed"
+                                          ? "approved · failed"
+                                          : isExpired()
+                                            ? "expired"
+                                            : execState() === "executed"
+                                              ? "executed"
+                                              : apr().status}
+                                      </span>
+                                    }
+                                  >
+                                    <div class="flex shrink-0 items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleResolveApproval(apr().id, "rejected")}
+                                        class="bb-btn bb-btn-danger bb-btn-sm bb-btn-pill"
+                                      >
+                                        Reject
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleResolveApproval(apr().id, "approved")}
+                                        class="bb-btn bb-btn-success bb-btn-sm bb-btn-pill"
+                                      >
+                                        Approve
+                                      </button>
+                                    </div>
+                                  </Show>
                                 </div>
-                                <Show
-                                  when={apr().status === "pending"}
-                                  fallback={
-                                    <span
-                                      class={[
-                                        "rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize",
-                                        apr().status === "approved"
-                                          ? "bg-emerald-500/20 text-emerald-200"
-                                          : "bg-rose-500/20 text-rose-200",
-                                      ].join(" ")}
-                                    >
-                                      {apr().status}
-                                    </span>
-                                  }
-                                >
-                                  <div class="flex shrink-0 items-center gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => void handleResolveApproval(apr().id, "rejected")}
-                                      class="bb-btn rounded-lg bg-white/8 px-3 py-1.5 text-[12px] font-medium text-[#d5cfe4] hover:bg-rose-500/20 hover:text-rose-200"
-                                    >
-                                      Reject
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => void handleResolveApproval(apr().id, "approved")}
-                                      class="bb-btn rounded-lg bg-emerald-600 px-3.5 py-1.5 text-[12px] font-semibold text-white hover:bg-emerald-500"
-                                    >
-                                      Approve
-                                    </button>
-                                  </div>
-                                </Show>
                               </div>
-                            </div>
-                          )}
+                            );
+                          }}
                         </Show>
                       </div>
                     </Show>
@@ -732,73 +897,88 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                 }}
               </For>
 
-              {/* Thinking shimmer while executing */}
+              <Show when={pendingPrompt()}>
+                {(text) => (
+                  <div class="bb-msg-enter flex justify-end">
+                    <div class="bb-user-bubble opacity-85">{text()}</div>
+                  </div>
+                )}
+              </Show>
               <Show when={sending()}>
-                <div class="bb-msg-enter flex items-center gap-2.5 rounded-2xl border border-purple-500/25 bg-[#14111d] px-4 py-3">
-                  <span class="bb-shimmer h-2 w-24 rounded-full" />
-                  <span class="text-[12px] text-purple-200/80">Working in {props.project.name}…</span>
+                <div class="bb-msg-enter bb-reply-card flex items-center gap-3">
+                  <span class="bb-shimmer h-2 w-20 rounded-full" />
+                  <span class="text-[13px]" style={{ color: "var(--spark-text-muted)" }}>
+                    Thinking…
+                    {sendingElapsedSec() >= 3 ? ` (${sendingElapsedSec()}s)` : ""}
+                  </span>
                 </div>
               </Show>
             </div>
           </div>
 
-          {/* Concept-Faithful Bottom Composer */}
-          <div class="relative border-t border-white/8 bg-[#0e0c14]/95 px-5 py-3 backdrop-blur-md">
-            <div ref={quickMenuRef} class="relative mx-auto w-full max-w-[820px]">
-              {/* '+' Quick Actions Menu */}
-              <Show when={quickMenuOpen()}>
-                <div class="bb-pop-enter absolute bottom-full left-0 z-30 mb-2 w-56 overflow-hidden rounded-xl border border-purple-400/25 bg-[#171324] p-1.5 shadow-2xl">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickMenuOpen(false);
-                      setShowCreateBotModal(true);
-                    }}
-                    class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] text-white hover:bg-purple-500/20"
-                  >
-                    <span class="text-purple-300">+</span> Create Real Bot
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickMenuOpen(false);
-                      setShowCreateChannelModal(true);
-                    }}
-                    class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] text-white hover:bg-purple-500/20"
-                  >
-                    <span class="text-purple-300">#</span> Create Real Channel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleAddFolder()}
-                    class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] text-white hover:bg-purple-500/20"
-                  >
-                    <span class="text-purple-300">📁</span> Add Project Folder
-                  </button>
-                  <div class="my-1 border-t border-white/8" />
-                  <button
-                    type="button"
-                    onClick={() => void sendText("Run X-Ray")}
-                    class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] text-purple-100 hover:bg-purple-500/20"
-                  >
-                    <span>◎</span> Run X-Ray Scan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void sendText("Run verification")}
-                    class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] text-purple-100 hover:bg-purple-500/20"
-                  >
-                    <span>✓</span> Run Verification
-                  </button>
-                </div>
+          {/* Native SPARK Pill Composer */}
+          <div
+            class="bb-composer-wrap"
+            style={{ "padding-right": !drawerOpen() && props.dockInset ? "76px" : "20px" }}
+          >
+            <div class="mx-auto w-full max-w-[760px]">
+              <Show when={lastError()}>
+                {(errText) => (
+                  <div class="bb-badge-danger mb-2.5 flex items-start justify-between gap-2 rounded-xl px-3.5 py-2 text-[13px]">
+                    <span class="min-w-0 flex-1 break-words">{errText()}</span>
+                    <button
+                      type="button"
+                      onClick={() => setLastError(null)}
+                      class="bb-btn bb-btn-danger bb-btn-sm"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
               </Show>
 
-              <div class="flex items-center gap-2 rounded-2xl border border-white/12 bg-[#161321] px-2.5 py-2 shadow-[0_6px_28px_rgba(0,0,0,0.4)] transition-colors focus-within:border-purple-400/65">
+              <div class="bb-composer bb-menu-anchor">
+                <Show when={quickMenuOpen()}>
+                  <div class="bb-menu bb-menu-up">
+                    <button
+                      type="button"
+                      class="bb-menu-item"
+                      onClick={() => {
+                        setQuickMenuOpen(false);
+                        setShowCreateBotModal(true);
+                      }}
+                    >
+                      New bot
+                    </button>
+                    <button
+                      type="button"
+                      class="bb-menu-item"
+                      onClick={() => {
+                        setQuickMenuOpen(false);
+                        setShowCreateChannelModal(true);
+                      }}
+                    >
+                      New channel
+                    </button>
+                    <button type="button" class="bb-menu-item" onClick={() => void handleAddFolder()}>
+                      Add folder…
+                    </button>
+                    <div class="bb-menu-sep" />
+                    <button type="button" class="bb-menu-item" onClick={() => void sendText("Run X-Ray")}>
+                      Run X-Ray scan
+                    </button>
+                    <button type="button" class="bb-menu-item" onClick={() => void sendText("Run verification")}>
+                      Run verification
+                    </button>
+                  </div>
+                </Show>
+
                 <button
                   type="button"
                   onClick={() => setQuickMenuOpen((o) => !o)}
-                  title="Create bot, channel, folder, or run action"
-                  class="bb-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-[17px] text-[#d8d0ec] hover:bg-purple-500/25 hover:text-white"
+                  title="Quick actions"
+                  aria-label="Quick actions"
+                  class="bb-composer-plus"
                 >
                   +
                 </button>
@@ -812,64 +992,17 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                       void sendText();
                     }
                   }}
-                  placeholder={`Message Boss Bot (${props.project.name})…`}
-                  class="bb-composer-input max-h-32 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 text-[13.5px] leading-snug text-white placeholder:text-[#867d9f] focus:outline-none"
+                  placeholder={`Message Boss Bot`}
+                  class="bb-composer-input"
                 />
-                <Show when={(snap()?.messages.length ?? 0) > 0}>
-                  <Show
-                    when={confirmClearChat()}
-                    fallback={
-                      <button
-                        type="button"
-                        title="Clear Boss Bot chat history"
-                        onClick={() => setConfirmClearChat(true)}
-                        class="bb-btn hidden rounded-lg px-2 py-1 text-[11px] text-[#8d84a6] hover:bg-white/6 hover:text-white sm:inline-flex"
-                      >
-                        Clear
-                      </button>
-                    }
-                  >
-                    <div class="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await window.openbot.bossBot.clearChat({ projectId: props.project.id }, props.serverId);
-                            setConfirmClearChat(false);
-                            await refresh();
-                          } catch (err) {
-                            flash(err instanceof Error ? err.message : "Failed to clear chat.");
-                          }
-                        }}
-                        class="bb-btn rounded-lg bg-rose-500/25 px-2 py-1 text-[11px] font-medium text-rose-200 hover:bg-rose-500/40"
-                      >
-                        Confirm
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmClearChat(false)}
-                        class="bb-btn rounded-lg px-1.5 py-1 text-[11px] text-[#8d84a6] hover:text-white"
-                      >
-                        No
-                      </button>
-                    </div>
-                  </Show>
-                </Show>
                 <button
                   type="button"
                   disabled={sending() || !draft().trim()}
                   onClick={() => void sendText()}
                   aria-label="Send message to Boss Bot"
-                  class="bb-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-purple-600 text-white shadow-[0_0_16px_rgba(168,85,247,0.45)] hover:bg-purple-500 disabled:bg-white/10 disabled:text-white/35 disabled:shadow-none"
+                  class="bb-send-btn"
                 >
-                  <svg
-                    viewBox="0 0 16 16"
-                    class="h-4 w-4"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    aria-hidden="true"
-                  >
+                  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <path d="M8 12.5V3.5M4 7.5l4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 </button>
@@ -877,408 +1010,112 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
             </div>
           </div>
         </div>
-      </Show>
 
-      {/* ═══════════════════ EXECUTIVE DASHBOARD VIEW ═══════════════════ */}
-      <Show when={mode() === "dashboard"}>
-        <div class={["bb-view-enter flex min-h-0 flex-1 flex-col", props.dockInset ? "bb-dock-inset" : ""].join(" ")}>
-          <nav class="flex items-center gap-1 overflow-x-auto border-b border-white/8 bg-[#100d18] px-5 py-2">
-            <For
-              each={[
-                { id: "overview" as const, label: "Overview" },
-                {
-                  id: "fleet" as const,
-                  label: `Bots & Channels (${(snap()?.realAgents.length ?? 0) + (snap()?.realChannels.length ?? 0)})`,
-                },
-                { id: "folders" as const, label: `Folders (${props.project.folders.length})` },
-                { id: "tasks" as const, label: `Tasks (${snap()?.tasks.length ?? 0})` },
-                { id: "history" as const, label: "History & Memory" },
-                { id: "permissions" as const, label: "Permissions & Limits" },
-              ]}
-            >
-              {(item) => (
-                <button
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  class={[
-                    "bb-btn shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-medium",
-                    tab() === item.id
-                      ? "bg-purple-500/25 text-white ring-1 ring-purple-400/40"
-                      : "text-[#9f97b4] hover:bg-white/6 hover:text-white",
-                  ].join(" ")}
-                >
-                  {item.label}
-                </button>
-              )}
-            </For>
-          </nav>
+        {/* SLIDE-OVER PANEL (Chat stays visible on the left!) */}
+        <Show when={drawerOpen()}>
+          <aside class="bb-drawer" style={{ "padding-right": props.dockInset ? "60px" : undefined }}>
+            <nav class="bb-drawer-tabs">
+              <For
+                each={[
+                  { id: "tasks" as const, label: "Tasks" },
+                  { id: "team" as const, label: "Team" },
+                  { id: "files" as const, label: "Files" },
+                  { id: "more" as const, label: "More" },
+                ]}
+              >
+                {(item) => (
+                  <button
+                    type="button"
+                    data-active={drawerTab() === item.id ? "true" : "false"}
+                    onClick={() => setDrawerTab(item.id)}
+                    class="bb-drawer-tab"
+                  >
+                    {item.label}
+                  </button>
+                )}
+              </For>
+              <button
+                type="button"
+                aria-label="Close panel"
+                onClick={() => setDrawerOpen(false)}
+                class="bb-btn bb-btn-ghost bb-btn-sm ml-auto"
+                style={{ width: "26px", height: "26px", padding: 0 }}
+              >
+                ×
+              </button>
+            </nav>
 
-          <div class="bb-scroll min-h-0 flex-1 overflow-y-auto p-5">
-            <Show when={snap()}>
-              {(data) => (
-                <div class="bb-view-enter mx-auto max-w-[1040px]">
-                  {/* OVERVIEW */}
-                  <Show when={tab() === "overview"}>
-                    <div class="mb-5 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowCreateBotModal(true)}
-                        class="bb-btn rounded-xl bg-purple-600 px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-purple-500"
-                      >
-                        + Create Real Bot
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowCreateChannelModal(true)}
-                        class="bb-btn rounded-xl bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white hover:bg-white/16"
-                      >
-                        + Create Channel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleAddFolder()}
-                        class="bb-btn rounded-xl bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white hover:bg-white/16"
-                      >
-                        + Add Folder
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleSupervise()}
-                        class="bb-btn rounded-xl bg-white/8 px-3.5 py-2 text-[12.5px] text-purple-100 hover:bg-white/14"
-                      >
-                        Run Supervision
-                      </button>
-                    </div>
-
-                    <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-6">
-                      {[
-                        { label: "SPARK Bots", value: String(data().realAgents.length) },
-                        { label: "Channels", value: String(data().realChannels.length) },
-                        { label: "Folders", value: String(props.project.folders.length) },
-                        { label: "Health Score", value: `${data().health.overallScore}%` },
-                        { label: "Pending Approvals", value: String(pendingApprovals().length) },
-                        { label: "Tasks", value: String(data().tasks.length) },
-                      ].map((card) => (
-                        <div class="rounded-xl border border-white/10 bg-[#14111e] p-3.5">
-                          <div class="text-[11px] text-[#9c94b3]">{card.label}</div>
-                          <div class="mt-1 text-[22px] font-semibold text-white">{card.value}</div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <Show when={supervision()}>
-                      {(rep) => (
-                        <div class="mb-5 rounded-xl border border-white/10 bg-[#14111e] p-4">
-                          <div class="flex items-center justify-between">
-                            <h3 class="text-[13px] font-semibold text-white">Live Supervision Report</h3>
-                            <span class="text-[11px] text-[#9c94b3]">
-                              {rep().activeBots} active bot(s) · {rep().activeTasks} active task(s)
-                            </span>
-                          </div>
-                          <Show
-                            when={rep().alerts.length > 0}
-                            fallback={<p class="mt-2 text-[12px] text-emerald-300">Clean — no stalls, duplicates, or conflicts.</p>}
-                          >
-                            <div class="mt-2 space-y-1.5">
-                              <For each={rep().alerts}>
-                                {(al) => (
-                                  <div class="rounded-lg bg-amber-500/12 px-3 py-2 text-[12px] text-amber-100">
-                                    <span class="font-semibold uppercase">[{al.kind}]</span> {al.summary} →{" "}
-                                    {al.recommendedAction}
-                                  </div>
-                                )}
-                              </For>
-                            </div>
-                          </Show>
-                        </div>
-                      )}
-                    </Show>
-
-                    {/* Communication Intelligence */}
-                    <div class="rounded-xl border border-white/10 bg-[#14111e] p-4">
-                      <h2 class="text-[13.5px] font-semibold text-white">Agent Communication Intelligence</h2>
-                      <p class="mt-0.5 text-[11.5px] text-[#9c94b3]">
-                        Paste channel dialogue (<code>Sender: message</code>) to detect conflicts, missing info, or loops.
-                      </p>
-                      <textarea
-                        rows={3}
-                        value={commText()}
-                        onInput={(e) => setCommText(e.currentTarget.value)}
-                        placeholder={"Builder: Use REST endpoints\nReviewer: Never use REST endpoints"}
-                        class="mt-2 w-full rounded-xl border border-white/10 bg-[#0d0b14] p-2.5 text-[12px] text-white focus:border-purple-400 focus:outline-none"
-                      />
-                      <div class="mt-2 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => void handleAnalyzeComm()}
-                          class="bb-btn rounded-lg bg-white/10 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-white/16"
-                        >
-                          Analyze Dialogue
-                        </button>
-                      </div>
-                      <Show when={data().insights.length > 0}>
-                        <div class="mt-3 space-y-2">
-                          <For each={data().insights.slice(0, 6)}>
-                            {(ins) => (
-                              <div class="rounded-lg border border-white/8 bg-[#0e0c16] p-2.5 text-[12px]">
-                                <span class="mr-2 rounded bg-purple-500/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-purple-100">
-                                  {ins.kind}
-                                </span>
-                                <span class="font-medium text-white">{ins.title}</span>
-                                <div class="mt-1 text-[#c9c2dc]">{ins.summary}</div>
-                              </div>
-                            )}
-                          </For>
-                        </div>
-                      </Show>
-                    </div>
-                  </Show>
-
-                  {/* BOTS & CHANNELS (100% REAL SPARK ENTITIES) */}
-                  <Show when={tab() === "fleet"}>
-                    <div class="mb-4 flex items-center justify-between">
-                      <h2 class="text-[14px] font-semibold text-white">Real SPARK Bots ({data().realAgents.length})</h2>
-                      <div class="flex gap-2">
-                        <Show when={props.onOpenCreateAgent}>
-                          <button
-                            type="button"
-                            onClick={() => props.onOpenCreateAgent?.()}
-                            class="bb-btn rounded-lg bg-white/8 px-3 py-1.5 text-[12px] text-white hover:bg-white/14"
-                          >
-                            Full Setup Wizard
-                          </button>
-                        </Show>
-                        <button
-                          type="button"
-                          onClick={() => setShowCreateBotModal(true)}
-                          class="bb-btn rounded-lg bg-purple-600 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-purple-500"
-                        >
-                          + Create Real Bot
-                        </button>
-                      </div>
-                    </div>
-
-                    <div class="mb-6 grid grid-cols-1 gap-3 md:grid-cols-2">
-                      <For
-                        each={data().realAgents}
-                        fallback={<p class="text-[12.5px] text-[#9c94b3]">No SPARK bots yet. Click + Create Real Bot to create one.</p>}
-                      >
-                        {(agent) => (
-                          <div class="flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-[#14111e] p-4 transition-colors hover:border-purple-400/35">
-                            <div class="min-w-0">
-                              <div class="flex flex-wrap items-center gap-2">
-                                <span class="text-[13.5px] font-semibold text-white">{agent.name}</span>
-                                <span class="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-[#d6d0e6]">
-                                  {agent.provider}
-                                </span>
-                              </div>
-                              <div class="mt-1 truncate text-[11.5px] text-[#9c94b3]">{agent.model}</div>
-                              <Show when={agent.description}>
-                                <div class="mt-1 line-clamp-2 text-[12px] text-[#c9c2dc]">{agent.description}</div>
-                              </Show>
-                            </div>
-                            <div class="flex shrink-0 flex-col gap-1.5">
-                              <Show when={props.onOpenAgentChat}>
-                                <button
-                                  type="button"
-                                  onClick={() => props.onOpenAgentChat?.(agent.id)}
-                                  class="bb-btn rounded-lg bg-purple-500/20 px-2.5 py-1 text-[11.5px] font-medium text-purple-100 hover:bg-purple-500/35"
-                                >
-                                  Open Chat
-                                </button>
-                              </Show>
-                            </div>
-                          </div>
-                        )}
-                      </For>
-                    </div>
-
-                    <div class="mb-3 flex items-center justify-between">
-                      <h2 class="text-[14px] font-semibold text-white">Real Channels ({data().realChannels.length})</h2>
-                      <button
-                        type="button"
-                        onClick={() => setShowCreateChannelModal(true)}
-                        class="bb-btn rounded-lg bg-white/10 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-white/16"
-                      >
-                        + Create Real Channel
-                      </button>
-                    </div>
-                    <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                      <For
-                        each={data().realChannels}
-                        fallback={<p class="text-[12.5px] text-[#9c94b3]">No channels yet. Create one to coordinate multiple bots.</p>}
-                      >
-                        {(ch) => (
-                          <div class="flex items-center justify-between rounded-xl border border-white/10 bg-[#14111e] px-4 py-3">
-                            <div>
-                              <div class="text-[13px] font-semibold text-white">#{ch.name}</div>
-                              <div class="text-[11px] text-[#9c94b3]">
-                                {ch.memberCount} member(s){ch.archived ? " · archived" : ""}
-                              </div>
-                            </div>
-                            <Show when={props.onOpenChannel}>
-                              <button
-                                type="button"
-                                onClick={() => props.onOpenChannel?.(ch.id)}
-                                class="bb-btn rounded-lg bg-white/10 px-2.5 py-1 text-[11.5px] text-white hover:bg-white/16"
-                              >
-                                Open
-                              </button>
-                            </Show>
-                          </div>
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-
-                  {/* FOLDERS */}
-                  <Show when={tab() === "folders"}>
-                    <div class="mb-4 flex items-center justify-between">
-                      <h2 class="text-[14px] font-semibold text-white">Project Workspace Folders</h2>
-                      <button
-                        type="button"
-                        onClick={() => void handleAddFolder()}
-                        class="bb-btn rounded-lg bg-purple-600 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-purple-500"
-                      >
-                        + Add Folder
-                      </button>
-                    </div>
-                    <div class="space-y-2.5">
-                      <For
-                        each={props.project.folders}
-                        fallback={<p class="text-[12.5px] text-[#9c94b3]">No folders attached yet.</p>}
-                      >
-                        {(folder) => (
-                          <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#14111e] p-3.5">
-                            <div class="min-w-0 flex-1">
-                              <div class="flex items-center gap-2">
-                                <span class="font-semibold text-white">{folder.name}/</span>
-                                <span class="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-[#d6d0e6]">
-                                  {folder.accessMode}
-                                </span>
-                                <Show when={folder.isPrimary}>
-                                  <span class="rounded bg-purple-500/25 px-1.5 py-0.5 text-[10px] text-purple-100">
-                                    Primary
-                                  </span>
-                                </Show>
-                                <Show when={!folder.found}>
-                                  <span class="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] text-rose-200">
-                                    Missing
-                                  </span>
-                                </Show>
-                              </div>
-                              <div class="mt-0.5 truncate text-[11.5px] text-[#9c94b3]">{folder.path}</div>
-                            </div>
-                            <div class="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setMode("chat");
-                                  void sendText("What's in this folder?");
-                                }}
-                                class="bb-btn rounded-lg bg-purple-500/20 px-2.5 py-1 text-[11.5px] text-purple-100 hover:bg-purple-500/35"
-                              >
-                                Inspect Contents
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    const nextMode = folder.accessMode === "read-write" ? "read-only" : "read-write";
-                                    const updated = await window.openbot.projects.setFolderAccessMode({
-                                      projectId: props.project.id,
-                                      path: folder.path,
-                                      accessMode: nextMode,
-                                    });
-                                    props.onProjectUpdated?.(updated);
-                                  } catch (err) {
-                                    flash(err instanceof Error ? err.message : "Could not update folder mode.");
-                                  }
-                                }}
-                                class="bb-btn rounded-lg bg-white/8 px-2.5 py-1 text-[11.5px] text-white hover:bg-white/15"
-                              >
-                                {folder.accessMode === "read-write" ? "Make Read-Only" : "Make Read-Write"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    const updated = await window.openbot.projects.removeFolder({
-                                      projectId: props.project.id,
-                                      path: folder.path,
-                                    });
-                                    props.onProjectUpdated?.(updated);
-                                  } catch (err) {
-                                    flash(err instanceof Error ? err.message : "Could not remove folder.");
-                                  }
-                                }}
-                                class="bb-btn rounded-lg bg-white/8 px-2.5 py-1 text-[11.5px] text-rose-200 hover:bg-rose-500/20"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-
-                  {/* TASKS */}
-                  <Show when={tab() === "tasks"}>
-                    <div class="mb-3 flex items-center justify-between">
-                      <div class="flex items-center gap-3">
-                        <h2 class="text-[14px] font-semibold text-white">Orchestrated Tasks</h2>
-                        <label class="flex items-center gap-1.5 text-[11.5px] text-[#a8a1bd]">
+            <div class="bb-drawer-body bb-scroll">
+              <Show when={snap()}>
+                {(data) => (
+                  <>
+                    {/* TASKS */}
+                    <Show when={drawerTab() === "tasks"}>
+                      <div class="mb-3 flex items-center justify-between gap-2">
+                        <label class="flex items-center gap-1.5 text-[12px]" style={{ color: "var(--spark-text-muted)" }}>
                           <input
                             type="checkbox"
                             checked={allowSubagents()}
                             onChange={(e) => setAllowSubagents(e.currentTarget.checked)}
-                            class="accent-purple-500"
+                            style={{ "accent-color": "var(--spark-text-primary)" }}
                           />
-                          Optional subagents
+                          Allow subagents
                         </label>
+                        <button type="button" onClick={() => void handleSupervise()} class="bb-btn bb-btn-sm">
+                          Check stalls
+                        </button>
                       </div>
-                    </div>
-                    <div class="space-y-2.5">
-                      <For
-                        each={data().tasks}
-                        fallback={
-                          <div class="rounded-xl border border-white/10 bg-[#14111e] p-6 text-center text-[12.5px] text-[#9c94b3]">
-                            No tasks queued. Ask Boss Bot to <strong>"Plan …"</strong> only when you want a multi-step engineering breakdown.
-                          </div>
-                        }
-                      >
-                        {(task) => (
-                          <div class="rounded-xl border border-white/10 bg-[#14111e] p-4">
-                            <div class="flex flex-wrap items-start justify-between gap-3">
-                              <div class="min-w-0 flex-1">
-                                <div class="flex flex-wrap items-center gap-2">
-                                  <span class={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${STATE_STYLES[task.state]}`}>
-                                    {task.state}
-                                  </span>
-                                  <span class="text-[13.5px] font-semibold text-white">{task.title}</span>
-                                  <span class="rounded bg-white/8 px-1.5 py-0.5 text-[10px] text-[#c9c2dc]">
-                                    {task.allowSubagents ? "Subagents OK" : "Direct bot"}
-                                  </span>
-                                </div>
-                                <div class="mt-1.5 text-[12px] text-[#c9c2dc]">{task.description}</div>
-                                <div class="mt-2 flex flex-wrap gap-3 text-[11px] text-[#9c94b3]">
-                                  <span>Type: {task.requiredBotType}</span>
-                                  <span>Retries: {task.retryCount}</span>
-                                  <Show when={task.dependsOn.length > 0}>
-                                    <span>Depends on: {task.dependsOn.length}</span>
-                                  </Show>
-                                </div>
-                              </div>
 
-                              <div class="flex shrink-0 flex-wrap items-center gap-1.5">
-                                <Show when={data().realAgents.length > 0 && task.state !== "completed" && task.state !== "cancelled"}>
+                      <Show when={supervision()}>
+                        {(rep) => (
+                          <div class="bb-card mb-3 p-3 text-[12.5px]">
+                            <div class="font-medium">
+                              {rep().activeBots} active · {rep().alerts.length} alert(s)
+                            </div>
+                            <For each={rep().alerts}>
+                              {(al) => (
+                                <div class="mt-1.5" style={{ color: "var(--spark-warning-text)" }}>
+                                  {al.summary}
+                                </div>
+                              )}
+                            </For>
+                          </div>
+                        )}
+                      </Show>
+
+                      <div class="space-y-2.5">
+                        <For
+                          each={data().tasks}
+                          fallback={
+                            <div class="bb-card text-[12.5px]" style={{ color: "var(--spark-text-muted)" }}>
+                              No tasks yet. Ask Boss Bot to plan something in chat.
+                            </div>
+                          }
+                        >
+                          {(task) => (
+                            <div class="bb-card space-y-2 p-3">
+                              <div class="flex items-start justify-between gap-2">
+                                <span class="text-[13px] font-medium leading-snug">{task.title}</span>
+                                <span class="bb-badge shrink-0 capitalize">{task.state}</span>
+                              </div>
+                              <div class="text-[12px] leading-relaxed" style={{ color: "var(--spark-text-muted)" }}>
+                                {task.description}
+                              </div>
+                              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                                <Show
+                                  when={
+                                    data().realAgents.length > 0 &&
+                                    task.state !== "completed" &&
+                                    task.state !== "cancelled"
+                                  }
+                                >
                                   <select
                                     value={assignBotPick()[task.id] ?? data().realAgents[0]?.id ?? ""}
                                     onChange={(e) =>
                                       setAssignBotPick((prev) => ({ ...prev, [task.id]: e.currentTarget.value }))
                                     }
-                                    class="rounded-lg border border-white/10 bg-[#0d0b14] px-2 py-1 text-[11px] text-white"
+                                    class="bb-select flex-1 text-[12px]"
+                                    style={{ padding: "4px 6px" }}
                                   >
                                     <For each={data().realAgents}>
                                       {(a) => <option value={a.id}>{a.name}</option>}
@@ -1291,52 +1128,64 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                                       const agent = data().realAgents.find((a) => a.id === botId);
                                       if (!botId || !agent) return;
                                       try {
-                                        const res = await window.openbot.bossBot.delegateToAgent({
-                                          projectId: props.project.id,
-                                          agentId: botId,
-                                          text: `[Project: ${props.project.name}] Task: ${task.title}\n${task.description}`,
-                                        });
-                                        if (res.accepted && (task.state === "queued" || task.state === "paused" || task.state === "assigned")) {
+                                        const res = await window.openbot.bossBot.delegateToAgent(
+                                          {
+                                            projectId: props.project.id,
+                                            agentId: botId,
+                                            taskId: task.id,
+                                            text: `[Project: ${props.project.name}] Task: ${task.title}\n${task.description}`,
+                                          },
+                                          props.serverId,
+                                        );
+                                        if (
+                                          res.accepted &&
+                                          (task.state === "queued" || task.state === "paused" || task.state === "assigned")
+                                        ) {
                                           if (task.state === "queued" || task.state === "paused") {
                                             const enrolled = data().bots.some((b) => b.agentId === botId);
                                             if (!enrolled) {
-                                              await window.openbot.bossBot.enrollBot({
-                                                projectId: props.project.id,
-                                                agentId: agent.id,
-                                                name: agent.name,
-                                                specialty: agent.description || "SPARK agent",
-                                                botType: task.requiredBotType,
-                                                createdBy: "user",
-                                                capabilities: task.requiredCapabilities,
-                                                tools: ["read", "edit", "command"],
-                                                modelId: agent.model || null,
-                                                maxCapacity: 4,
-                                              });
+                                              await window.openbot.bossBot.enrollBot(
+                                                {
+                                                  projectId: props.project.id,
+                                                  agentId: agent.id,
+                                                  name: agent.name,
+                                                  specialty: agent.description || "SPARK agent",
+                                                  botType: task.requiredBotType,
+                                                  createdBy: "user",
+                                                  capabilities: task.requiredCapabilities,
+                                                  tools: ["read", "edit", "command"],
+                                                  modelId: agent.model || null,
+                                                  maxCapacity: 4,
+                                                },
+                                                props.serverId,
+                                              );
                                             }
-                                            await window.openbot.bossBot.assignTask({
-                                              projectId: props.project.id,
-                                              taskId: task.id,
-                                              botId,
-                                              override: true,
-                                              reason: `Dispatched from Boss Bot dashboard to ${agent.name}.`,
-                                            });
+                                            await window.openbot.bossBot.assignTask(
+                                              {
+                                                projectId: props.project.id,
+                                                taskId: task.id,
+                                                botId,
+                                                override: true,
+                                                reason: `Dispatched to ${agent.name}.`,
+                                              },
+                                              props.serverId,
+                                            );
                                           }
-                                          await window.openbot.bossBot.transitionTask({
-                                            projectId: props.project.id,
-                                            taskId: task.id,
-                                            nextState: "running",
-                                          });
+                                          await window.openbot.bossBot.transitionTask(
+                                            { projectId: props.project.id, taskId: task.id, nextState: "running" },
+                                            props.serverId,
+                                          );
                                         }
-                                        flash(res.message);
+                                        flash(res.accepted ? `Dispatched to ${agent.name}.` : res.message);
                                         await refresh();
                                       } catch (err) {
                                         flash(err instanceof Error ? err.message : "Failed to dispatch.");
                                         await refresh();
                                       }
                                     }}
-                                    class="bb-btn rounded-lg bg-purple-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-purple-500"
+                                    class="bb-btn bb-btn-primary bb-btn-sm"
                                   >
-                                    Send to Bot
+                                    Dispatch
                                   </button>
                                 </Show>
                                 <Show when={task.state === "running" || task.state === "review"}>
@@ -1344,17 +1193,17 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                                     type="button"
                                     onClick={async () => {
                                       try {
-                                        const res = await window.openbot.bossBot.verifyTask({
-                                          projectId: props.project.id,
-                                          taskId: task.id,
-                                        });
+                                        const res = await window.openbot.bossBot.verifyTask(
+                                          { projectId: props.project.id, taskId: task.id },
+                                          props.serverId,
+                                        );
                                         flash(res.summary);
                                         await refresh();
                                       } catch (err) {
                                         flash(err instanceof Error ? err.message : "Verification failed.");
                                       }
                                     }}
-                                    class="bb-btn rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
+                                    class="bb-btn bb-btn-success bb-btn-sm"
                                   >
                                     Verify
                                   </button>
@@ -1364,136 +1213,358 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                                     type="button"
                                     onClick={async () => {
                                       try {
-                                        await window.openbot.bossBot.cancelTask({
-                                          projectId: props.project.id,
-                                          taskId: task.id,
-                                        });
+                                        await window.openbot.bossBot.cancelTask(
+                                          { projectId: props.project.id, taskId: task.id },
+                                          props.serverId,
+                                        );
                                         await refresh();
                                       } catch (err) {
                                         flash(err instanceof Error ? err.message : "Failed to cancel task.");
                                       }
                                     }}
-                                    class="bb-btn rounded-lg bg-white/8 px-2.5 py-1 text-[11px] text-rose-200 hover:bg-rose-500/20"
+                                    class="bb-btn bb-btn-ghost bb-btn-sm"
                                   >
                                     Cancel
                                   </button>
                                 </Show>
                               </div>
                             </div>
-                          </div>
-                        )}
-                      </For>
-                    </div>
-                  </Show>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
 
-                  {/* HISTORY & MEMORY */}
-                  <Show when={tab() === "history"}>
-                    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                      <div class="rounded-xl border border-white/10 bg-[#14111e] p-4">
-                        <h2 class="mb-2 text-[13.5px] font-semibold text-white">Execution History</h2>
-                        <div class="space-y-2">
-                          <For each={data().runs} fallback={<p class="text-[12px] text-[#9c94b3]">No orchestration runs yet.</p>}>
-                            {(run) => (
-                              <div class="rounded-lg bg-[#0d0b14] p-2.5 text-[12px]">
-                                <div class="flex items-center justify-between gap-2">
-                                  <span class="font-semibold text-white">{run.objective}</span>
-                                  <span class="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase">{run.status}</span>
+                    {/* TEAM */}
+                    <Show when={drawerTab() === "team"}>
+                      <div class="mb-2 flex items-center justify-between">
+                        <span class="text-[12px] font-medium" style={{ color: "var(--spark-text-muted)" }}>
+                          Bots ({data().realAgents.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowCreateBotModal(true)}
+                          class="bb-btn bb-btn-ghost bb-btn-sm"
+                        >
+                          + New
+                        </button>
+                      </div>
+                      <div class="bb-group mb-4">
+                        <For
+                          each={data().realAgents}
+                          fallback={
+                            <div class="bb-group-row text-[12.5px]" style={{ color: "var(--spark-text-muted)" }}>
+                              No bots yet.
+                            </div>
+                          }
+                        >
+                          {(agent) => (
+                            <div class="bb-group-row flex items-center justify-between gap-2">
+                              <div class="min-w-0">
+                                <div class="truncate text-[13px] font-medium">{agent.name}</div>
+                                <div class="truncate text-[11.5px]" style={{ color: "var(--spark-text-muted)" }}>
+                                  {agent.model}
                                 </div>
-                                <div class="mt-1 text-[#c9c2dc]">{run.planSummary}</div>
+                              </div>
+                              <Show when={props.onOpenAgentChat}>
+                                <button
+                                  type="button"
+                                  onClick={() => props.onOpenAgentChat?.(agent.id)}
+                                  class="bb-btn bb-btn-sm"
+                                >
+                                  Open
+                                </button>
+                              </Show>
+                            </div>
+                          )}
+                        </For>
+                      </div>
+
+                      <div class="mb-2 flex items-center justify-between">
+                        <span class="text-[12px] font-medium" style={{ color: "var(--spark-text-muted)" }}>
+                          Channels ({data().realChannels.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowCreateChannelModal(true)}
+                          class="bb-btn bb-btn-ghost bb-btn-sm"
+                        >
+                          + New
+                        </button>
+                      </div>
+                      <div class="bb-group">
+                        <For
+                          each={data().realChannels}
+                          fallback={
+                            <div class="bb-group-row text-[12.5px]" style={{ color: "var(--spark-text-muted)" }}>
+                              No channels yet.
+                            </div>
+                          }
+                        >
+                          {(ch) => (
+                            <div class="bb-group-row flex items-center justify-between gap-2">
+                              <div class="min-w-0">
+                                <div class="truncate text-[13px] font-medium">#{ch.name}</div>
+                                <div class="text-[11.5px]" style={{ color: "var(--spark-text-muted)" }}>
+                                  {ch.memberCount} member(s)
+                                </div>
+                              </div>
+                              <Show when={props.onOpenChannel}>
+                                <button
+                                  type="button"
+                                  onClick={() => props.onOpenChannel?.(ch.id)}
+                                  class="bb-btn bb-btn-sm"
+                                >
+                                  Open
+                                </button>
+                              </Show>
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+
+                    {/* FILES */}
+                    <Show when={drawerTab() === "files"}>
+                      <div class="mb-2 flex items-center justify-between">
+                        <span class="text-[12px] font-medium" style={{ color: "var(--spark-text-muted)" }}>
+                          Folders ({props.project.folders.length})
+                        </span>
+                        <button type="button" onClick={() => void handleAddFolder()} class="bb-btn bb-btn-ghost bb-btn-sm">
+                          + Add
+                        </button>
+                      </div>
+                      <div class="bb-group">
+                        <For
+                          each={props.project.folders}
+                          fallback={
+                            <div class="bb-group-row text-[12.5px]" style={{ color: "var(--spark-text-muted)" }}>
+                              No folders attached.
+                            </div>
+                          }
+                        >
+                          {(folder) => (
+                            <div class="bb-group-row space-y-2">
+                              <div class="min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                  <span class="truncate text-[13px] font-medium">{folder.name}</span>
+                                  <Show when={folder.isPrimary}>
+                                    <span class="bb-badge">Primary</span>
+                                  </Show>
+                                </div>
+                                <div class="truncate text-[11.5px]" style={{ color: "var(--spark-text-muted)" }}>
+                                  {folder.path}
+                                </div>
+                              </div>
+                              <div class="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void sendText("What's in this folder?")}
+                                  class="bb-btn bb-btn-sm"
+                                >
+                                  Inspect
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      const nextMode = folder.accessMode === "read-write" ? "read-only" : "read-write";
+                                      const updated = await window.openbot.projects.setFolderAccessMode({
+                                        projectId: props.project.id,
+                                        path: folder.path,
+                                        accessMode: nextMode,
+                                      });
+                                      props.onProjectUpdated?.(updated);
+                                    } catch (err) {
+                                      flash(err instanceof Error ? err.message : "Could not update folder mode.");
+                                    }
+                                  }}
+                                  class="bb-btn bb-btn-ghost bb-btn-sm"
+                                >
+                                  {folder.accessMode === "read-write" ? "Read-only" : "Read-write"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      const updated = await window.openbot.projects.removeFolder({
+                                        projectId: props.project.id,
+                                        path: folder.path,
+                                      });
+                                      props.onProjectUpdated?.(updated);
+                                    } catch (err) {
+                                      flash(err instanceof Error ? err.message : "Could not remove folder.");
+                                    }
+                                  }}
+                                  class="bb-btn bb-btn-ghost bb-btn-sm"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+
+                    {/* MORE (Permissions, History, Memory, Comm Check, Safety) */}
+                    <Show when={drawerTab() === "more"}>
+                      <div class="space-y-4">
+                        <div>
+                          <div class="mb-2 text-[12px] font-medium" style={{ color: "var(--spark-text-muted)" }}>
+                            Boss Bot Permissions
+                          </div>
+                          <LocalPermissionsPicker
+                            value={data().config.permissionPreset}
+                            onChange={(preset) => void handleUpdatePreset(preset)}
+                            compact
+                          />
+                        </div>
+
+                        <div class="bb-card space-y-2.5 p-3">
+                          <div class="text-[12.5px] font-semibold">Limits</div>
+                          <div class="grid grid-cols-2 gap-2 text-[12px]">
+                            {(
+                              [
+                                ["maxConcurrentAgents", "Agents"],
+                                ["maxConcurrentTasks", "Tasks"],
+                                ["maxSubagentsPerBot", "Subagents"],
+                                ["taskTimeoutMinutes", "Timeout (m)"],
+                                ["stallDetectionMinutes", "Stall (m)"],
+                                ["maxAutoRetries", "Retries"],
+                                ["maxParallelWorktrees", "Worktrees"],
+                              ] as const
+                            ).map(([key, label]) => (
+                              <label class="flex flex-col gap-1">
+                                <span style={{ color: "var(--spark-text-muted)" }}>{label}</span>
+                                <input
+                                  type="number"
+                                  value={String(data().config.limits[key])}
+                                  onChange={(e) => {
+                                    const v = Number(e.currentTarget.value);
+                                    if (Number.isFinite(v)) void handleLimitUpdate(key, v);
+                                  }}
+                                  class="bb-input"
+                                  style={{ padding: "4px 8px", "font-size": "12px" }}
+                                />
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div class="bb-card space-y-2 p-3">
+                          <div class="text-[12.5px] font-semibold">Execution history</div>
+                          <For each={data().runs.slice(0, 6)} fallback={<div class="text-[12px]" style={{ color: "var(--spark-text-muted)" }}>No runs yet.</div>}>
+                            {(run) => (
+                              <div class="bb-inset text-[12px]">
+                                <div class="flex items-center justify-between gap-2">
+                                  <span class="truncate font-medium">{run.objective}</span>
+                                  <span class="bb-badge capitalize">{run.status}</span>
+                                </div>
+                                <Show when={run.provenance}>
+                                  <div class="mt-1 text-[11px]" style={{ color: "var(--spark-text-muted)" }}>
+                                    {run.provenance}
+                                  </div>
+                                </Show>
                               </div>
                             )}
                           </For>
                         </div>
-                      </div>
 
-                      <div class="rounded-xl border border-white/10 bg-[#14111e] p-4">
-                        <h2 class="mb-2 text-[13.5px] font-semibold text-white">Decision Inspector ("Why?")</h2>
-                        <div class="bb-scroll max-h-72 space-y-2 overflow-y-auto">
-                          <For each={data().traces}>
-                            {(tr) => (
-                              <div class="rounded-lg bg-[#0d0b14] p-2.5 text-[12px]">
-                                <span class="mr-1.5 rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] text-purple-200">
-                                  {tr.kind}
-                                </span>
-                                <span class="font-medium text-white">{tr.title}</span>
-                                <div class="mt-1 text-[#c9c2dc]">{tr.rationale}</div>
-                              </div>
-                            )}
-                          </For>
-                        </div>
-                      </div>
-
-                      <div class="rounded-xl border border-white/10 bg-[#14111e] p-4">
-                        <h2 class="mb-2 text-[13.5px] font-semibold text-white">Project Memory (Isolated)</h2>
-                        <div class="mb-2 flex gap-1.5">
-                          <select
-                            value={memKind()}
-                            onChange={(e) => setMemKind(e.currentTarget.value as BossBotMemoryKind)}
-                            class="rounded-lg border border-white/10 bg-[#0d0b14] px-2 py-1 text-[11px] text-white"
-                          >
-                            <option value="objective">objective</option>
-                            <option value="architecture">architecture</option>
-                            <option value="failure">failure</option>
-                            <option value="capability">capability</option>
-                            <option value="issue">issue</option>
-                            <option value="history">history</option>
-                          </select>
-                          <input
-                            type="text"
-                            value={memTitle()}
-                            onInput={(e) => setMemTitle(e.currentTarget.value)}
-                            placeholder="Title"
-                            class="flex-1 rounded-lg border border-white/10 bg-[#0d0b14] px-2 py-1 text-[11.5px] text-white"
+                        <div class="bb-card space-y-2 p-3">
+                          <div class="text-[12.5px] font-semibold">Dialogue conflict check</div>
+                          <textarea
+                            rows={2}
+                            value={commText()}
+                            onInput={(e) => setCommText(e.currentTarget.value)}
+                            placeholder="Sender: message"
+                            class="bb-textarea text-[12px]"
                           />
-                        </div>
-                        <div class="mb-3 flex gap-1.5">
-                          <input
-                            type="text"
-                            value={memContent()}
-                            onInput={(e) => setMemContent(e.currentTarget.value)}
-                            placeholder="Note"
-                            class="flex-1 rounded-lg border border-white/10 bg-[#0d0b14] px-2 py-1 text-[11.5px] text-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!memTitle().trim() || !memContent().trim()) return;
-                              try {
-                                await window.openbot.bossBot.addMemory({
-                                  projectId: props.project.id,
-                                  kind: memKind(),
-                                  title: memTitle().trim(),
-                                  content: memContent().trim(),
-                                });
-                                setMemTitle("");
-                                setMemContent("");
-                                await refresh();
-                              } catch (err) {
-                                flash(err instanceof Error ? err.message : "Failed to save memory note.");
-                              }
-                            }}
-                            class="bb-btn rounded-lg bg-white/10 px-2.5 py-1 text-[11.5px] text-white"
-                          >
-                            Save
+                          <button type="button" onClick={() => void handleAnalyzeComm()} class="bb-btn bb-btn-sm">
+                            Analyze
                           </button>
-                        </div>
-                        <div class="bb-scroll max-h-52 space-y-1.5 overflow-y-auto">
-                          <For each={data().memory}>
-                            {(m) => (
-                              <div class="rounded bg-[#0d0b14] p-2 text-[11.5px]">
-                                <span class="mr-1.5 rounded bg-white/10 px-1 text-[9.5px] uppercase">{m.kind}</span>
-                                <span class="font-medium text-white">{m.title}:</span>{" "}
-                                <span class="text-[#c9c2dc]">{m.content}</span>
+                          <For each={data().insights.slice(0, 4)}>
+                            {(ins) => (
+                              <div class="bb-inset text-[12px]">
+                                <div class="font-medium">{ins.title}</div>
+                                <div style={{ color: "var(--spark-text-muted)" }}>{ins.summary}</div>
                               </div>
                             )}
                           </For>
                         </div>
-                      </div>
 
-                      <div class="rounded-xl border border-white/10 bg-[#14111e] p-4">
-                        <div class="mb-2 flex items-center justify-between">
-                          <h2 class="text-[13.5px] font-semibold text-white">Cross-Project Learning (Opt-in)</h2>
-                          <label class="flex items-center gap-1.5 text-[11.5px] text-[#c9c2dc]">
+                        <div class="bb-card space-y-2 p-3">
+                          <div class="text-[12.5px] font-semibold">Project memory</div>
+                          <div class="flex gap-1.5">
+                            <select
+                              value={memKind()}
+                              onChange={(e) => setMemKind(e.currentTarget.value as BossBotMemoryKind)}
+                              class="bb-select text-[11.5px]"
+                              style={{ padding: "4px 6px" }}
+                            >
+                              <option value="objective">objective</option>
+                              <option value="architecture">architecture</option>
+                              <option value="failure">failure</option>
+                              <option value="capability">capability</option>
+                              <option value="issue">issue</option>
+                              <option value="history">history</option>
+                            </select>
+                            <input
+                              type="text"
+                              value={memTitle()}
+                              onInput={(e) => setMemTitle(e.currentTarget.value)}
+                              placeholder="Title"
+                              class="bb-input flex-1 text-[12px]"
+                              style={{ padding: "4px 8px" }}
+                            />
+                          </div>
+                          <div class="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={memContent()}
+                              onInput={(e) => setMemContent(e.currentTarget.value)}
+                              placeholder="Note"
+                              class="bb-input flex-1 text-[12px]"
+                              style={{ padding: "4px 8px" }}
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!memTitle().trim() || !memContent().trim()) return;
+                                try {
+                                  await window.openbot.bossBot.addMemory(
+                                    {
+                                      projectId: props.project.id,
+                                      kind: memKind(),
+                                      title: memTitle().trim(),
+                                      content: memContent().trim(),
+                                    },
+                                    props.serverId,
+                                  );
+                                  setMemTitle("");
+                                  setMemContent("");
+                                  await refresh();
+                                } catch (err) {
+                                  flash(err instanceof Error ? err.message : "Failed to save memory note.");
+                                }
+                              }}
+                              class="bb-btn bb-btn-sm"
+                            >
+                              Save
+                            </button>
+                          </div>
+                          <For each={data().memory.slice(0, 6)}>
+                            {(m) => (
+                              <div class="bb-inset text-[12px]">
+                                <span class="font-medium">{m.title}:</span>{" "}
+                                <span style={{ color: "var(--spark-text-muted)" }}>{m.content}</span>
+                              </div>
+                            )}
+                          </For>
+                        </div>
+
+                        <div class="bb-card space-y-2 p-3">
+                          <div class="flex items-center justify-between">
+                            <span class="text-[12.5px] font-semibold">Cross-project lessons</span>
                             <input
                               type="checkbox"
                               checked={data().config.allowCrossProjectLearning}
@@ -1511,252 +1582,168 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                                   flash(err instanceof Error ? err.message : "Failed to update setting.");
                                 }
                               }}
-                              class="accent-purple-500"
+                              style={{ "accent-color": "var(--spark-text-primary)" }}
                             />
-                            Enabled
-                          </label>
-                        </div>
-                        <Show when={data().config.allowCrossProjectLearning}>
-                          <div class="mb-2 flex gap-1.5">
+                          </div>
+                          <Show when={data().config.allowCrossProjectLearning}>
                             <input
                               type="text"
                               value={lessonTitle()}
                               onInput={(e) => setLessonTitle(e.currentTarget.value)}
                               placeholder="Title"
-                              class="w-1/3 rounded-lg border border-white/10 bg-[#0d0b14] px-2 py-1 text-[11.5px] text-white"
+                              class="bb-input w-full text-[12px]"
+                              style={{ padding: "4px 8px" }}
                             />
-                            <input
-                              type="text"
-                              value={lessonBody()}
-                              onInput={(e) => setLessonBody(e.currentTarget.value)}
-                              placeholder="Reusable lesson (secrets redacted)"
-                              class="flex-1 rounded-lg border border-white/10 bg-[#0d0b14] px-2 py-1 text-[11.5px] text-white"
-                            />
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                if (!lessonTitle().trim() || !lessonBody().trim()) return;
-                                try {
-                                  await window.openbot.bossBot.exportLesson({
-                                    projectId: props.project.id,
-                                    sourceCategory: "coding",
-                                    title: lessonTitle().trim(),
-                                    lesson: lessonBody().trim(),
-                                  });
-                                  setLessonTitle("");
-                                  setLessonBody("");
-                                  await refresh();
-                                } catch (err) {
-                                  flash(err instanceof Error ? err.message : "Failed to export lesson.");
-                                }
-                              }}
-                              class="bb-btn rounded-lg bg-purple-600 px-2.5 py-1 text-[11.5px] text-white"
-                            >
-                              Export
-                            </button>
-                          </div>
-                          <For each={data().lessons}>
-                            {(l) => (
-                              <div class="mb-1 rounded bg-[#0d0b14] p-2 text-[11.5px]">
-                                <span class="font-medium text-white">{l.title}:</span>{" "}
-                                <span class="text-[#c9c2dc]">{l.lesson}</span>
-                              </div>
-                            )}
-                          </For>
-                        </Show>
-                      </div>
-                    </div>
-                  </Show>
-
-                  {/* PERMISSIONS & RESOURCE LIMITS */}
-                  <Show when={tab() === "permissions"}>
-                    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                      <div>
-                        <h2 class="mb-1 text-[13.5px] font-semibold text-white">Boss Bot Separate Permission Preset</h2>
-                        <p class="mb-3 text-[11.5px] text-[#9c94b3]">
-                          Independent from Project default ({props.project.guardrailPreset}).
-                        </p>
-                        <LocalPermissionsPicker
-                          value={data().config.permissionPreset}
-                          onChange={(preset) => void handleUpdatePreset(preset)}
-                        />
-                        <div class="mt-4 rounded-xl border border-white/10 bg-[#14111e] p-4">
-                          <h3 class="mb-2 text-[13px] font-semibold text-white">Resource Management Limits</h3>
-                          <div class="grid grid-cols-2 gap-2.5 text-[12px]">
-                            {(
-                              [
-                                ["maxConcurrentAgents", "Concurrent agents"],
-                                ["maxConcurrentTasks", "Concurrent tasks"],
-                                ["maxSubagentsPerBot", "Subagents per bot"],
-                                ["taskTimeoutMinutes", "Task timeout (min)"],
-                                ["stallDetectionMinutes", "Stall detection (min)"],
-                                ["maxAutoRetries", "Automatic retries"],
-                                ["maxParallelWorktrees", "Parallel worktrees"],
-                              ] as const
-                            ).map(([key, label]) => (
-                              <label class="flex flex-col gap-1">
-                                <span class="text-[11px] text-[#9c94b3]">{label}</span>
-                                <input
-                                  type="number"
-                                  value={data().config.limits[key]}
-                                  onChange={(e) => {
-                                    const v = Number(e.currentTarget.value);
-                                    if (Number.isFinite(v)) void handleLimitUpdate(key, v);
-                                  }}
-                                  class="rounded-lg border border-white/10 bg-[#0d0b14] px-2.5 py-1.5 text-white"
-                                />
-                              </label>
-                            ))}
-                          </div>
+                            <div class="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={lessonBody()}
+                                onInput={(e) => setLessonBody(e.currentTarget.value)}
+                                placeholder="Lesson"
+                                class="bb-input flex-1 text-[12px]"
+                                style={{ padding: "4px 8px" }}
+                              />
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!lessonTitle().trim() || !lessonBody().trim()) return;
+                                  try {
+                                    await window.openbot.bossBot.exportLesson(
+                                      {
+                                        projectId: props.project.id,
+                                        sourceCategory: "coding",
+                                        title: lessonTitle().trim(),
+                                        lesson: lessonBody().trim(),
+                                      },
+                                      props.serverId,
+                                    );
+                                    setLessonTitle("");
+                                    setLessonBody("");
+                                    await refresh();
+                                  } catch (err) {
+                                    flash(err instanceof Error ? err.message : "Failed to export lesson.");
+                                  }
+                                }}
+                                class="bb-btn bb-btn-sm"
+                              >
+                                Export
+                              </button>
+                            </div>
+                          </Show>
                         </div>
-                      </div>
 
-                      <div class="rounded-xl border border-white/10 bg-[#14111e] p-4">
-                        <h2 class="mb-1 text-[13.5px] font-semibold text-white">Non-Overridable Safety Layer</h2>
-                        <p class="mb-3 text-[11.5px] text-[#9c94b3]">
-                          Even Turbo mode cannot bypass Approval Required or Denied rows.
-                        </p>
-                        <div class="space-y-2">
+                        <div class="bb-card space-y-1.5 p-3">
+                          <div class="text-[12.5px] font-semibold">Safety policy</div>
                           <For each={data().safetyMatrix}>
                             {(rule) => (
-                              <div class="flex items-center justify-between rounded-lg bg-[#0d0b14] px-3 py-2 text-[12px]">
-                                <span class="text-[#eae6f3]">{rule.label}</span>
-                                <span
-                                  class={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${SAFETY_BADGE[rule.requirement] ?? "bg-white/10 text-white"}`}
-                                >
-                                  {rule.requirement.replace("_", " ")}
-                                </span>
+                              <div class="flex items-center justify-between gap-2 py-0.5 text-[12px]">
+                                <span style={{ color: "var(--spark-text-secondary)" }}>{rule.label}</span>
+                                <span class="bb-badge capitalize">{rule.requirement.replace("_", " ")}</span>
                               </div>
                             )}
                           </For>
                         </div>
                       </div>
-                    </div>
-                  </Show>
-                </div>
-              )}
-            </Show>
-          </div>
-        </div>
-      </Show>
+                    </Show>
+                  </>
+                )}
+              </Show>
+            </div>
+          </aside>
+        </Show>
+      </div>
 
-      {/* ═══════════════════ CREATE REAL BOT MODAL ═══════════════════ */}
-      <Show when={showCreateBotModal()}>
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="bb-create-bot-title"
-          class="fixed inset-0 z-[1100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreateBotModal(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setShowCreateBotModal(false);
-          }}
-        >
-          <div class="bb-pop-enter w-full max-w-md rounded-2xl border border-purple-400/30 bg-[#161224] p-5 shadow-2xl">
-            <h3 id="bb-create-bot-title" class="text-[15px] font-semibold text-white">Create Real SPARK Bot</h3>
-            <p class="mt-0.5 text-[12px] text-[#9c94b3]">
-              Creates a live agent in your sidebar linked to <strong>{props.project.name}</strong>.
-            </p>
+      {/* CREATE REAL BOT MODAL */}
+      <Dialog.Root open={showCreateBotModal()} onOpenChange={setShowCreateBotModal}>
+        <Dialog.Portal>
+          <Dialog.Overlay class="fixed inset-0 z-[1100] bg-black/65 backdrop-blur-sm" />
+          <Dialog.Content class="bb-modal fixed left-1/2 top-1/2 z-[1101] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 p-5">
+            <Dialog.Title id="bb-create-bot-title" class="text-[16px] font-semibold">
+              New bot in {props.project.name}
+            </Dialog.Title>
             <div class="mt-4 space-y-3">
-              <label class="block space-y-1">
-                <span class="text-[11px] text-[#b5adc9]">Bot name</span>
+              <label class="block space-y-1.5">
+                <span class="text-[12.5px]" style={{ color: "var(--spark-text-muted)" }}>Name</span>
                 <input
                   type="text"
                   value={newBotName()}
                   onInput={(e) => setNewBotName(e.currentTarget.value)}
-                  placeholder="Bot name (e.g. Frontend Dev)"
-                  class="w-full rounded-xl border border-white/12 bg-[#0d0b14] px-3 py-2 text-[13px] text-white focus:border-purple-400 focus:outline-none"
+                  placeholder="e.g. Frontend Dev"
+                  class="bb-input w-full"
                 />
               </label>
-              <label class="block space-y-1">
-                <span class="text-[11px] text-[#b5adc9]">Bot type</span>
+              <label class="block space-y-1.5">
+                <span class="text-[12.5px]" style={{ color: "var(--spark-text-muted)" }}>Type</span>
                 <select
                   value={newBotType()}
                   onChange={(e) => setNewBotType(e.currentTarget.value as BossBotManagedBotType)}
-                  class="w-full rounded-xl border border-white/12 bg-[#0d0b14] px-3 py-2 text-[13px] text-white"
+                  class="bb-select w-full"
                 >
                   <For each={BOSS_BOT_MANAGED_BOT_TYPES}>
                     {(t) => <option value={t}>{t}</option>}
                   </For>
                 </select>
               </label>
-              <label class="block space-y-1">
-                <span class="text-[11px] text-[#b5adc9]">Specialty</span>
+              <label class="block space-y-1.5">
+                <span class="text-[12.5px]" style={{ color: "var(--spark-text-muted)" }}>Role</span>
                 <textarea
                   rows={3}
                   value={newBotDesc()}
                   onInput={(e) => setNewBotDesc(e.currentTarget.value)}
-                  placeholder="What should this bot specialize in?"
-                  class="w-full rounded-xl border border-white/12 bg-[#0d0b14] px-3 py-2 text-[13px] text-white focus:border-purple-400 focus:outline-none"
+                  placeholder="What should this bot handle?"
+                  class="bb-textarea"
                 />
               </label>
             </div>
-            <div class="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCreateBotModal(false)}
-                class="bb-btn rounded-lg bg-white/8 px-3 py-1.5 text-[12px] text-[#d6d0e6] hover:bg-white/14"
-              >
+            <div class="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setShowCreateBotModal(false)} class="bb-btn bb-btn-pill">
                 Cancel
               </button>
               <button
                 type="button"
                 disabled={creatingBot() || !newBotName().trim()}
                 onClick={() => void handleCreateRealBot()}
-                class="bb-btn rounded-lg bg-purple-600 px-4 py-1.5 text-[12px] font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                class="bb-btn bb-btn-primary bb-btn-pill"
               >
-                {creatingBot() ? "Creating…" : "Create Bot"}
+                {creatingBot() ? "Creating…" : "Create"}
               </button>
             </div>
-          </div>
-        </div>
-      </Show>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
 
-      {/* ═══════════════════ CREATE REAL CHANNEL MODAL ═══════════════════ */}
-      <Show when={showCreateChannelModal()}>
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="bb-create-channel-title"
-          class="fixed inset-0 z-[1100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreateChannelModal(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setShowCreateChannelModal(false);
-          }}
-        >
-          <div class="bb-pop-enter w-full max-w-md rounded-2xl border border-purple-400/30 bg-[#161224] p-5 shadow-2xl">
-            <h3 id="bb-create-channel-title" class="text-[15px] font-semibold text-white">Create Real Channel</h3>
-            <p class="mt-0.5 text-[12px] text-[#9c94b3]">
-              Creates a shared channel for multi-bot collaboration in <strong>{props.project.name}</strong>.
-            </p>
+      {/* CREATE REAL CHANNEL MODAL */}
+      <Dialog.Root open={showCreateChannelModal()} onOpenChange={setShowCreateChannelModal}>
+        <Dialog.Portal>
+          <Dialog.Overlay class="fixed inset-0 z-[1100] bg-black/65 backdrop-blur-sm" />
+          <Dialog.Content class="bb-modal fixed left-1/2 top-1/2 z-[1101] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 p-5">
+            <Dialog.Title id="bb-create-channel-title" class="text-[16px] font-semibold">
+              New channel in {props.project.name}
+            </Dialog.Title>
             <div class="mt-4 space-y-3">
-              <label class="block space-y-1">
-                <span class="text-[11px] text-[#b5adc9]">Channel name</span>
+              <label class="block space-y-1.5">
+                <span class="text-[12.5px]" style={{ color: "var(--spark-text-muted)" }}>Name</span>
                 <input
                   type="text"
                   value={newChannelName()}
                   onInput={(e) => setNewChannelName(e.currentTarget.value)}
-                  placeholder="Channel name (e.g. backend-team)"
-                  class="w-full rounded-xl border border-white/12 bg-[#0d0b14] px-3 py-2 text-[13px] text-white focus:border-purple-400 focus:outline-none"
+                  placeholder="e.g. backend-team"
+                  class="bb-input w-full"
                 />
               </label>
-              <label class="block space-y-1">
-                <span class="text-[11px] text-[#b5adc9]">Instructions</span>
+              <label class="block space-y-1.5">
+                <span class="text-[12.5px]" style={{ color: "var(--spark-text-muted)" }}>Instructions</span>
                 <textarea
                   rows={2}
                   value={newChannelDesc()}
                   onInput={(e) => setNewChannelDesc(e.currentTarget.value)}
-                  placeholder="Channel instructions (optional)"
-                  class="w-full rounded-xl border border-white/12 bg-[#0d0b14] px-3 py-2 text-[13px] text-white focus:border-purple-400 focus:outline-none"
+                  placeholder="Optional"
+                  class="bb-textarea"
                 />
               </label>
               <Show when={(snap()?.realAgents.length ?? 0) > 0}>
-                <div class="space-y-1">
-                  <div class="text-[11.5px] font-medium text-[#b5adc9]">Members</div>
+                <div class="space-y-1.5">
+                  <div class="text-[12.5px]" style={{ color: "var(--spark-text-muted)" }}>Members</div>
                   <div class="flex flex-wrap gap-1.5">
                     <For each={snap()?.realAgents ?? []}>
                       {(agent) => {
@@ -1764,17 +1751,14 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                         return (
                           <button
                             type="button"
+                            data-active={checked() ? "true" : "false"}
                             onClick={() =>
                               setSelectedMemberIds((prev) =>
                                 prev.includes(agent.id) ? prev.filter((id) => id !== agent.id) : [...prev, agent.id],
                               )
                             }
-                            class={[
-                              "bb-chip rounded-full px-2.5 py-1 text-[11.5px]",
-                              checked()
-                                ? "bg-purple-500/35 text-white ring-1 ring-purple-300/50"
-                                : "bg-white/8 text-[#c9c2dc] hover:bg-white/14",
-                            ].join(" ")}
+                            class="bb-chip"
+                            style={{ padding: "4px 10px", "font-size": "12px" }}
                           >
                             {checked() ? "✓ " : "+ "}
                             {agent.name}
@@ -1786,26 +1770,22 @@ export function BossBotDashboard(props: BossBotDashboardProps) {
                 </div>
               </Show>
             </div>
-            <div class="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCreateChannelModal(false)}
-                class="bb-btn rounded-lg bg-white/8 px-3 py-1.5 text-[12px] text-[#d6d0e6] hover:bg-white/14"
-              >
+            <div class="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setShowCreateChannelModal(false)} class="bb-btn bb-btn-pill">
                 Cancel
               </button>
               <button
                 type="button"
                 disabled={creatingChannel() || !newChannelName().trim()}
                 onClick={() => void handleCreateRealChannel()}
-                class="bb-btn rounded-lg bg-purple-600 px-4 py-1.5 text-[12px] font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                class="bb-btn bb-btn-primary bb-btn-pill"
               >
-                {creatingChannel() ? "Creating…" : "Create Channel"}
+                {creatingChannel() ? "Creating…" : "Create"}
               </button>
             </div>
-          </div>
-        </div>
-      </Show>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

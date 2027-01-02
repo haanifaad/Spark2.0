@@ -12,6 +12,7 @@ import { migration as migration0094 } from "../../backend/migrations/0094-projec
 import { migration as migration0095 } from "../../backend/migrations/0095-project-intelligence";
 import { migration as migration0096 } from "../../backend/migrations/0096-boss-bot";
 import { migration as migration0097 } from "../../backend/migrations/0097-boss-bot-chat";
+import { migration as migration0100 } from "../../backend/migrations/0100-boss-bot-hardening";
 import { BossBotService } from "../../backend/projects/boss-bot-service";
 import { BossBotStore } from "../../backend/projects/boss-bot-store";
 import { ProjectIntelligenceStore } from "../../backend/projects/project-intelligence-store";
@@ -35,6 +36,7 @@ function makeServices() {
   migration0095.up(db, now);
   migration0096.up(db, now);
   migration0097.up(db, now);
+  migration0100.up(db, now);
   const projects = new ProjectStore(db);
   const projectIntelligence = new ProjectIntelligenceStore(db, projects);
   const bossBot = new BossBotService({ db, projects, intel: projectIntelligence });
@@ -208,6 +210,116 @@ describe("routeProjects authorization and tenant isolation", () => {
 
     const missingCap = createContext(PROJECTS_TEAM_ROUTES.list, {}, "member", false);
     await expectHttpStatus(routeProjects(missingCap.context, services), 400);
+    services.db.close();
+  });
+
+  it("supports remote events, rules, X-Ray, review comments, context state, and Boss Bot controls with member gating", async () => {
+    const services = makeServices();
+    const repo = makeTempDir("spark-team-full-");
+    const project = services.projects.create({ name: "RemoteFull", folders: [repo] });
+    services.bossBot.ensureForProject(project.id);
+
+    // Non-admin members are blocked from sensitive mutations/rules/X-Ray runs/Boss Bot controls
+    for (const [route, payload] of [
+      [PROJECTS_TEAM_ROUTES.listRules, { projectId: project.id }],
+      [PROJECTS_TEAM_ROUTES.addRule, { projectId: project.id, effect: "deny", targetKind: "command", pattern: "rm" }],
+      [PROJECTS_TEAM_ROUTES.runXRay, { projectId: project.id }],
+      [PROJECTS_TEAM_ROUTES.pauseBossBotTeam, { projectId: project.id }],
+      [PROJECTS_TEAM_ROUTES.resumeBossBotTeam, { projectId: project.id }],
+      [PROJECTS_TEAM_ROUTES.superviseBossBot, { projectId: project.id }],
+      [PROJECTS_TEAM_ROUTES.evaluateBossBotAction, { projectId: project.id, actionKind: "assign_task" }],
+      [PROJECTS_TEAM_ROUTES.listBossBotBots, { projectId: project.id }],
+      [PROJECTS_TEAM_ROUTES.addBossBotMemory, { projectId: project.id, kind: "architecture", title: "T", content: "C" }],
+      [PROJECTS_TEAM_ROUTES.listBossBotLessons, { projectId: project.id }],
+    ] as const) {
+      const ctx = createContext(route, payload, "member");
+      await expectHttpStatus(routeProjects(ctx.context, services), 403);
+    }
+
+    // Admin exercises full remote parity
+    const addRule = createContext(
+      PROJECTS_TEAM_ROUTES.addRule,
+      { projectId: project.id, effect: "deny", targetKind: "command", pattern: "rm -rf" },
+      "admin",
+    );
+    expect(await routeProjects(addRule.context, services)).toBe("handled");
+    const rule = addRule.responseBody()!.value as { id: string; pattern: string };
+    expect(rule.pattern).toBe("rm -rf");
+
+    const listRules = createContext(PROJECTS_TEAM_ROUTES.listRules, { projectId: project.id }, "admin");
+    expect(await routeProjects(listRules.context, services)).toBe("handled");
+    expect(listRules.responseBody()!.value as unknown[]).toHaveLength(1);
+
+    const runXRay = createContext(PROJECTS_TEAM_ROUTES.runXRay, { projectId: project.id }, "admin");
+    expect(await routeProjects(runXRay.context, services)).toBe("handled");
+
+    const addComment = createContext(
+      PROJECTS_TEAM_ROUTES.addReviewComment,
+      { projectId: project.id, filePath: "src/app.ts", body: "Check edge case" },
+      "admin",
+    );
+    expect(await routeProjects(addComment.context, services)).toBe("handled");
+    const comment = addComment.responseBody()!.value as { id: string };
+
+    const updateComment = createContext(
+      PROJECTS_TEAM_ROUTES.updateReviewComment,
+      { projectId: project.id, commentId: comment.id, status: "resolved" },
+      "admin",
+    );
+    expect(await routeProjects(updateComment.context, services)).toBe("handled");
+
+    const saveCtx = createContext(
+      PROJECTS_TEAM_ROUTES.saveContextState,
+      { projectId: project.id, activeTab: "xray", lastPromptDraft: "run verify" },
+      "admin",
+    );
+    expect(await routeProjects(saveCtx.context, services)).toBe("handled");
+
+    const pause = createContext(PROJECTS_TEAM_ROUTES.pauseBossBotTeam, { projectId: project.id }, "admin");
+    expect(await routeProjects(pause.context, services)).toBe("handled");
+    expect((pause.responseBody()!.value as { status: string }).status).toBe("paused");
+
+    const resume = createContext(PROJECTS_TEAM_ROUTES.resumeBossBotTeam, { projectId: project.id }, "admin");
+    expect(await routeProjects(resume.context, services)).toBe("handled");
+
+    const events = createContext(PROJECTS_TEAM_ROUTES.listEvents, { projectId: project.id }, "member");
+    expect(await routeProjects(events.context, services)).toBe("handled");
+    expect((events.responseBody()!.value as unknown[]).length).toBeGreaterThan(0);
+
+    // Newly migrated remote Boss Bot routes work for admins
+    const evalCall = createContext(
+      PROJECTS_TEAM_ROUTES.evaluateBossBotAction,
+      { projectId: project.id, actionKind: "assign_task" },
+      "admin",
+    );
+    expect(await routeProjects(evalCall.context, services)).toBe("handled");
+    expect((evalCall.responseBody()!.value as { decision: string }).decision).toBe("allow");
+
+    const addMem = createContext(
+      PROJECTS_TEAM_ROUTES.addBossBotMemory,
+      { projectId: project.id, kind: "architecture", title: "API", content: "REST v1" },
+      "admin",
+    );
+    expect(await routeProjects(addMem.context, services)).toBe("handled");
+
+    // Remote approval resolution records authenticated Team member as resolvedBy
+    const apr = services.bossBot.store.createApproval({
+      projectId: project.id,
+      actionKind: "change_project_permissions",
+      title: "Switch preset",
+      summary: "Switch to read-only",
+      payloadJson: JSON.stringify({ previousPreset: "inherit", guardrailPreset: "read-only" }),
+      rationale: "Audit test",
+    });
+    const resolveCall = createContext(
+      PROJECTS_TEAM_ROUTES.resolveBossBotApproval,
+      { projectId: project.id, approvalId: apr.id, decision: "approved" },
+      "admin",
+    );
+    expect(await routeProjects(resolveCall.context, services)).toBe("handled");
+    expect((resolveCall.responseBody()!.value as { resolvedBy?: string; executionStatus?: string }).resolvedBy).toBe("Test User");
+    expect((resolveCall.responseBody()!.value as { executionStatus?: string }).executionStatus).toBe("executed");
+
     services.db.close();
   });
 });

@@ -7,7 +7,7 @@ import type {
   ScreenDiveVirtualInputMode,
   ScreenDiveVoiceMode,
 } from "@spark/contracts/ipc";
-import { Button, ExternalLink, RefreshCw, RotateCcw, ShieldCheck } from "@spark/ui";
+import { Button, Input, ExternalLink, RefreshCw, RotateCcw, Textarea, ShieldCheck } from "@spark/ui";
 import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import screenDiveLogo from "./screen-dive-logo.png";
 import { screenDivePort } from "./screen-dive-port";
@@ -354,13 +354,13 @@ export function ScreenDiveProvidersSettings() {
             <div class="sd-chip-row">
               <For each={PROVIDERS}>
                 {(p) => (
-                  <button
+                  <Button variant="ghost"
                     type="button"
                     class={`sd-provider-chip${activeProvider() === p.id ? " is-active" : ""}`}
                     onClick={() => selectProvider(p.id)}
                   >
                     {p.label}
-                  </button>
+                  </Button>
                 )}
               </For>
             </div>
@@ -369,7 +369,7 @@ export function ScreenDiveProvidersSettings() {
               <div class="sd-field">
                 <span class="sd-field-label-row">
                   <label for="sd-model-id">Model ID</label>
-                  <button
+                  <Button variant="ghost"
                     type="button"
                     class="sd-link-btn"
                     disabled={loadingModels()}
@@ -377,9 +377,9 @@ export function ScreenDiveProvidersSettings() {
                   >
                     <RefreshCw aria-hidden="true" />
                     <span>{loadingModels() ? "Fetching…" : "Fetch live models"}</span>
-                  </button>
+                  </Button>
                 </span>
-                <input
+                <Input
                   id="sd-model-id"
                   class="sd-input is-mono"
                   value={settings().ai.model}
@@ -390,13 +390,13 @@ export function ScreenDiveProvidersSettings() {
                   <div class="sd-model-chips">
                     <For each={modelChips().slice(0, 20)}>
                       {(m) => (
-                        <button
+                        <Button variant="ghost"
                           type="button"
                           class={`sd-model-chip${settings().ai.model === m ? " is-active" : ""}`}
                           onClick={() => updateCurrentAi({ model: m })}
                         >
                           {m}
-                        </button>
+                        </Button>
                       )}
                     </For>
                   </div>
@@ -407,7 +407,7 @@ export function ScreenDiveProvidersSettings() {
                 <span class="sd-field-label-row">
                   <label for="sd-base-url">Base URL</label>
                 </span>
-                <input
+                <Input
                   id="sd-base-url"
                   class="sd-input is-mono"
                   value={settings().ai.baseUrl}
@@ -420,7 +420,7 @@ export function ScreenDiveProvidersSettings() {
                   <span class="sd-field-label-row">
                     <label for="sd-api-key">API Key (stored locally in Screen Dive data only)</label>
                     <Show when={hasSavedKey()}>
-                      <button
+                      <Button variant="ghost"
                         type="button"
                         class="sd-link-btn"
                         onClick={() => {
@@ -430,10 +430,10 @@ export function ScreenDiveProvidersSettings() {
                         }}
                       >
                         Clear saved key
-                      </button>
+                      </Button>
                     </Show>
                   </span>
-                  <input
+                  <Input
                     id="sd-api-key"
                     type="password"
                     class="sd-input is-mono"
@@ -459,7 +459,7 @@ export function ScreenDiveProvidersSettings() {
                   Disable for text-only models (offline OCR and UI Automation context are still sent).
                 </div>
               </div>
-              <input
+              <Input
                 type="checkbox"
                 checked={settings().ai.supportsVision}
                 onChange={(e) => updateCurrentAi({ supportsVision: e.currentTarget.checked })}
@@ -478,13 +478,13 @@ export function ScreenDiveProvidersSettings() {
               <div class="sd-chip-row">
                 <For each={ACTION_SPEEDS}>
                   {(s) => (
-                    <button
+                    <Button variant="ghost"
                       type="button"
                       class={`sd-provider-chip${settings().permissions.actionSpeed === s.id ? " is-active" : ""}`}
                       onClick={() => updatePerm("actionSpeed", s.id)}
                     >
                       {s.label}
-                    </button>
+                    </Button>
                   )}
                 </For>
               </div>
@@ -498,13 +498,13 @@ export function ScreenDiveProvidersSettings() {
               <div class="sd-chip-row">
                 <For each={VOICE_MODES}>
                   {(v) => (
-                    <button
+                    <Button variant="ghost"
                       type="button"
                       class={`sd-provider-chip${settings().permissions.voiceMode === v.id ? " is-active" : ""}`}
                       onClick={() => updatePerm("voiceMode", v.id)}
                     >
                       {v.label}
-                    </button>
+                    </Button>
                   )}
                 </For>
               </div>
@@ -518,13 +518,13 @@ export function ScreenDiveProvidersSettings() {
               <div class="sd-chip-row">
                 <For each={VIRTUAL_INPUT_MODES}>
                   {(v) => (
-                    <button
+                    <Button variant="ghost"
                       type="button"
                       class={`sd-provider-chip${settings().permissions.virtualInputMode === v.id ? " is-active" : ""}`}
                       onClick={() => updatePerm("virtualInputMode", v.id)}
                     >
                       {v.label}
-                    </button>
+                    </Button>
                   )}
                 </For>
               </div>
@@ -535,7 +535,7 @@ export function ScreenDiveProvidersSettings() {
                 <div class="sd-toggle-title">Show Desktop Overlay During Session</div>
                 <div class="sd-toggle-desc">Displays bounding boxes, arrows, AI cursor trail, and voice pill.</div>
               </div>
-              <input
+              <Input
                 type="checkbox"
                 checked={settings().permissions.showOverlayDuringSession}
                 onChange={(e) => updatePerm("showOverlayDuringSession", e.currentTarget.checked)}
@@ -547,7 +547,7 @@ export function ScreenDiveProvidersSettings() {
                 <div class="sd-toggle-title">Show Floating HUD Pill</div>
                 <div class="sd-toggle-desc">Always-on-top compact bar for live redirects and Emergency Stop.</div>
               </div>
-              <input
+              <Input
                 type="checkbox"
                 checked={settings().permissions.showHudPill}
                 onChange={(e) => updatePerm("showHudPill", e.currentTarget.checked)}
@@ -559,7 +559,7 @@ export function ScreenDiveProvidersSettings() {
                 <div class="sd-toggle-title">Auto-Speak Replies</div>
                 <div class="sd-toggle-desc">Read Screen Dive responses aloud using offline Windows speech.</div>
               </div>
-              <input
+              <Input
                 type="checkbox"
                 checked={settings().voiceAutoSpeak}
                 onChange={(e) => setDraft({ ...settings(), voiceAutoSpeak: e.currentTarget.checked })}
@@ -570,7 +570,7 @@ export function ScreenDiveProvidersSettings() {
               <span class="sd-field-label-row">
                 <span>Custom Instructions</span>
               </span>
-              <textarea
+              <Textarea
                 class="sd-textarea"
                 placeholder="Persistent preferences for Screen Dive (always followed on every task)…"
                 value={settings().customInstructions}
@@ -580,7 +580,7 @@ export function ScreenDiveProvidersSettings() {
 
             <div class="sd-color-row">
               <label class="sd-color-item">
-                <input
+                <Input
                   type="color"
                   class="sd-color-picker"
                   value={safeColor(settings().accentColor, "#2ce6f5")}
@@ -589,7 +589,7 @@ export function ScreenDiveProvidersSettings() {
                 <span>Accent</span>
               </label>
               <label class="sd-color-item">
-                <input
+                <Input
                   type="color"
                   class="sd-color-picker"
                   value={safeColor(settings().overlayBgColor, "#060f1d")}
@@ -598,7 +598,7 @@ export function ScreenDiveProvidersSettings() {
                 <span>Overlay BG</span>
               </label>
               <label class="sd-color-item">
-                <input
+                <Input
                   type="color"
                   class="sd-color-picker"
                   value={safeColor(settings().overlayTextColor, "#eaf4ff")}
@@ -620,13 +620,13 @@ export function ScreenDiveProvidersSettings() {
               <div class="sd-chip-row">
                 <For each={CONFIRM_MODES}>
                   {(c) => (
-                    <button
+                    <Button variant="ghost"
                       type="button"
                       class={`sd-provider-chip${settings().permissions.confirmMode === c.id ? " is-active" : ""}`}
                       onClick={() => updatePerm("confirmMode", c.id)}
                     >
                       {c.label}
-                    </button>
+                    </Button>
                   )}
                 </For>
               </div>
@@ -637,7 +637,7 @@ export function ScreenDiveProvidersSettings() {
                 <div class="sd-toggle-title">Local-Processing-Only Mode</div>
                 <div class="sd-toggle-desc">Keep all screenshots, OCR, and AI calls strictly on this computer.</div>
               </div>
-              <input
+              <Input
                 type="checkbox"
                 checked={settings().permissions.localProcessingOnly}
                 onChange={(e) => updatePerm("localProcessingOnly", e.currentTarget.checked)}
@@ -649,7 +649,7 @@ export function ScreenDiveProvidersSettings() {
                 <div class="sd-toggle-title">Hybrid Local-Model Offload</div>
                 <div class="sd-toggle-desc">Route simple navigation steps locally or fall back to Ollama offline.</div>
               </div>
-              <input
+              <Input
                 type="checkbox"
                 checked={settings().permissions.hybridLocalOffload}
                 onChange={(e) => updatePerm("hybridLocalOffload", e.currentTarget.checked)}
@@ -661,7 +661,7 @@ export function ScreenDiveProvidersSettings() {
                 <div class="sd-toggle-title">Private Session Mode</div>
                 <div class="sd-toggle-desc">Disables local session/screenshot history persistence.</div>
               </div>
-              <input
+              <Input
                 type="checkbox"
                 checked={settings().permissions.privateSessionMode}
                 onChange={(e) => updatePerm("privateSessionMode", e.currentTarget.checked)}
@@ -673,7 +673,7 @@ export function ScreenDiveProvidersSettings() {
                 <div class="sd-toggle-title">Sensitive Window &amp; Password Field Shield</div>
                 <div class="sd-toggle-desc">Redacts password inputs and sensitive windows before capture or OCR.</div>
               </div>
-              <input
+              <Input
                 type="checkbox"
                 checked={settings().permissions.sensitiveWindowProtection && settings().permissions.passwordFieldProtection}
                 onChange={(e) => {
@@ -695,7 +695,7 @@ export function ScreenDiveProvidersSettings() {
                 <div class="sd-toggle-title">Require Consent Before Clipboard Read</div>
                 <div class="sd-toggle-desc">Prevents clipboard inspection without explicit user approval.</div>
               </div>
-              <input
+              <Input
                 type="checkbox"
                 checked={settings().permissions.clipboardConsentRequired}
                 onChange={(e) => updatePerm("clipboardConsentRequired", e.currentTarget.checked)}
@@ -707,7 +707,7 @@ export function ScreenDiveProvidersSettings() {
                 <span class="sd-field-label-row">
                   <span>Emergency Stop Hotkey</span>
                 </span>
-                <input
+                <Input
                   class="sd-input is-mono"
                   value={settings().permissions.emergencyHotkey}
                   onInput={(e) => updatePerm("emergencyHotkey", e.currentTarget.value)}
@@ -717,7 +717,7 @@ export function ScreenDiveProvidersSettings() {
                 <span class="sd-field-label-row">
                   <span>Floating HUD Hotkey</span>
                 </span>
-                <input
+                <Input
                   class="sd-input is-mono"
                   value={settings().permissions.hudHotkey}
                   onInput={(e) => updatePerm("hudHotkey", e.currentTarget.value)}
@@ -727,7 +727,7 @@ export function ScreenDiveProvidersSettings() {
                 <span class="sd-field-label-row">
                   <span>Continuous Voice Mute / Unmute Hotkey</span>
                 </span>
-                <input
+                <Input
                   class="sd-input is-mono"
                   value={settings().permissions.voiceHotkey}
                   onInput={(e) => updatePerm("voiceHotkey", e.currentTarget.value)}
@@ -739,7 +739,7 @@ export function ScreenDiveProvidersSettings() {
           <div class="sd-boundary-note">
             <ShieldCheck
               aria-hidden="true"
-              style={{ width: "14px", height: "14px", display: "inline", "vertical-align": "-2px", "margin-right": "6px", color: "#2ce6f5" }}
+              style={{ width: "14px", height: "14px", display: "inline", "vertical-align": "-2px", "margin-right": "6px", color: "var(--spark-file-teal)" }}
             />
             Screen Dive is strictly user-only and runs over a private anonymous parent-child IPC channel with zero network listeners.
             SPARK bots, agents, MCP servers, scheduled routines, and joined servers cannot access these settings or
